@@ -87,3 +87,17 @@ export async function createBusiness(token,timezone='America/New_York') {
     timezone,default_locale:'en-ZA',default_currency:'ZAR',staff_member_singular:null,staff_member_plural:null}));
   return {target,practitioner:await createPractitioner(token,target,'Synthetic practitioner'),member:uuid(membership_id)};
 }
+
+// Keep only the caller's latest committed M2 revision for edits through the normal catalogue APIs.
+export function catalogueRecord(token, target, kind, key, attributes, id = null, revision = 0) {
+  return {
+    get id() { return id; },
+    async save(patch = {}) {
+      const next = { ...attributes, ...patch };
+      const saved = await ok(await rpc(token, 'save_tenant_' + kind, { target, [key]: id, expected: revision, attributes: next }));
+      id = uuid(saved[kind + '_id']);
+      revision = saved.revision;
+      attributes = next;
+    }
+  };
+}
