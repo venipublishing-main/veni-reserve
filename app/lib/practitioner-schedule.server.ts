@@ -1,9 +1,9 @@
-import { practitionerDay, type DatedExclusion, type PractitionerDayInput, type WorkingPeriod } from "../features/booking/availability.ts";
+import { practitionerDay, type DatedExclusion, type ExtraWorkingPeriod, type PractitionerDayInput, type WorkingPeriod } from "../features/booking/availability.ts";
 
 type ScheduleKey = { target: string; practitioner: string; on_date: string };
 type LocatedDayKey = ScheduleKey & { location: string };
 type ReadSchedule<K> = (query: K) => Promise<Response>;
-type RemainingRules = Omit<PractitionerDayInput, "staffId" | "staffPeriods" | "timezone" | "date" | "exclusions">;
+type RemainingRules = Omit<PractitionerDayInput, "staffId" | "staffPeriods" | "timezone" | "date" | "exclusions" | "extraPeriods">;
 
 export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -21,7 +21,7 @@ function scheduleInput(day: Record<string, unknown>, query: ScheduleKey, rules: 
     !Array.isArray(day.periods) || !day.periods.every(period)) {
     throw new Error("Invalid practitioner schedule response");
   }
-  return { ...rules, date: day.date, timezone: day.timezone, staffId: day.staff_id, staffPeriods: day.periods };
+  return { ...rules, extraPeriods: [], date: day.date, timezone: day.timezone, staffId: day.staff_id, staffPeriods: day.periods };
 }
 
 export async function readProjection<K>(read: ReadSchedule<K>, query: K) {
@@ -53,7 +53,19 @@ function evaluateLocatedDay(day: Record<string, unknown>, query: LocatedDayKey, 
     if (e.location_id === query.location && e.staff_id === null) return { kind: "location_closed", start: e.start, end: e.end };
     throw new Error("Invalid exclusion subject");
   });
-  return practitionerDay({ ...input, exclusions });
+  // Earlier snapshots omit extra_periods. A present but malformed grant fails closed.
+  const rows: unknown = day.extra_periods === undefined ? [] : day.extra_periods;
+  if (!Array.isArray(rows)) throw new Error("Invalid extra availability response");
+  const extraPeriods: ExtraWorkingPeriod[] = rows.map((row: unknown) => {
+    if (!record(row) || row.staff_id !== query.practitioner || row.location_id !== null ||
+      !uuid(row.exception_id) || !bounded(row.revision, 1, 2147483647) ||
+      typeof row.timezone !== "string" || !row.timezone || typeof row.local_date !== "string" ||
+      !bounded(row.opens, 0, 1439) || !bounded(row.closes, row.opens + 1, 1440) ||
+      typeof row.start !== "number" || typeof row.end !== "number" || !Number.isSafeInteger(row.start) ||
+      !Number.isSafeInteger(row.end) || row.start >= row.end) throw new Error("Invalid extra availability period");
+    return { date: row.local_date, timezone: row.timezone, start: row.start, end: row.end, opens: row.opens, closes: row.closes };
+  });
+  return practitionerDay({ ...input, exclusions, extraPeriods });
 }
 
 export type ServiceDayQuery = LocatedDayKey & { service: string; mode: "NAMED" | "NO_PREFERENCE" };

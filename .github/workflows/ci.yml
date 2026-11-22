@@ -169,6 +169,8 @@ jobs:
         run: node local/practitioner-schedules/service-day.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Aggregate authorised No Preference candidates and verify access boundaries
         run: node local/practitioner-schedules/no-preference.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Verify positive availability, revisions, precedence and tenant access
+        run: node local/practitioner-schedules/extra-availability.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()
