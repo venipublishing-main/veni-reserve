@@ -44,10 +44,13 @@ function validPeriod({ opens, closes }: WorkingPeriod) {
 
 export type PractitionerDayInput = DayRules & { date: string; timezone: string; extraPeriods?: readonly ExtraWorkingPeriod[] };
 
+/** Independently resolved notice and horizon may have an empty intersection. */
+export type BookingWindow = { earliest: number; latest: number };
+
 /** Evaluate already-resolved rules for one eligible practitioner at one location. */
-export function practitionerDay(input: PractitionerDayInput) {
+export function practitionerDay(input: PractitionerDayInput, bookingWindow?: BookingWindow) {
   const instant = dayClock(input.date, input.timezone);
-  return prepareDay(input, instant, projectExtras(input, instant));
+  return prepareDay(input, instant, projectExtras(input, instant), bookingWindow);
 }
 
 type ExtraCoverage = { periods: WorkingPeriod[]; starts: Set<number> };
@@ -92,8 +95,10 @@ function projectExtras(input: PractitionerDayInput, instant: LocalClock): ExtraC
   return { periods, starts };
 }
 
-function prepareDay(rules: DayRules, instant: LocalClock, extras: ExtraCoverage | null = { periods: [], starts: new Set() }) {
-  const { durationMinutes, bufferBeforeMinutes, bufferAfterMinutes, interval, earliest, latest } = rules;
+function prepareDay(rules: DayRules, instant: LocalClock, extras: ExtraCoverage | null = { periods: [], starts: new Set() },
+  bookingWindow?: BookingWindow) {
+  const { durationMinutes, bufferBeforeMinutes, bufferAfterMinutes, interval } = rules;
+  const { earliest, latest } = bookingWindow ?? rules;
   const busy = rules.occupied.filter(entry => entry.staffId === rules.staffId);
   const exclusions = rules.exclusions ?? [];
   const valid = extras !== null && exclusions.every(e => (e.kind === "practitioner_absent" || e.kind === "location_closed") &&
@@ -101,7 +106,7 @@ function prepareDay(rules: DayRules, instant: LocalClock, extras: ExtraCoverage 
     Number.isSafeInteger(durationMinutes) && durationMinutes > 0 &&
     Number.isSafeInteger(bufferBeforeMinutes) && bufferBeforeMinutes >= 0 &&
     Number.isSafeInteger(bufferAfterMinutes) && bufferAfterMinutes >= 0 &&
-    Number.isFinite(earliest) && (latest === undefined || (Number.isFinite(latest) && latest >= earliest)) &&
+    Number.isFinite(earliest) && (latest === undefined || (Number.isFinite(latest) && (bookingWindow !== undefined || latest >= earliest))) &&
     busy.every(entry => Number.isFinite(entry.start) && Number.isFinite(entry.end) && entry.start < entry.end) &&
     rules.staffPeriods.every(validPeriod) && (rules.locationPeriods?.every(validPeriod) ?? true);
   const staff = mergePeriods(rules.staffPeriods);

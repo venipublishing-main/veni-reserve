@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readNoPreferenceDay } from '../../app/lib/no-preference.server.ts';
 import { readAvailabilityDay, readServiceDay } from '../../app/lib/practitioner-schedule.server.ts';
-import { authorize, catalogueRecord, createBusiness, createPractitioner, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { authorize, fixtureClock, catalogueRecord, createBusiness, createPractitioner, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient(), owner = await newUser();
 const token = await authorize(client,owner.token);
@@ -57,6 +57,8 @@ try {
   });
   sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
     language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+  fixtureClock('2026-03-01T00:00:00Z');
+  await ok(await rpc(token,'save_booking_defaults',{target,expected:1,notice:0,horizon:3650}));
   await test('admin opens only the selected Saturday; the persisted weekly schedule stays closed',async()=>{
     assert.deepEqual((await day()).list(),[]);
     assert.equal((await ok(await save(initial,admin.credential))).revision,1);
@@ -147,7 +149,7 @@ try {
   await test('positive creation zone and grid survive a later business timezone change and revision',async()=>{
     const dated=extra({on_date:'2026-11-24',opens:1205,closes:1285}); // Tuesday 20:05 in NY
     await ok(await save(dated));
-    await ok(await rpc(token,'save_tenant_business_settings',{target,expected_revision:1,display_name:'Synthetic business',
+    await ok(await rpc(token,'save_tenant_business_settings',{target,expected_revision:2,display_name:'Synthetic business',
       timezone:'Africa/Johannesburg',default_locale:'en-ZA',default_currency:'ZAR',staff_member_singular:null,staff_member_plural:null}));
     await ok(await save({...dated,expected:1,closes:1265}));
     const q={...key,on_date:'2026-11-25'};
@@ -190,5 +192,6 @@ try {
     await denied(await save(extra())); await denied(await rpc(token,'read_availability_day',key));
   });
 } finally {
+  fixtureClock();
   sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
 }

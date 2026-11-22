@@ -101,3 +101,10 @@ export function catalogueRecord(token, target, kind, key, attributes, id = null,
     }
   };
 }
+
+// Privileged fixture DDL is confined to the disposable project verified above.
+export function fixtureClock(instant = null) {
+  const expression = instant === null ? 'statement_timestamp()' : "'" + new Date(instant).toISOString() + "'::timestamptz";
+  sql("create or replace function reserve_internal.booking_evaluation_time() returns timestamptz " +
+    "language sql stable security invoker set search_path='' as $$select " + expression + "$$");
+}
