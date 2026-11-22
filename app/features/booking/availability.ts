@@ -2,6 +2,7 @@
 export type WorkingPeriod = { opens: number; closes: number };
 export type BusyInterval = { staffId: string; start: number; end: number };
 export type DatedExclusion = { kind: "practitioner_absent" | "location_closed"; start: number; end: number };
+export type ExtraWorkingPeriod = WorkingPeriod & { date: string; timezone: string; start: number; end: number };
 export type AvailableSlot = { startMinute: number; staffId: string };
 type LocalClock = (minute: number) => number | null;
 
@@ -41,18 +42,61 @@ function validPeriod({ opens, closes }: WorkingPeriod) {
   return Number.isInteger(opens) && Number.isInteger(closes) && opens >= 0 && opens < closes && closes <= 1440;
 }
 
-export type PractitionerDayInput = DayRules & { date: string; timezone: string };
+export type PractitionerDayInput = DayRules & { date: string; timezone: string; extraPeriods?: readonly ExtraWorkingPeriod[] };
 
 /** Evaluate already-resolved rules for one eligible practitioner at one location. */
 export function practitionerDay(input: PractitionerDayInput) {
-  return prepareDay(input, dayClock(input.date, input.timezone));
+  const instant = dayClock(input.date, input.timezone);
+  return prepareDay(input, instant, projectExtras(input, instant));
 }
 
-function prepareDay(rules: DayRules, instant: LocalClock) {
+type ExtraCoverage = { periods: WorkingPeriod[]; starts: Set<number> };
+
+/** Project each positive interval independently, keeping its grid in the creation zone. */
+function projectExtras(input: PractitionerDayInput, instant: LocalClock): ExtraCoverage | null {
+  const periods: WorkingPeriod[] = [];
+  const starts = new Set<number>();
+  if (!input.extraPeriods?.length) return { periods, starts };
+  if (!Number.isInteger(input.interval) || input.interval < 1 || input.interval > 1440) return null;
+  const localMinute = new Map<number, number>();
+  const crossZoneCoverage = new Set<number>();
+  for (const extra of input.extraPeriods) {
+    if (!validPeriod(extra) || !Number.isSafeInteger(extra.start) || !Number.isSafeInteger(extra.end) ||
+      extra.start >= extra.end || !extra.timezone || !extra.date) return null;
+    const sameDay = extra.date === input.date && extra.timezone === input.timezone;
+    const source = sameDay ? instant : dayClock(extra.date, extra.timezone);
+    if (source(extra.opens) !== extra.start || source(extra.closes) !== extra.end) return null;
+    if (sameDay) {
+      periods.push(extra);
+    } else {
+      // A previously unscheduled practitioner's current zone can differ from an
+      // older exception's pinned zone. Clip coverage to this practitioner day.
+      if (!localMinute.size) {
+        for (let minute = 0; minute < 1440; minute++) {
+          const at = instant(minute);
+          if (at !== null) localMinute.set(at, minute);
+        }
+      }
+      for (const [at, minute] of localMinute) {
+        if (at >= extra.start && at + 60_000 <= extra.end) crossZoneCoverage.add(minute);
+      }
+    }
+    for (let minute = extra.opens; minute < extra.closes; minute += input.interval) {
+      const at = source(minute);
+      if (at === null || at < extra.start || at >= extra.end) continue;
+      const projected = sameDay ? minute : localMinute.get(at);
+      if (projected !== undefined) starts.add(projected);
+    }
+  }
+  for (const minute of crossZoneCoverage) periods.push({ opens: minute, closes: minute + 1 });
+  return { periods, starts };
+}
+
+function prepareDay(rules: DayRules, instant: LocalClock, extras: ExtraCoverage | null = { periods: [], starts: new Set() }) {
   const { durationMinutes, bufferBeforeMinutes, bufferAfterMinutes, interval, earliest, latest } = rules;
   const busy = rules.occupied.filter(entry => entry.staffId === rules.staffId);
   const exclusions = rules.exclusions ?? [];
-  const valid = exclusions.every(e => (e.kind === "practitioner_absent" || e.kind === "location_closed") &&
+  const valid = extras !== null && exclusions.every(e => (e.kind === "practitioner_absent" || e.kind === "location_closed") &&
     Number.isFinite(e.start) && Number.isFinite(e.end) && e.start < e.end) && Number.isInteger(interval) && interval > 0 && interval <= 1440 &&
     Number.isSafeInteger(durationMinutes) && durationMinutes > 0 &&
     Number.isSafeInteger(bufferBeforeMinutes) && bufferBeforeMinutes >= 0 &&
@@ -61,6 +105,13 @@ function prepareDay(rules: DayRules, instant: LocalClock) {
     busy.every(entry => Number.isFinite(entry.start) && Number.isFinite(entry.end) && entry.start < entry.end) &&
     rules.staffPeriods.every(validPeriod) && (rules.locationPeriods?.every(validPeriod) ?? true);
   const staff = mergePeriods(rules.staffPeriods);
+  const coverage = extras?.periods.length ? mergePeriods([...staff, ...extras.periods]) : staff;
+  const grid = new Set(extras?.starts);
+  if (valid) {
+    for (const { opens, closes } of staff) {
+      for (let minute = opens; minute < closes; minute += interval) grid.add(minute);
+    }
+  }
   const location = rules.locationPeriods && mergePeriods(rules.locationPeriods);
 
   function check(minute: number): AvailabilityDecision {
@@ -71,9 +122,8 @@ function prepareDay(rules: DayRules, instant: LocalClock) {
     const from = minute - bufferBeforeMinutes;
     const finish = minute + durationMinutes;
     const until = finish + bufferAfterMinutes;
-    const period = staff.find(p => p.opens <= from && until <= p.closes);
-    if (!period) return { ok: false, reason: "outside_staff_hours" };
-    if ((minute - period.opens) % interval !== 0) return { ok: false, reason: "off_grid" };
+    if (!coverage.some(p => p.opens <= from && until <= p.closes)) return { ok: false, reason: "outside_staff_hours" };
+    if (!grid.has(minute)) return { ok: false, reason: "off_grid" };
     if (location && !location.some(p => p.opens <= from && until <= p.closes)) return { ok: false, reason: "outside_location_hours" };
 
     const occupiedStart = instant(from);
@@ -93,16 +143,12 @@ function prepareDay(rules: DayRules, instant: LocalClock) {
   }
 
   function list(): number[] {
-    const starts: number[] = [];
-    if (!valid) return starts;
-    for (const { opens, closes } of staff) {
-      for (let minute = opens; minute < closes; minute += interval) {
-        if (check(minute).ok) starts.push(minute);
-      }
-    }
-    return starts;
+    return [...grid].sort((a, b) => a - b).filter(minute => check(minute).ok);
   }
-  return { check, list };
+  function worksAt(minute: number): boolean {
+    return coverage.some(p => p.opens <= minute && minute < p.closes);
+  }
+  return { check, list, worksAt };
 }
 
 export type SchedulingService = {

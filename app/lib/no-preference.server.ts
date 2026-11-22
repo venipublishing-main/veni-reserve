@@ -100,8 +100,7 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
       }
       if (!hasWorkingHours) hasWorkingHours = instants.some(start => {
         const local = clock.get(start)!;
-        return local.date === day.date && periods.some((p: { opens: number; closes: number }) =>
-          p.opens <= local.minute && local.minute < p.closes);
+        return local.date === day.date && evaluation.worksAt(local.minute);
       });
       days.set(day.date, evaluation);
     }
