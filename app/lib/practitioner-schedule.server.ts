@@ -5,7 +5,7 @@ type LocatedDayKey = ScheduleKey & { location: string };
 type ReadSchedule<K> = (query: K) => Promise<Response>;
 type RemainingRules = Omit<PractitionerDayInput, "staffId" | "staffPeriods" | "timezone" | "date" | "exclusions">;
 
-function record(value: unknown): value is Record<string, unknown> {
+export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -24,7 +24,7 @@ function scheduleInput(day: Record<string, unknown>, query: ScheduleKey, rules: 
   return { ...rules, date: day.date, timezone: day.timezone, staffId: day.staff_id, staffPeriods: day.periods };
 }
 
-async function readProjection<K>(read: ReadSchedule<K>, query: K) {
+export async function readProjection<K>(read: ReadSchedule<K>, query: K) {
   const response = await read(query);
   if (!response.ok) throw new Error("Practitioner schedule unavailable (HTTP " + response.status + ")");
   const day: unknown = await response.json();
@@ -57,7 +57,7 @@ function evaluateLocatedDay(day: Record<string, unknown>, query: LocatedDayKey, 
 }
 
 export type ServiceDayQuery = LocatedDayKey & { service: string; mode: "NAMED" | "NO_PREFERENCE" };
-type ServiceDayContext = Omit<RemainingRules, "durationMinutes" | "bufferBeforeMinutes" | "bufferAfterMinutes">;
+export type ServiceDayContext = Omit<RemainingRules, "durationMinutes" | "bufferBeforeMinutes" | "bufferAfterMinutes">;
 const structuralReasons = [
   "service_inactive", "practitioner_inactive", "location_inactive", "service_offline", "practitioner_offline",
   "practitioner_hidden", "no_preference_disabled", "staff_service_unavailable", "staff_location_unavailable",
@@ -73,13 +73,16 @@ function bounded(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
-function uuid(value: unknown): boolean {
+export function uuid(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 }
 
 /** One private reserve_read_service_day RPC using the caller's Reserve session. */
 export async function readServiceDay(read: ReadSchedule<ServiceDayQuery>, query: ServiceDayQuery, context: ServiceDayContext) {
-  const day = await readProjection(read, query);
+  return evaluateServiceDay(await readProjection(read, query), query, context);
+}
+
+export function evaluateServiceDay(day: Record<string, unknown>, query: ServiceDayQuery, context: ServiceDayContext) {
   if (![query.target, query.service, query.practitioner, query.location].every(uuid) ||
     day.tenant_id !== query.target || day.service_id !== query.service || day.staff_id !== query.practitioner ||
     day.location_id !== query.location || day.date !== query.on_date || day.mode !== query.mode ||

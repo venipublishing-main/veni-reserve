@@ -2,27 +2,14 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readServiceDay } from '../../app/lib/practitioner-schedule.server.ts';
-import { authorize, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { authorize, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient();
 const owner = await newUser();
 const token = await authorize(client, owner.token);
 const { target, practitioner } = await createBusiness(token, 'Africa/Johannesburg');
 
-// Keep only the caller's latest committed M2 revision for edits through the normal catalogue APIs.
-function catalogueRecord(kind, key, attributes, id = null, revision = 0) {
-  return {
-    get id() { return id; },
-    async save(patch = {}) {
-      const next = { ...attributes, ...patch };
-      const saved = await ok(await rpc(token, 'save_tenant_' + kind, { target, [key]: id, expected: revision, attributes: next }));
-      id = uuid(saved[kind + '_id']);
-      revision = saved.revision;
-      attributes = next;
-    }
-  };
-}
-const member = catalogueRecord('staff', 'staff', { name:'Test practitioner', public_display_name:null,
+const member = catalogueRecord(token, target, 'staff', 'staff', { name:'Test practitioner', public_display_name:null,
   biography:null, status:'ACTIVE', public_visible:false, online_bookable:true, no_preference_eligible:true, sort_order:0 }, practitioner, 1);
 const serviceAttributes = { name:'Synthetic service', description:null, category:null,
   duration_minutes:30, price_minor_units:null, currency_override:null, price_display:'HIDDEN',
@@ -30,13 +17,13 @@ const serviceAttributes = { name:'Synthetic service', description:null, category
   public_visible:false, online_bookable:true, sort_order:0, status:'ACTIVE' };
 const locationAttributes = {name:'Private office',kind:'PHYSICAL',description:null,
   timezone_override:null,public_visible:false,sort_order:0,status:'ACTIVE'};
-const offering = catalogueRecord('service','service',serviceAttributes);
-const site = catalogueRecord('location','location',locationAttributes);
+const offering = catalogueRecord(token, target, 'service','service',serviceAttributes);
+const site = catalogueRecord(token, target, 'location','location',locationAttributes);
 await site.save();
 await offering.save();
 const key = { target, practitioner, service:offering.id, location:site.id, on_date:'2026-11-23', mode:'NO_PREFERENCE' };
 function link(kind, staff_id, service_id, location_id) {
-  return catalogueRecord('eligibility','link',{kind, staff_id, service_id, location_id, enabled:true,
+  return catalogueRecord(token, target, 'eligibility','link',{kind, staff_id, service_id, location_id, enabled:true,
     online_bookable_override:null, duration_override_minutes:null, buffer_before_override_minutes:null,
     buffer_after_override_minutes:null, price_override_minor_units:null});
 }
@@ -77,11 +64,11 @@ try {
   });
   await ss.save();
   await test('absent Staff–Location and Service–Location links independently deny both modes',async()=> {
-    const extra = catalogueRecord('location','location',{...locationAttributes,name:'Second office'});
+    const extra = catalogueRecord(token, target, 'location','location',{...locationAttributes,name:'Second office'});
     await extra.save();
     await link('SERVICE_LOCATION',null,offering.id,extra.id).save();
     for (const mode of ['NAMED','NO_PREFERENCE']) await rejected('staff_location_unavailable',{location:extra.id,mode});
-    const third = catalogueRecord('location','location',{...locationAttributes,name:'Third office'});
+    const third = catalogueRecord(token, target, 'location','location',{...locationAttributes,name:'Third office'});
     await third.save();
     await link('STAFF_LOCATION',practitioner,null,third.id).save();
     for (const mode of ['NAMED','NO_PREFERENCE']) await rejected('service_location_unavailable',{location:third.id,mode});
