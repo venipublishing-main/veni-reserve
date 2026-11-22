@@ -19,12 +19,13 @@ type DayRules = {
   earliest: number;
   latest?: number;
   occupied: readonly BusyInterval[];
+  occupancyUnavailable?: boolean;
   exclusions?: readonly DatedExclusion[];
 };
 
 export type AvailabilityRejection = "invalid_configuration" | "invalid_local_time" | "off_grid" |
   "outside_staff_hours" | "outside_location_hours" | "inside_notice_period" |
-  "beyond_horizon" | "busy" | DatedExclusion["kind"];
+  "beyond_horizon" | "occupancy_unavailable" | "busy" | DatedExclusion["kind"];
 export type AvailabilityDecision = { ok: false; reason: AvailabilityRejection } |
   { ok: true; start: number; serviceEnd: number; occupiedStart: number; occupiedEnd: number };
 
@@ -143,6 +144,7 @@ function prepareDay(rules: DayRules, instant: LocalClock, extras: ExtraCoverage 
     for (const kind of ["practitioner_absent", "location_closed"] as const) {
       if (exclusions.some(e => e.kind === kind && overlaps(e))) return { ok: false, reason: kind };
     }
+    if (rules.occupancyUnavailable) return { ok: false, reason: "occupancy_unavailable" };
     if (busy.some(overlaps)) return { ok: false, reason: "busy" };
     return { ok: true, start, serviceEnd, occupiedStart, occupiedEnd };
   }
