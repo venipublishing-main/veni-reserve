@@ -1,3 +1,4 @@
+import { fixtureOccupancy } from "../../tests/fixtures/occupancy.ts";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -97,6 +98,20 @@ try {
     assert.equal(decision.start,Date.parse('2026-11-23T08:00:00Z'));
     assert.equal(decision.start-decision.occupiedStart,10*60000);
     assert.equal(decision.occupiedEnd-decision.serviceEnd,5*60000);
+  });
+  await test('named Reception reads use buffered fixture occupancy only after tenant authorisation',async()=>{
+    const start=Date.parse('2026-11-23T08:00Z');
+    const synthetic=fixtureOccupancy(target,[{staffId:practitioner,start:start-600000,end:start}]);
+    let resolutions=0;
+    const registry=subject=>{resolutions++; return synthetic(subject);};
+    const named={...key,mode:'NAMED'};
+    const result=await readServiceDay(q=>raw(q,receptionToken),named,context,registry);
+    assert.deepEqual(result.check(600),{ok:false,reason:'busy'});
+    assert.ok(result.check(610).ok);
+    await assert.rejects(readServiceDay(q=>raw(q,owner.token),named,context,registry),/403/);
+    await assert.rejects(readServiceDay(q=>raw(q,receptionToken),{...named,target:randomUUID()},context,registry),/403/);
+    assert.equal(resolutions,1);
+    assert.equal((await raw({...named,occupied:[]})).status,404);
   });
   await test('explicit zero buffers and duration override change actual starts on the same grid',async()=> {
     await ss.save({buffer_before_override_minutes:0,buffer_after_override_minutes:0,duration_override_minutes:60});

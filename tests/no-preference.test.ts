@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import type { OccupancyQuery, OccupancyRegistry, SourceSnapshot } from "../app/lib/occupancy.server";
+import { fixtureOccupancy } from "./fixtures/occupancy";
+import { describe, expect, it, vi } from "vitest";
 import { readNoPreferenceDay } from "../app/lib/no-preference.server";
 
 const id = (n: number) => "dddddddd-0000-4000-8000-" + String(n).padStart(12,"0");
@@ -40,11 +42,25 @@ describe("No Preference snapshot", () => {
   });
   it("keeps named candidate diagnostics when every candidate is busy",async()=>{
     const busy = [a,b].map(row=>({staffId:row.staff_id,start:first,end:first+86400000}));
-    const day = await readNoPreferenceDay(async()=>Response.json(source),query,()=>({...context(),occupied:busy}));
+    const day = await readNoPreferenceDay(async()=>Response.json(source),query,context,fixtureOccupancy(query.target,busy));
     expect(day.list()).toEqual([]);
     const result=day.check(first+555*60000);
     expect(result).toMatchObject({ok:false,reason:"busy"});
     expect(result.candidates.map(c=>c.staffId)).toEqual([id(4),id(5)]);
+  });
+  it("keeps a healthy alternative available and explains a failed source when all alternatives are blocked",async()=>{
+    const empty=fixtureOccupancy(query.target,[]);
+    const blocked=fixtureOccupancy(query.target,[{staffId:b.staff_id,start:first,end:first+86400000}]);
+    for(const other of [empty,blocked]) {
+      const registry: OccupancyRegistry=async subject=>{
+        if(subject.staffId===a.staff_id) throw Error("private connection failure");
+        return other(subject);
+      };
+      const day=await readNoPreferenceDay(async()=>Response.json(source),query,context,registry);
+      const start=first+555*60000;
+      expect(day.check(start)).toMatchObject(other===empty?{ok:true,staffId:b.staff_id}:{ok:false,reason:"occupancy_unavailable"});
+      expect(day.list().some(slot=>slot.start===start)).toBe(other===empty);
+    }
   });
   it("supplies per-practitioner grid intervals and preserves differently anchored starts",async()=>{
     const day=await readNoPreferenceDay(async()=>Response.json(source),query,({staffId})=>({
@@ -63,6 +79,20 @@ describe("No Preference snapshot", () => {
       {exclusions:[{}]}].map(patch=>({candidates:[a,{...b,days:[{...b.days[0],...patch}]}]})),
   ])("rejects an invalid or incomplete projection %j",async patch=>{
     await expect(read({...source,...patch})).rejects.toThrow();
+  });
+  it("reads one buffered absolute snapshot for both practitioner dates in the requested location day",async()=>{
+    const timezone="Asia/Tokyo";
+    const d={...a.days[0],timezone,periods:[{opens:0,closes:1440}]};
+    const row={...a,timezone,days:[d,{...d,date:"2026-11-24"}]};
+    const sourceRead=vi.fn(async (q: OccupancyQuery): Promise<SourceSnapshot> =>({...q,category:"external_calendar",sourceKey:"z",state:"COMPLETE",observedAt:q.evaluatedAt,
+        coverage:{start:q.start,end:q.end},intervals:[]}));
+    const registry: OccupancyRegistry=vi.fn(async subject=>({...subject,appointment:null,
+      externalCalendars:[{...subject,sourceKey:"z",maxAgeMs:0,read:sourceRead}]}));
+    const day=await readNoPreferenceDay(async()=>Response.json({...source,candidate_count:1,candidates:[row]}),query,context,registry);
+    expect(day.list().length).toBeGreaterThan(0);
+    expect(registry).toHaveBeenCalledTimes(1);
+    expect(sourceRead).toHaveBeenCalledTimes(1);
+    expect(sourceRead.mock.calls[0][0]).toMatchObject({start:Date.parse("2026-11-22T15:00Z"),end:Date.parse("2026-11-24T15:29Z")});
   });
   it("rejects conflicting rule or revision data across the same practitioner's local dates",async()=>{
     const day = {...a.days[0],timezone:"Asia/Tokyo"};

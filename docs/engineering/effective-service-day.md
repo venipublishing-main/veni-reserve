@@ -23,7 +23,7 @@ Inactive subjects take precedence over offline subjects, followed by mode visibi
 
 Pass a transport scoped to the user's token, the six request fields and the remaining server-side day context to `readServiceDay`. The reader verifies returned identities and mode, bounds-checks effective numeric fields and reuses the M3.3 projection validation. For eligible days, `serviceRules` carries the duration, before/after buffers, online flag, and nullable Service notice/horizon. `check(minute)` and `list()` call the shared evaluator with the resolved rules.
 
-The RPC resolves booking notice and horizon using the database clock and current tenant and Service settings. The server context supplies the start interval, ordinary location periods and occupied intervals. See the [M3.7 booking-window contract](./booking-window.md) for bounds and policy management.
+The RPC resolves booking notice and horizon using the database clock and current tenant and Service settings. The server context supplies the start interval and ordinary location periods. The [occupancy registry](./occupancy.md) resolves busy intervals for the authorised Staff Member. See the [M3.7 booking-window contract](./booking-window.md) for bounds and policy management.
 
 ## Website migration and verification
 

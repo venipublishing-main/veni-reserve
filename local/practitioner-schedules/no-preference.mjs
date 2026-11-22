@@ -1,3 +1,4 @@
+import { fixtureOccupancy } from "../../tests/fixtures/occupancy.ts";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -91,6 +92,19 @@ try {
     assert.deepEqual(shuffled.list(),day.list());
     assert.deepEqual(shuffled.check(at('09:00')),day.check(at('09:00')));
   });
+  await test('trusted synthetic occupancy excludes only the affected practitioner across both zones',async()=>{
+    const start=at('09:00'), end=at('09:30');
+    const rows=[{staffId:a.id,start,end}];
+    const evaluate=()=>readNoPreferenceDay(raw,key,context,fixtureOccupancy(target,rows,'external_calendar'));
+    const one=await evaluate();
+    assert.equal(one.check(start).staffId,b.id);
+    assert.equal(one.list().find(slot=>slot.start===start).staffId,b.id);
+    rows.push({staffId:b.id,start,end});
+    const both=await evaluate(); assert.equal(both.check(start).reason,'busy');
+    assert.ok(!both.list().some(slot=>slot.start===start));
+    assert.equal(both.check(end).staffId,[a.id,b.id].sort()[0]);
+    assert.equal((await raw({...key,occupied:[]})).status,404);
+  });
   await test('new rules, grids and differing shifts contribute independent starts',async()=>{
     await b.hours(675,795); // 09:15–11:15 UTC
     await b.offering.save({duration_override_minutes:45,buffer_before_override_minutes:15,buffer_after_override_minutes:15});
@@ -118,7 +132,7 @@ try {
     assert.equal(day.check(at('09:00')).staffId,b.id);
     assert.equal(day.check(at('09:00')).candidates.find(c=>c.staffId===a.id).decision.reason,'practitioner_absent');
     const busy = {staffId:b.id,start:at('09:00'),end:at('10:00')};
-    const constrained = await read(key,()=>({...context(),occupied:[busy]}));
+    const constrained = await readNoPreferenceDay(raw,key,context,fixtureOccupancy(target,[busy]));
     assert.equal(constrained.check(at('09:00')).reason,'candidates_unavailable');
     assert.equal(constrained.check(at('09:00')).candidates.find(c=>c.staffId===b.id).decision.reason,'busy');
     assert.ok(constrained.check(at('10:00')).ok);
@@ -172,6 +186,12 @@ try {
     const second=await authorize(client,owner.token);
     assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+second}})).ok);
     await denied(await raw(key,second)); await ok(await raw(key));
+    let resolutions=0;
+    const observe=async()=>{resolutions++; throw new Error('Unexpected lookup');};
+    for (const credential of [second,staff.credential,reception.credential]) {
+      await assert.rejects(readNoPreferenceDay(q=>raw(q,credential),key,context,observe),/403/);
+    }
+    assert.equal(resolutions,0);
     assert.equal((await request('/auth/v1/user/oauth/grants?client_id='+client.client_id,
       {method:'DELETE',headers:{Authorization:'Bearer '+owner.token}})).status,204);
     await denied(await raw(key));

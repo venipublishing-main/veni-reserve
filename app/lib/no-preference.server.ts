@@ -1,10 +1,11 @@
+import { practitionerOccupancy, unconnectedSources, type OccupancyRegistry } from "./occupancy.server.ts";
 import { dayClock, type AvailabilityDecision, type AvailabilityRejection } from "../features/booking/availability.ts";
 import { evaluateServiceDay, readProjection, record, uuid, type ServiceDayContext } from "./practitioner-schedule.server.ts";
 
 export type NoPreferenceQuery = { target: string; service: string; location: string; on_date: string };
 type StaffDate = { staffId: string; date: string; timezone: string };
 type Ranked = { staffId: string; sortOrder: number };
-type EligibleDay = Extract<ReturnType<typeof evaluateServiceDay>, { eligible: true }>;
+type EligibleDay = Extract<Awaited<ReturnType<typeof evaluateServiceDay>>, { eligible: true }>;
 type Candidate = Ranked & { clock: Map<number, LocalMinute>; days: Map<string, EligibleDay> };
 type LocalMinute = { date: string; minute: number };
 type Slot = { start: number; staffId: string };
@@ -43,10 +44,9 @@ function localClock(first: number, end: number, timezone: string) {
   return clock;
 }
 
-/** Reads one snapshot using the user's token. The server supplies remaining M3 policy
- * and occupancy in each practitioner's local coordinates, after database discovery. */
+/** Discover the roster with the caller's token before resolving staff-scoped occupancy. */
 export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Promise<Response>,
-  query: NoPreferenceQuery, contextFor: (key: StaffDate) => ServiceDayContext) {
+  query: NoPreferenceQuery, contextFor: (key: StaffDate) => ServiceDayContext, registry: OccupancyRegistry = unconnectedSources) {
   const source = await readProjection(read, query);
   if (![query.target, query.service, query.location].every(uuid) || source.tenant_id !== query.target ||
     source.service_id !== query.service || source.location_id !== query.location || source.date !== query.on_date ||
@@ -73,7 +73,8 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
   let hasWorkingHours = false;
   let bookingPolicy: string | undefined;
 
-  const candidates: Candidate[] = source.candidates.map((row: unknown) => {
+  const candidates: Candidate[] = [];
+  for (const row of source.candidates) {
     if (!record(row) || !uuid(row.staff_id) || row.staff_id !== row.staff_id.toLowerCase() ||
       roster.has(row.staff_id) || typeof row.sort_order !== "number" || !Number.isInteger(row.sort_order) ||
       row.sort_order < 0 || row.sort_order > 9999 || typeof row.timezone !== "string" || !row.timezone ||
@@ -83,11 +84,12 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
     const clock = clockFor(timezone);
     const dates = new Set(instants.map(start => clock.get(start)!.date));
     const days = new Map<string, EligibleDay>();
+    const load = practitionerOccupancy(registry, { tenantId: query.target, staffId }, [...dates]);
     let signature: string | undefined;
     for (const day of row.days) {
       if (!record(day) || typeof day.date !== "string" || !dates.delete(day.date) || day.timezone !== timezone) invalid();
       const key = { ...query, on_date: day.date, practitioner: staffId, mode: "NO_PREFERENCE" as const };
-      const evaluation = evaluateServiceDay(day, key, contextFor({ staffId, date: day.date, timezone }));
+      const evaluation = await evaluateServiceDay(day, key, contextFor({ staffId, date: day.date, timezone }), load);
       const periods = day.periods;
       if (!evaluation.eligible || !Array.isArray(periods)) invalid();
       const policy = JSON.stringify(evaluation.bookingWindow);
@@ -110,8 +112,9 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
       days.set(day.date, evaluation);
     }
     if (dates.size !== 0) invalid();
-    return { staffId, sortOrder: row.sort_order, clock, days };
-  }).sort(assignmentOrder);
+    candidates.push({ staffId, sortOrder: row.sort_order, clock, days });
+  }
+  candidates.sort(assignmentOrder);
 
   function list(): Slot[] {
     const available = new Map<number, Ranked[]>();
@@ -144,6 +147,7 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
     if (available.length) return { ok: true, ...provisionalSlot(start, available), candidates: diagnostics };
     const reasons = new Set(diagnostics.flatMap(d => d.decision.ok ? [] : [d.decision.reason]));
     let reason: Rejection = reasons.size === 1 ? [...reasons][0] : "candidates_unavailable";
+    if (reasons.has("occupancy_unavailable")) reason = "occupancy_unavailable";
     if (!hasWorkingHours && reason === "outside_staff_hours") reason = "no_working_availability";
     return { ok: false, reason, candidates: diagnostics };
   }
