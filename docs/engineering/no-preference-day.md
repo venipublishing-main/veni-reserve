@@ -14,7 +14,7 @@ The database finds every practitioner-local calendar date represented by a minut
 
 `readNoPreferenceDay(read, query, contextFor)` verifies the returned identities, location-day bounds, candidate count and uniqueness, sort order, complete local-date coverage and M3.4 projection data. A practitioner’s revision, timezone and effective rules must agree across their dates. Inconsistent data fails the read before results are offered. None of these projections is public.
 
-The server's `contextFor({staffId, date, timezone})` supplies the remaining M3.4 context for that practitioner and date, including the grid interval, absolute notice/horizon bounds and any occupancy inputs. Optional ordinary location periods must already be expressed in that practitioner day's coordinates. The shared `practitionerDay` evaluator retains each shift's grid anchor and checks the full duration plus both buffers.
+The server's `contextFor({staffId, date, timezone})` supplies the remaining M3.4 context for that practitioner and date, including the grid interval and occupancy inputs. Each candidate uses the same [database booking window](./booking-window.md) for this Service and Location. Optional ordinary location periods must already be expressed in that practitioner day's coordinates. The shared `practitionerDay` evaluator retains each shift's grid anchor and checks the full duration plus both buffers.
 
 - `list()` returns ascending `{start, staffId}` entries. Each absolute start instant appears once.
 - `check(start)` accepts UTC epoch milliseconds at minute precision. It uses the same provisional selection policy as listing. Authorised internal callers receive individual candidate decisions in stable order.

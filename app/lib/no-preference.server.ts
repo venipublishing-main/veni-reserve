@@ -71,6 +71,7 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
   const onDate = new Set(instants);
   const roster = new Set<string>();
   let hasWorkingHours = false;
+  let bookingPolicy: string | undefined;
 
   const candidates: Candidate[] = source.candidates.map((row: unknown) => {
     if (!record(row) || !uuid(row.staff_id) || row.staff_id !== row.staff_id.toLowerCase() ||
@@ -89,6 +90,10 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
       const evaluation = evaluateServiceDay(day, key, contextFor({ staffId, date: day.date, timezone }));
       const periods = day.periods;
       if (!evaluation.eligible || !Array.isArray(periods)) invalid();
+      const policy = JSON.stringify(evaluation.bookingWindow);
+      if ((evaluation.bookingWindow && evaluation.bookingWindow.timezone !== source.timezone) ||
+        (bookingPolicy !== undefined && policy !== bookingPolicy)) invalid();
+      bookingPolicy = policy;
       const version = JSON.stringify([day.revision, evaluation.serviceRules]);
       if (signature !== undefined && signature !== version) invalid();
       signature = version;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readNoPreferenceDay } from '../../app/lib/no-preference.server.ts';
-import { authorize, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { authorize, fixtureClock, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient();
 const owner = await newUser();
@@ -57,6 +57,8 @@ try {
   });
   sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
     language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+  fixtureClock('2026-03-01T00:00:00Z');
+  await ok(await rpc(token,'save_booking_defaults',{target,expected:1,notice:0,horizon:3650}));
 
   await test('all three explicit links are required even for hidden participating staff',async()=>{
     await a.hours(540,660);
@@ -71,7 +73,7 @@ try {
     }
   });
   await test('one absolute start wins across two pinned timezones, with explicit sort order then UUID',async()=>{
-    await ok(await rpc(token,'save_tenant_business_settings',{target,expected_revision:1,display_name:'Synthetic business',
+    await ok(await rpc(token,'save_tenant_business_settings',{target,expected_revision:2,display_name:'Synthetic business',
       timezone:'Africa/Johannesburg',default_locale:'en-ZA',default_currency:'ZAR',staff_member_singular:null,staff_member_plural:null}));
     await b.hours(660,780); await b.offering.save(); await b.site.save();
     let day = await read();
@@ -175,5 +177,6 @@ try {
     await denied(await raw(key));
   });
 } finally {
+  fixtureClock();
   sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
 }

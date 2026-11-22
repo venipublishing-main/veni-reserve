@@ -8,7 +8,10 @@ const query: ServiceDayQuery = {
 };
 const identity = { tenant_id: query.target, staff_id: query.practitioner, service_id: query.service,
   location_id: query.location, date: query.on_date, mode: query.mode };
-const day = { ...identity, eligible: true, online_bookable: true, duration_minutes: 30,
+const evaluated = Date.parse("2026-11-22T00:00Z");
+const policy = { evaluated_at: evaluated, timezone: "Africa/Johannesburg", min_notice_minutes: 0,
+  max_advance_days: 30, earliest: evaluated, latest: Date.parse("2026-12-22T21:59Z") };
+const day = { ...identity, booking_window: policy, eligible: true, online_bookable: true, duration_minutes: 30,
   buffer_before_minutes: 0, buffer_after_minutes: 5, min_notice_minutes: null, max_advance_days: 30,
   timezone: "Africa/Johannesburg", periods: [{ opens: 540, closes: 600 }], revision: 1, exclusions: [] };
 const context = { interval: 10, occupied: [], earliest: 0 };
@@ -24,6 +27,22 @@ describe("authoritative service day", () => {
     expect(result.list()).toEqual([540, 550, 560]);
     expect(result.check(570)).toEqual({ ok: false, reason: "outside_staff_hours" });
   });
+  it("ignores caller time and bounds for an otherwise valid start", async () => {
+    const earliest = Date.parse("2026-11-23T07:10Z");
+    const window = { ...policy, evaluated_at: earliest - 10 * 60000, min_notice_minutes: 10, earliest };
+    const untrusted = { ...context, earliest: 0, latest: 0, now: 0, booking_window: policy };
+    const result = await readServiceDay(async () => Response.json({ ...day, booking_window: window }), query, untrusted);
+    expect(result.check(540)).toMatchObject({ ok: false, reason: "inside_notice_period" });
+    expect(result.check(550)).toMatchObject({ ok: true, start: earliest });
+    expect(result.list()).toEqual([550, 560]);
+  });
+  it.each([undefined, null, { ...policy, earliest: -1 }, { ...policy, latest: null },
+    { ...policy, min_notice_minutes: null }, { ...policy, max_advance_days: 0 }, { ...policy, evaluated_at: "0" }])(
+    "explains unresolved booking policy as invalid configuration", async booking_window => {
+      const result = await read({ ...day, booking_window });
+      expect(result.list()).toEqual([]);
+      expect(result.check(550)).toEqual({ ok: false, reason: "invalid_configuration" });
+    });
   it("preserves the reason for a structurally ineligible combination", async () => {
     const result = await read({ ...identity, eligible: false, reason: "staff_service_offline" });
     expect(result.list()).toEqual([]);

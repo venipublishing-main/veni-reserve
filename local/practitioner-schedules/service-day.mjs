@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readServiceDay } from '../../app/lib/practitioner-schedule.server.ts';
-import { authorize, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { authorize, fixtureClock, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient();
 const owner = await newUser();
@@ -55,6 +55,8 @@ try {
   });
   sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
     language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+  fixtureClock('2026-11-21T00:00:00Z');
+  await ok(await rpc(token,'save_booking_defaults',{target,expected:1,notice:0,horizon:3650}));
 
   // Build each missing-link case with the other two links present.
   await sl.save(); await vl.save();
@@ -190,5 +192,6 @@ try {
     await denied(await raw());
   });
 } finally {
+  fixtureClock();
   sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
 }

@@ -1,4 +1,4 @@
-import { practitionerDay, type DatedExclusion, type ExtraWorkingPeriod, type PractitionerDayInput, type WorkingPeriod } from "../features/booking/availability.ts";
+import { practitionerDay, type BookingWindow, type DatedExclusion, type ExtraWorkingPeriod, type PractitionerDayInput, type WorkingPeriod } from "../features/booking/availability.ts";
 
 type ScheduleKey = { target: string; practitioner: string; on_date: string };
 type LocatedDayKey = ScheduleKey & { location: string };
@@ -43,7 +43,7 @@ export async function readAvailabilityDay(read: ReadSchedule<LocatedDayKey>, que
   return evaluateLocatedDay(await readProjection(read, query), query, rules);
 }
 
-function evaluateLocatedDay(day: Record<string, unknown>, query: LocatedDayKey, rules: RemainingRules) {
+function evaluateLocatedDay(day: Record<string, unknown>, query: LocatedDayKey, rules: RemainingRules, window?: BookingWindow) {
   const input = scheduleInput(day, query, rules);
   if (day.location_id !== query.location || !Array.isArray(day.exclusions)) throw new Error("Invalid dated availability response");
   const exclusions: DatedExclusion[] = day.exclusions.map((e: unknown) => {
@@ -65,11 +65,11 @@ function evaluateLocatedDay(day: Record<string, unknown>, query: LocatedDayKey, 
       !Number.isSafeInteger(row.end) || row.start >= row.end) throw new Error("Invalid extra availability period");
     return { date: row.local_date, timezone: row.timezone, start: row.start, end: row.end, opens: row.opens, closes: row.closes };
   });
-  return practitionerDay({ ...input, exclusions, extraPeriods });
+  return practitionerDay({ ...input, exclusions, extraPeriods }, window);
 }
 
 export type ServiceDayQuery = LocatedDayKey & { service: string; mode: "NAMED" | "NO_PREFERENCE" };
-export type ServiceDayContext = Omit<RemainingRules, "durationMinutes" | "bufferBeforeMinutes" | "bufferAfterMinutes">;
+export type ServiceDayContext = Omit<RemainingRules, "durationMinutes" | "bufferBeforeMinutes" | "bufferAfterMinutes" | "earliest" | "latest">;
 const structuralReasons = [
   "service_inactive", "practitioner_inactive", "location_inactive", "service_offline", "practitioner_offline",
   "practitioner_hidden", "no_preference_disabled", "staff_service_unavailable", "staff_location_unavailable",
@@ -115,6 +115,16 @@ export function evaluateServiceDay(day: Record<string, unknown>, query: ServiceD
   const serviceRules = { durationMinutes: day.duration_minutes, bufferBeforeMinutes: day.buffer_before_minutes,
     bufferAfterMinutes: day.buffer_after_minutes, onlineBookable: true as const,
     minNoticeMinutes: day.min_notice_minutes, maxAdvanceDays: day.max_advance_days };
-  const evaluation = evaluateLocatedDay(day, query, { ...context, ...serviceRules });
-  return { eligible: true as const, serviceRules, ...evaluation };
+  const policy = day.booking_window;
+  const bookingWindow = record(policy) && typeof policy.timezone === "string" && policy.timezone.length > 0 &&
+    bounded(policy.evaluated_at, 0, Number.MAX_SAFE_INTEGER) && bounded(policy.min_notice_minutes, 0, 525600) &&
+    bounded(policy.max_advance_days, 1, 3650) && typeof policy.earliest === "number" &&
+    policy.earliest === policy.evaluated_at + policy.min_notice_minutes * 60_000 &&
+    bounded(policy.latest, 0, Number.MAX_SAFE_INTEGER)
+    ? { timezone: policy.timezone, evaluatedAt: policy.evaluated_at, minNoticeMinutes: policy.min_notice_minutes,
+      maxAdvanceDays: policy.max_advance_days, earliest: policy.earliest, latest: policy.latest } : null;
+  // NaN uses the evaluator's invalid_configuration result for an unresolved policy.
+  const evaluation = evaluateLocatedDay(day, query, { interval: context.interval, occupied: context.occupied,
+    locationPeriods: context.locationPeriods, ...serviceRules, earliest: NaN }, bookingWindow ?? undefined);
+  return { eligible: true as const, serviceRules, bookingWindow, ...evaluation };
 }

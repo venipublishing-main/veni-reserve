@@ -9,6 +9,7 @@ function candidate(staffId: string, sortOrder: number, opens=540) {
   const day = { tenant_id:query.target,service_id:query.service,location_id:query.location,staff_id:staffId,
     date:query.on_date,mode:"NO_PREFERENCE",eligible:true,timezone:"UTC",revision:1,exclusions:[],
     periods:[{opens,closes:630}],duration_minutes:30,buffer_before_minutes:0,buffer_after_minutes:0,
+    booking_window:{timezone:"UTC",evaluated_at:first,earliest:first,latest:first+2*86400000-60000,min_notice_minutes:0,max_advance_days:1},
     online_bookable:true,min_notice_minutes:null,max_advance_days:null };
   return { staff_id:staffId, sort_order:sortOrder, timezone:"UTC", days:[day] };
 }
@@ -27,6 +28,14 @@ describe("No Preference snapshot", () => {
       expect(decision).toEqual(reversed.check(start));
       expect(decision.ok).toBe(slots.some(slot=>slot.start===start));
       if (decision.ok) expect(decision.staffId).toBe(id(4));
+    }
+  });
+  it("rejects mixed booking windows across different practitioners", async () => {
+    const policy = b.days[0].booking_window;
+    for (const patch of [{ earliest: first+1, evaluated_at: first+1 }, { timezone: "Asia/Tokyo" },
+      { latest: policy.latest + 86400000, max_advance_days: 2 }]) {
+      const changed = { ...b, days: [{ ...b.days[0], booking_window: { ...policy, ...patch } }] };
+      await expect(read({ ...source, candidates: [a, changed] })).rejects.toThrow();
     }
   });
   it("keeps named candidate diagnostics when every candidate is busy",async()=>{
@@ -65,7 +74,7 @@ describe("No Preference snapshot", () => {
   it("refuses repeated practitioner wall times even when the requested absolute instant is known",async()=>{
     const date="2026-11-01", start=Date.parse(date+"T04:00Z"), end=Date.parse("2026-11-02T05:00Z");
     const zone="America/New_York";
-    const day={...a.days[0],date,timezone:zone,periods:[{opens:0,closes:1440}]};
+    const day={...a.days[0],date,timezone:zone,booking_window:{...a.days[0].booking_window,timezone:zone,evaluated_at:start,earliest:start,latest:end+86400000-60000},periods:[{opens:0,closes:1440}]};
     const result=await readNoPreferenceDay(async()=>Response.json({...source,date,timezone:zone,start,end,
       candidate_count:1,candidates:[{...a,timezone:zone,days:[day]}]}),{...query,on_date:date},context);
     const starts=result.list().map(s=>s.start);
