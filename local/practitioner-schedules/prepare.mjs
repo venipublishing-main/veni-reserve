@@ -29,7 +29,7 @@ for (const file of ['20260903_001_veni_account_foundation.sql','20260903071048_r
   writeFileSync(destination(name),git('show',ref+':supabase/migrations/'+file)+'\n');
 }
 const directory = 'integration/veni-publishing/supabase/migrations';
-for (const suffix of ['_reserve_practitioner_schedules.sql','_reserve_dated_exceptions.sql','_reserve_effective_service_day.sql','_reserve_no_preference_day.sql','_reserve_extra_availability.sql','_reserve_booking_window.sql']) {
+for (const suffix of ['_reserve_practitioner_schedules.sql','_reserve_dated_exceptions.sql','_reserve_effective_service_day.sql','_reserve_no_preference_day.sql','_reserve_extra_availability.sql','_reserve_booking_window.sql','_reserve_appointment_foundation.sql']) {
   const candidates = readdirSync(directory).filter(f => f.endsWith(suffix));
   assert.equal(candidates.length,1);
   copyFileSync(join(directory,candidates[0]),destination(candidates[0]));
