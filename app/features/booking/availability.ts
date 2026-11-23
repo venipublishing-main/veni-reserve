@@ -25,6 +25,8 @@ type DayRules = {
 
 export type AvailabilityRejection = "invalid_configuration" | "invalid_local_time" | "off_grid" |
   "outside_staff_hours" | "outside_location_hours" | "inside_notice_period" |
+  "location_hours_unavailable" | "location_capacity_busy" | "location_capacity_unavailable" |
+  "resource_busy" | "resource_unavailable" | "constraints_unavailable" |
   "beyond_horizon" | "occupancy_unavailable" | "busy" | DatedExclusion["kind"];
 export type AvailabilityDecision = { ok: false; reason: AvailabilityRejection } |
   { ok: true; start: number; serviceEnd: number; occupiedStart: number; occupiedEnd: number };

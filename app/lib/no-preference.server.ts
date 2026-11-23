@@ -1,3 +1,4 @@
+import { checkConstraints, resolveConstraints, unconnectedConstraints, type ConstraintCheck, type ConstraintRegistry } from "./location-constraints.server.ts";
 import { practitionerOccupancy, unconnectedSources, type OccupancyRegistry } from "./occupancy.server.ts";
 import { dayClock, type AvailabilityDecision, type AvailabilityRejection } from "../features/booking/availability.ts";
 import { evaluateServiceDay, readProjection, record, uuid, type ServiceDayContext } from "./practitioner-schedule.server.ts";
@@ -46,7 +47,8 @@ function localClock(first: number, end: number, timezone: string) {
 
 /** Discover the roster with the caller's token before resolving staff-scoped occupancy. */
 export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Promise<Response>,
-  query: NoPreferenceQuery, contextFor: (key: StaffDate) => ServiceDayContext, registry: OccupancyRegistry = unconnectedSources) {
+  query: NoPreferenceQuery, contextFor: (key: StaffDate) => ServiceDayContext, registry: OccupancyRegistry = unconnectedSources,
+  constraints: ConstraintRegistry = unconnectedConstraints) {
   const source = await readProjection(read, query);
   if (![query.target, query.service, query.location].every(uuid) || source.tenant_id !== query.target ||
     source.service_id !== query.service || source.location_id !== query.location || source.date !== query.on_date ||
@@ -72,6 +74,7 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
   const roster = new Set<string>();
   let hasWorkingHours = false;
   let bookingPolicy: string | undefined;
+  let evaluatedAt: number | undefined, before = 0, tail = 0;
 
   const candidates: Candidate[] = [];
   for (const row of source.candidates) {
@@ -96,6 +99,9 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
       if ((evaluation.bookingWindow && evaluation.bookingWindow.timezone !== source.timezone) ||
         (bookingPolicy !== undefined && policy !== bookingPolicy)) invalid();
       bookingPolicy = policy;
+      evaluatedAt = evaluation.bookingWindow?.evaluatedAt;
+      before = Math.max(before,evaluation.serviceRules.bufferBeforeMinutes);
+      tail = Math.max(tail,evaluation.serviceRules.durationMinutes + evaluation.serviceRules.bufferAfterMinutes);
       const version = JSON.stringify([day.revision, evaluation.serviceRules]);
       if (signature !== undefined && signature !== version) invalid();
       signature = version;
@@ -115,13 +121,17 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
     candidates.push({ staffId, sortOrder: row.sort_order, clock, days });
   }
   candidates.sort(assignmentOrder);
+  const limits: ConstraintCheck = evaluatedAt === undefined ? () => "constraints_unavailable" : await resolveConstraints({
+    tenantId:query.target,serviceId:query.service,locationId:query.location,timezone:source.timezone,evaluatedAt,
+    start:first-before*minuteMs,end:end+(tail-1)*minuteMs,
+  },[...roster],constraints);
 
   function list(): Slot[] {
     const available = new Map<number, Ranked[]>();
     for (const candidate of candidates) {
       for (const [date, day] of candidate.days) {
         for (const minute of day.list()) {
-          const decision = day.check(minute);
+          const decision = checkConstraints(day.check(minute),candidate.staffId,limits);
           if (!decision.ok || !onDate.has(decision.start)) continue;
           const local = candidate.clock.get(decision.start);
           if (local?.date !== date || local.minute !== minute) invalid();
@@ -139,7 +149,7 @@ export async function readNoPreferenceDay(read: (query: NoPreferenceQuery) => Pr
     if (!candidates.length) return { ok: false, reason: "no_eligible_practitioners", candidates: [] };
     const diagnostics = candidates.map(candidate => {
       const { date, minute } = candidate.clock.get(start)!;
-      const decision = candidate.days.get(date)!.check(minute);
+      const decision = checkConstraints(candidate.days.get(date)!.check(minute),candidate.staffId,limits);
       if (decision.ok && decision.start !== start) invalid();
       return { staffId: candidate.staffId, decision };
     });

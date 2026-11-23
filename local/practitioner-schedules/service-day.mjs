@@ -1,3 +1,4 @@
+import { fixturePlan, fixtureSource } from "../../tests/fixtures/location-constraints.ts";
 import { fixtureOccupancy } from "../../tests/fixtures/occupancy.ts";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -112,6 +113,23 @@ try {
     await assert.rejects(readServiceDay(q=>raw(q,receptionToken),{...named,target:randomUUID()},context,registry),/403/);
     assert.equal(resolutions,1);
     assert.equal((await raw({...named,occupied:[]})).status,404);
+  });
+  await test('Reception evaluates verified Location hours after OAuth and tenant eligibility',async()=>{
+    let reads=0;
+    const registry=async q=>{
+      reads++;
+      assert.equal(q.tenantId,target); assert.equal(q.locationId,site.id); assert.equal(q.serviceId,offering.id);
+      assert.equal(q.timezone,'Africa/Johannesburg');
+      const week=Array.from({length:7},()=>[{opens:590,closes:635}]);
+      return {...fixturePlan(q),hours:fixtureSource(q,'location_hours',null,week)};
+    };
+    const named={...key,mode:'NAMED'};
+    const result=await readServiceDay(q=>raw(q,receptionToken),named,context,undefined,registry);
+    assert.deepEqual(result.list(),[600]);
+    assert.equal(result.check(610).reason,'outside_location_hours');
+    for(const patch of [{target:randomUUID()},{location:randomUUID()}])
+      await assert.rejects(readServiceDay(q=>raw(q,receptionToken),{...named,...patch},context,undefined,registry),/403/);
+    assert.equal(reads,1); assert.equal((await raw({...named,resource_id:randomUUID()})).status,404);
   });
   await test('explicit zero buffers and duration override change actual starts on the same grid',async()=> {
     await ss.save({buffer_before_override_minutes:0,buffer_after_override_minutes:0,duration_override_minutes:60});

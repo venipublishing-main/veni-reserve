@@ -1,3 +1,4 @@
+import { fixturePlan, fixtureSource } from "../../tests/fixtures/location-constraints.ts";
 import { fixtureOccupancy } from "../../tests/fixtures/occupancy.ts";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -105,6 +106,21 @@ try {
     assert.equal(both.check(end).staffId,[a.id,b.id].sort()[0]);
     assert.equal((await raw({...key,occupied:[]})).status,404);
   });
+  await test('eligible practitioners share an occupied Resource until a different assignment is verified',async()=>{
+    const room=randomUUID(), second=randomUUID(), instant=at('09:00');
+    for (const independent of [false,true]) {
+      const registry=async q=>({...fixturePlan(q),requirements:[{assignments:{[a.id]:room,[b.id]:independent?second:room}}],
+        resources:{[room]:fixtureSource(q,'resource_capacity',room,[{start:instant,end:at('09:30')}]),
+          [second]:fixtureSource(q,'resource_capacity',second,[])}});
+      const day=await readNoPreferenceDay(raw,key,context,undefined,registry);
+      const result=day.check(instant);
+      if (independent) assert.equal(result.staffId,b.id);
+      else assert.equal(result.reason,'resource_busy');
+      assert.equal(day.list().some(s=>s.start===instant),independent);
+      assert.ok(day.check(at('09:30')).ok);
+      assert.ok(!JSON.stringify(result).includes(room));
+    }
+  });
   await test('new rules, grids and differing shifts contribute independent starts',async()=>{
     await b.hours(675,795); // 09:15–11:15 UTC
     await b.offering.save({duration_override_minutes:45,buffer_before_override_minutes:15,buffer_after_override_minutes:15});
@@ -189,7 +205,7 @@ try {
     let resolutions=0;
     const observe=async()=>{resolutions++; throw new Error('Unexpected lookup');};
     for (const credential of [second,staff.credential,reception.credential]) {
-      await assert.rejects(readNoPreferenceDay(q=>raw(q,credential),key,context,observe),/403/);
+      await assert.rejects(readNoPreferenceDay(q=>raw(q,credential),key,context,observe,observe),/403/);
     }
     assert.equal(resolutions,0);
     assert.equal((await request('/auth/v1/user/oauth/grants?client_id='+client.client_id,
