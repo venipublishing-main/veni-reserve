@@ -25,7 +25,7 @@ export type OccupancyRegistry = (subject: Subject) => Promise<Subject & {
   externalCalendars: readonly Binding[];
 }>;
 
-// This build has no appointment store or calendar connections. Replace this composition
+// Explicit configuration for environments with no enabled occupancy bindings. Replace this composition
 // when either feature is enabled. A lookup failure must never select this default.
 export const unconnectedSources: OccupancyRegistry = async subject => ({
   ...subject, appointment: null, externalCalendars: [],
