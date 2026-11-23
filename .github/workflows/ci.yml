@@ -163,14 +163,20 @@ jobs:
       - name: Replay Website, M2, M3 and the Appointment candidate in a disposable project
         run: |
           stack="$RUNNER_TEMP/reserve-m32"
-          node local/practitioner-schedules/prepare.mjs .tmp/website "$stack"
+          node local/practitioner-schedules/prepare.mjs .tmp/website "$stack" --through-m42
           pnpm exec supabase start --workdir "$stack" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
+      - name: Verify transactional operator booking, rollback and concurrency
+        run: node local/practitioner-schedules/operator-booking.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Rehearse the populated lifecycle migration
+        run: node local/practitioner-schedules/lifecycle-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Run the combined M3 availability and authorisation acceptance matrix
         run: node local/practitioner-schedules/acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify Appointment lifecycle, isolation, history and canonical occupancy
         run: node local/practitioner-schedules/appointments.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Verify transactional operator booking, rollback and concurrency
+      - name: Verify creation after the shared assignment refactor
         run: node local/practitioner-schedules/operator-booking.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Verify operator mutations, rollback and competing transactions
+        run: node local/practitioner-schedules/operator-lifecycle.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()
