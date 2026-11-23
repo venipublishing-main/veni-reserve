@@ -1,4 +1,5 @@
-import { practitionerOccupancy, unconnectedSources, type OccupancyRegistry } from "./occupancy.server.ts";
+import { checkConstraints, resolveConstraints, unconnectedConstraints, type ConstraintRegistry } from "./location-constraints.server.ts";
+import { occupancyQuery, practitionerOccupancy, unconnectedSources, type OccupancyRegistry } from "./occupancy.server.ts";
 import { practitionerDay, type BookingWindow, type DatedExclusion, type ExtraWorkingPeriod, type PractitionerDayInput, type WorkingPeriod } from "../features/booking/availability.ts";
 
 type ScheduleKey = { target: string; practitioner: string; on_date: string };
@@ -70,7 +71,7 @@ function evaluateLocatedDay(day: Record<string, unknown>, query: LocatedDayKey, 
 }
 
 export type ServiceDayQuery = LocatedDayKey & { service: string; mode: "NAMED" | "NO_PREFERENCE" };
-export type ServiceDayContext = Pick<RemainingRules, "interval" | "locationPeriods">;
+export type ServiceDayContext = Pick<RemainingRules, "interval">;
 const structuralReasons = [
   "service_inactive", "practitioner_inactive", "location_inactive", "service_offline", "practitioner_offline",
   "practitioner_hidden", "no_preference_disabled", "staff_service_unavailable", "staff_location_unavailable",
@@ -92,10 +93,19 @@ export function uuid(value: unknown): value is string {
 
 /** One private reserve_read_service_day RPC using the caller's Reserve session. */
 export async function readServiceDay(read: ReadSchedule<ServiceDayQuery>, query: ServiceDayQuery, context: ServiceDayContext,
-  registry: OccupancyRegistry = unconnectedSources) {
+  registry: OccupancyRegistry = unconnectedSources, constraints: ConstraintRegistry = unconnectedConstraints) {
   const day = await readProjection(read, query);
   const load = practitionerOccupancy(registry, { tenantId: query.target, staffId: query.practitioner }, [query.on_date]);
-  return evaluateServiceDay(day, query, context, load);
+  const evaluation = await evaluateServiceDay(day, query, context, load);
+  if (!evaluation.eligible || !evaluation.bookingWindow) return evaluation;
+  const { bookingWindow, serviceRules } = evaluation;
+  const range = occupancyQuery({tenantId:query.target,staffId:query.practitioner},query.on_date,String(day.timezone),
+    bookingWindow.evaluatedAt,serviceRules.durationMinutes,serviceRules.bufferBeforeMinutes,serviceRules.bufferAfterMinutes);
+  const limits = range ? await resolveConstraints({tenantId:query.target,serviceId:query.service,locationId:query.location,
+    start:range.start,end:range.end,evaluatedAt:range.evaluatedAt,timezone:bookingWindow.timezone},[query.practitioner],constraints)
+    : () => "constraints_unavailable" as const;
+  const check = (minute: number) => checkConstraints(evaluation.check(minute),query.practitioner,limits);
+  return { ...evaluation, check, list: () => evaluation.list().filter(minute => check(minute).ok) };
 }
 
 export async function evaluateServiceDay(day: Record<string, unknown>, query: ServiceDayQuery, context: ServiceDayContext,
@@ -134,6 +144,6 @@ export async function evaluateServiceDay(day: Record<string, unknown>, query: Se
   // NaN uses the evaluator's invalid_configuration result for an unresolved policy.
   const evaluation = evaluateLocatedDay(day, query, { interval: context.interval, occupied: occupancy?.occupied ?? [],
     occupancyUnavailable: !occupancy?.available,
-    locationPeriods: context.locationPeriods, ...serviceRules, earliest: NaN }, bookingWindow ?? undefined);
+    ...serviceRules, earliest: NaN }, bookingWindow ?? undefined);
   return { eligible: true as const, serviceRules, bookingWindow, ...evaluation };
 }

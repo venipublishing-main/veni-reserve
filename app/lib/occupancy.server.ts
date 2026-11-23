@@ -1,7 +1,7 @@
 import { dayClock, type BusyInterval } from "../features/booking/availability.ts";
 
 type Subject = Readonly<{ tenantId: string; staffId: string }>;
-type Interval = Readonly<{ start: number; end: number }>;
+export type Interval = Readonly<{ start: number; end: number }>;
 export type OccupancyQuery = Subject & Interval & Readonly<{ evaluatedAt: number }>;
 // Only a trusted adapter that verified the tenant, Staff and canonical linkage sets this reference.
 type SourceInterval = Interval & { mirrorOfAppointmentId?: string };
@@ -43,11 +43,11 @@ export function occupancyQuery(subject: Subject, date: string, timezone: string,
     end: last + (durationMinutes + afterMinutes) * 60_000, evaluatedAt };
 }
 
-function validInterval(value: Interval) {
+export function validInterval(value: Interval) {
   return value && Number.isSafeInteger(value.start) && Number.isSafeInteger(value.end) && value.start < value.end;
 }
 
-function union(intervals: readonly Interval[]) {
+export function union(intervals: readonly Interval[]) {
   const merged: { start: number; end: number }[] = [];
   for (const interval of [...intervals].sort((a,b) => a.start - b.start || a.end - b.end)) {
     const last = merged.at(-1);
