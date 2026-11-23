@@ -16,6 +16,8 @@ jobs:
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -25,6 +27,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      - name: Compare 720 historical demo slot lists and assignments
+        run: node local/practitioner-schedules/demo-parity.mjs
       - name: Pinned shared-account M2 compatibility preview (offline only)
         run: pnpm test:shared-preview
       - run: pnpm build
@@ -161,18 +165,8 @@ jobs:
           stack="$RUNNER_TEMP/reserve-m32"
           node local/practitioner-schedules/prepare.mjs .tmp/website "$stack"
           pnpm exec supabase start --workdir "$stack" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
-      - name: Exercise genuine Auth, schedule persistence, concurrent saves and evaluator inputs
-        run: node local/practitioner-schedules/accept.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Exercise dated absences, location closures and authorised day reads
-        run: node local/practitioner-schedules/exceptions.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Resolve M2 eligibility and effective service rules with genuine OAuth
-        run: node local/practitioner-schedules/service-day.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Aggregate authorised No Preference candidates and verify access boundaries
-        run: node local/practitioner-schedules/no-preference.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Verify positive availability, revisions, precedence and tenant access
-        run: node local/practitioner-schedules/extra-availability.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Verify booking defaults, local horizons, OAuth and revision control
-        run: node local/practitioner-schedules/booking-window.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Run the combined M3 availability and authorisation acceptance matrix
+        run: node local/practitioner-schedules/acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()

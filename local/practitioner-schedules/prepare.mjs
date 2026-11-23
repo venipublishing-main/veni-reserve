@@ -16,13 +16,21 @@ mkdirSync(stack); // Refuse to reuse an existing project.
 const migrations = join(stack,'supabase','migrations');
 mkdirSync(migrations,{recursive:true});
 copyFileSync('local/practitioner-schedules/config.toml',join(stack,'supabase','config.toml'));
+const versions = new Set();
+function destination(name) {
+  const version = name.split('_')[0];
+  assert.match(version,/^\d{14}$/);
+  assert.ok(!versions.has(version),'Duplicate migration version '+version);
+  versions.add(version);
+  return join(migrations,name);
+}
 for (const file of ['20260903_001_veni_account_foundation.sql','20260903071048_revoke_handle_new_user_rpc_access.sql',...baseline]) {
   const name = file.replace('20260903_001_', '20260903070000_');
-  writeFileSync(join(migrations,name),git('show',ref+':supabase/migrations/'+file)+'\n');
+  writeFileSync(destination(name),git('show',ref+':supabase/migrations/'+file)+'\n');
 }
 const directory = 'integration/veni-publishing/supabase/migrations';
 for (const suffix of ['_reserve_practitioner_schedules.sql','_reserve_dated_exceptions.sql','_reserve_effective_service_day.sql','_reserve_no_preference_day.sql','_reserve_extra_availability.sql','_reserve_booking_window.sql']) {
   const candidates = readdirSync(directory).filter(f => f.endsWith(suffix));
   assert.equal(candidates.length,1);
-  copyFileSync(join(directory,candidates[0]),join(migrations,candidates[0]));
+  copyFileSync(join(directory,candidates[0]),destination(candidates[0]));
 }

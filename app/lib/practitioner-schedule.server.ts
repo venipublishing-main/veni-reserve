@@ -92,7 +92,7 @@ export function uuid(value: unknown): value is string {
 }
 
 /** One private reserve_read_service_day RPC using the caller's Reserve session. */
-export async function readServiceDay(read: ReadSchedule<ServiceDayQuery>, query: ServiceDayQuery, context: ServiceDayContext,
+export async function readServiceDay(read: ReadSchedule<ServiceDayQuery>, query: ServiceDayQuery, context: ServiceDayContext | (() => ServiceDayContext),
   registry: OccupancyRegistry = unconnectedSources, constraints: ConstraintRegistry = unconnectedConstraints) {
   const day = await readProjection(read, query);
   const load = practitionerOccupancy(registry, { tenantId: query.target, staffId: query.practitioner }, [query.on_date]);
@@ -108,7 +108,7 @@ export async function readServiceDay(read: ReadSchedule<ServiceDayQuery>, query:
   return { ...evaluation, check, list: () => evaluation.list().filter(minute => check(minute).ok) };
 }
 
-export async function evaluateServiceDay(day: Record<string, unknown>, query: ServiceDayQuery, context: ServiceDayContext,
+export async function evaluateServiceDay(day: Record<string, unknown>, query: ServiceDayQuery, context: ServiceDayContext | (() => ServiceDayContext),
   loadOccupancy: ReturnType<typeof practitionerOccupancy>) {
   if (![query.target, query.service, query.practitioner, query.location].every(uuid) ||
     day.tenant_id !== query.target || day.service_id !== query.service || day.staff_id !== query.practitioner ||
@@ -142,8 +142,8 @@ export async function evaluateServiceDay(day: Record<string, unknown>, query: Se
     day.timezone, bookingWindow.evaluatedAt, serviceRules.durationMinutes, serviceRules.bufferBeforeMinutes,
     serviceRules.bufferAfterMinutes) : null;
   // NaN uses the evaluator's invalid_configuration result for an unresolved policy.
-  const evaluation = evaluateLocatedDay(day, query, { interval: context.interval, occupied: occupancy?.occupied ?? [],
+  const evaluation = evaluateLocatedDay(day, query, { interval: (typeof context === "function" ? context() : context).interval, occupied: occupancy?.occupied ?? [],
     occupancyUnavailable: !occupancy?.available,
     ...serviceRules, earliest: NaN }, bookingWindow ?? undefined);
-  return { eligible: true as const, serviceRules, bookingWindow, ...evaluation };
+  return { eligible: true as const, timezone: String(day.timezone), serviceRules, bookingWindow, ...evaluation };
 }
