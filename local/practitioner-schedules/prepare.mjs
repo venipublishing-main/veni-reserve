@@ -5,7 +5,8 @@ import { mkdirSync, copyFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 
-const [website, stack] = process.argv.slice(2);
+const [website, stack, through] = process.argv.slice(2);
+assert.ok(through === undefined || through === '--through-m42');
 assert.ok(website && stack, 'Expected a Website checkout and a new disposable stack directory');
 const ref = 'aac1382f41dfb1e7bb8bf11d5ee1f74a6700d274';
 const git = (...args) => execFileSync('git', ['-C',website,...args], {encoding:'utf8'}).trimEnd();
@@ -29,7 +30,9 @@ for (const file of ['20260903_001_veni_account_foundation.sql','20260903071048_r
   writeFileSync(destination(name),git('show',ref+':supabase/migrations/'+file)+'\n');
 }
 const directory = 'integration/veni-publishing/supabase/migrations';
-for (const suffix of ['_reserve_practitioner_schedules.sql','_reserve_dated_exceptions.sql','_reserve_effective_service_day.sql','_reserve_no_preference_day.sql','_reserve_extra_availability.sql','_reserve_booking_window.sql','_reserve_appointment_foundation.sql','_reserve_atomic_appointment_commit.sql']) {
+const candidatesToReplay = ['_reserve_practitioner_schedules.sql','_reserve_dated_exceptions.sql','_reserve_effective_service_day.sql','_reserve_no_preference_day.sql','_reserve_extra_availability.sql','_reserve_booking_window.sql','_reserve_appointment_foundation.sql','_reserve_atomic_appointment_commit.sql'];
+if (!through) candidatesToReplay.push('_reserve_appointment_lifecycle.sql');
+for (const suffix of candidatesToReplay) {
   const candidates = readdirSync(directory).filter(f => f.endsWith(suffix));
   assert.equal(candidates.length,1);
   copyFileSync(join(directory,candidates[0]),destination(candidates[0]));
