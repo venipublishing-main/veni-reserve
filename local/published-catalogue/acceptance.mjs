@@ -572,6 +572,7 @@ await (
   await import("./commit-acceptance.mjs")
 ).commitAcceptance(configured, foreign, ids);
 await (await import("./commit-http.mjs")).commitHttp(configured, ids);
+await (await import("./commit-lifecycle-http.mjs")).submissionLifecycle(configured, ids);
 if (process.argv.includes("--edge"))
   await (await import("./commit-browser.mjs")).commitBrowser(configured, ids);
 await measureDays(configured);

@@ -6,45 +6,12 @@ import { performance } from "node:perf_hooks";
 import console from "node:console";
 import { listen } from "./server.mjs";
 import { keyFile, decision } from "./fixture.mjs";
+import { snapshot } from "./form-upgrade.mjs";
 import { futureMonday } from "./proposal-acceptance.mjs";
 import { sql } from "../practitioner-schedules/fixture.mjs";
 
-export async function commitHttp(f, ids) {
-  const key = readFileSync(keyFile, "utf8"),
-    stack = dirname(keyFile);
-  let drop = false,
-    server = await listen(key, 0, stack, undefined, undefined, () => {
-      if (drop) {
-        drop = false;
-        return true;
-      }
-      return false;
-    });
-  const port = server.address().port,
-    base = "http://127.0.0.1:" + port,
-    path = "/proposal/alder-clay";
-  const stop = async () => {
-    server.closeAllConnections();
-    await new Promise((done) => server.close(done));
-  };
-  const date = new Date(
-    Date.parse(futureMonday() + "T12:00:00Z") + 28 * 86400000,
-  )
-    .toISOString()
-    .slice(0, 10);
-  const publicArgs = new URLSearchParams({
-    version: f.version,
-    service: f.wheel,
-    location: f.river,
-    staff: f.mara,
-    date,
-  });
-  const count = () =>
-    Number(
-      sql(
-        `select count(*) from reserve_internal.public_booking_receipts where tenant_id='${f.target}'`,
-      ),
-    );
+export function publicClient(base, publicArgs, ids) {
+  const path = "/proposal/alder-clay";
   async function review(start) {
     const jar = new Map();
     let html = "",
@@ -70,7 +37,9 @@ export async function commitHttp(f, ids) {
       });
       for (const c of response.headers.getSetCookie()) {
         const pair = c.split(";")[0];
-        jar.set(pair.split("=")[0], pair);
+        const name = pair.split("=")[0];
+        if (/Max-Age=0(?:;|$)/i.test(c)) jar.delete(name);
+        else jar.set(name, pair);
       }
       html = await response.text();
       assert.match(response.headers.get("cache-control"), /no-store/);
@@ -112,8 +81,14 @@ export async function commitHttp(f, ids) {
     )?.[1];
     assert(proof);
     assert(!html.includes(jar.get("reserve_recovery").split(".")[1]));
+    const editNonce = html.match(
+      /autocomplete="off"><input type="hidden" name="nonce" value="([a-f0-9]{64})"/,
+    )?.[1];
+    assert(editNonce);
     return {
       req,
+      change: (action) => req(path, { action, nonce: editNonce }),
+      replace: (time) => req(path + "?" + publicArgs + "&start=" + time),
       book: (headers) => req(path, { action: "book", nonce: proof }, headers),
       jar,
       html: () => html,
@@ -127,6 +102,46 @@ export async function commitHttp(f, ids) {
     assert.equal(response.status, 200);
     return (await response.json()).starts;
   };
+  return { review, starts };
+}
+
+export async function commitHttp(f, ids) {
+  const key = readFileSync(keyFile, "utf8"),
+    stack = dirname(keyFile);
+  let drop = false,
+    server = await listen(key, 0, stack, undefined, undefined, () => {
+      if (drop) {
+        drop = false;
+        return true;
+      }
+      return false;
+    });
+  const port = server.address().port,
+    base = "http://127.0.0.1:" + port,
+    path = "/proposal/alder-clay";
+  const stop = async () => {
+    server.closeAllConnections();
+    await new Promise((done) => server.close(done));
+  };
+  const date = new Date(
+    Date.parse(futureMonday() + "T12:00:00Z") + 28 * 86400000,
+  )
+    .toISOString()
+    .slice(0, 10);
+  const publicArgs = new URLSearchParams({
+    version: f.version,
+    service: f.wheel,
+    location: f.river,
+    staff: f.mara,
+    date,
+  });
+  const count = () =>
+    Number(
+      sql(
+        `select count(*) from reserve_internal.public_booking_receipts where tenant_id='${f.target}'`,
+      ),
+    );
+  const { review, starts } = publicClient(base, publicArgs, ids);
   try {
     const previous = count(),
       start = (await starts())[0];
@@ -170,16 +185,36 @@ export async function commitHttp(f, ids) {
     drop = true;
     await assert.rejects(next.book());
     assert.equal(count(), previous + 2);
+    const operational = [
+      "customers",
+      "customer_profiles",
+      "public_booking_principals",
+      "appointments",
+      "booking_participants",
+      "booking_people_context",
+      "booking_answers",
+      "booking_consent_evidence",
+      "appointment_history",
+      "public_booking_receipts",
+      "appointment_outbox",
+    ].map((name) => "reserve_internal." + name);
+    const committedRows = snapshot(operational);
     await stop();
     server = await listen(key, port, stack);
     next.jar.delete("reserve_proposal");
     decision(f.target, { revoked_at: "2020-01-02T00:00Z" });
+    const originalCookie = next.jar.get("reserve_recovery");
+    const abandoned = await next.change("abandon");
+    assert.equal(abandoned.status, 303);
+    assert.equal(abandoned.headers.get("location"), path);
+    assert.equal(next.jar.get("reserve_recovery"), originalCookie);
     await next.req();
     assert.match(next.html(), /Appointment booked/);
     assert(!next.html().includes(ref));
+    assert.equal(snapshot(operational), committedRows);
     assert.equal(count(), previous + 2);
     console.log(
-      "PASS independent HTTP principals competing, stale redirect, same receipt after dropped response and process restart, distinct scoped recovery under revocation; POST through confirmation",
+      "PASS independent HTTP principals competing, stale redirect, same receipt after dropped response and process restart, discard reconciles committed operational rows under revocation; POST through confirmation",
       elapsed,
       "ms",
     );

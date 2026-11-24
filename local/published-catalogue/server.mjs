@@ -19,12 +19,13 @@ export async function listen(
   onTiming,
   now,
   afterCommit,
+  createWriter = bookingTransport,
 ) {
   if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))
     throw Error("Expected the disposable publishable key");
   const enter = admission();
   const reader = dayReader(stack);
-  const writer = bookingTransport(stack);
+  const writer = createWriter(stack);
   const drafts = proposals(key, reader, enter, now, writer, afterCommit);
   const server = createServer(
     { maxHeaderSize: 8192, requestTimeout: 3000 },

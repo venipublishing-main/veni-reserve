@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { reconcileSubmission } from "./proposals.mjs";
 import { fixedOffer, resultCode } from "./public-booking.mjs";
 import {
   confirmPage,
@@ -59,4 +60,38 @@ describe("local public booking boundary", () => {
     expect(resultCode({ code: "XX000", message: "private-marker" })).toBe(
       "transaction_failed",
     ));
+});
+
+describe("reviewed submission lifecycle", () => {
+  it.each(["discarded", "replaced", "edited", "new ticket", "expired"])(
+    "rechecks a %s draft after reconciliation before starting the writer",
+    async (change) => {
+      const prepared = { key, secret };
+      const draft = { id: "draft", prepared, step: "review", until: 10 };
+      const sessions = new Map([[draft.id, draft]]);
+      const lookup = Promise.withResolvers();
+      const writer = { recover: vi.fn(() => lookup.promise), commit: vi.fn() };
+      let clock = 9;
+      const result = reconcileSubmission(
+        writer,
+        "studio",
+        draft,
+        prepared,
+        sessions,
+        () => clock,
+      );
+      expect(writer.recover).toHaveBeenCalledOnce();
+      if (change === "discarded") sessions.delete(draft.id);
+      if (change === "replaced") sessions.set(draft.id, { ...draft });
+      if (change === "edited") draft.step = "details";
+      if (change === "new ticket") draft.prepared = { ...prepared };
+      if (change === "expired") clock = draft.until;
+      lookup.resolve(null);
+      await expect(result).resolves.toEqual({
+        ok: false,
+        reason: "draft_unavailable",
+      });
+      expect(writer.commit).not.toHaveBeenCalled();
+    },
+  );
 });
