@@ -1,3 +1,4 @@
+import { useWorkspaceRequest } from "./workspace-request";
 import { useEffect, useState } from "react";
 import { blankLocation, locationAttributes } from "../../lib/locations";
 import type { LocationAttributes, LocationList, LocationSaveResult, SavedLocation } from "../../lib/locations";
@@ -20,6 +21,7 @@ function editableFields(saved: SavedLocation): LocationAttributes {
 }
 
 export function LocalLocations({ tenantId, apiBase }: { tenantId: string; apiBase: string }) {
+  const request = useWorkspaceRequest();
   const [items,setItems] = useState<SavedLocation[]>([]);
   const [chosen,setChosen] = useState<string | null>(null);
   const [draft,setDraft] = useState<LocationAttributes>({ ...blankLocation });
@@ -27,7 +29,7 @@ export function LocalLocations({ tenantId, apiBase }: { tenantId: string; apiBas
   const [busy,setBusy] = useState(false), [ready,setReady] = useState(false);
   const [message,setMessage] = useState("");
   async function api<T>(method = "GET", locationId?: string, body?: unknown): Promise<T> {
-    const response = await fetch(apiBase + "/tenants/" + tenantId + "/locations" +
+    const response = await request(apiBase + "/tenants/" + tenantId + "/locations" +
       (locationId ? "/" + locationId : ""), {
       method,headers:{"Content-Type":"application/json"},body:body === undefined ? undefined : JSON.stringify(body),
     });

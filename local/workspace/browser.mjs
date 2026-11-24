@@ -1,0 +1,285 @@
+import assert from "node:assert/strict";
+import console from "node:console";
+import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+
+export async function workspaceBrowser({
+  a,
+  b,
+  first,
+  second,
+  sql,
+  app,
+  call,
+  authenticate,
+}) {
+  const { chromium } = createRequire(resolve(".tmp/edge/package.json"))(
+    "playwright-core",
+  );
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const out = resolve(".tmp/workspace-edge");
+  mkdirSync(out, { recursive: true });
+  const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 860 },
+    }),
+    page = await ctx.newPage(),
+    errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(12000);
+  const path = (id, p = "overview") => app + "/app/tenants/" + id + "/" + p;
+  const visit = async (url) => {
+    const r = await page.goto(url);
+    return r.status();
+  };
+  const heading = (name) =>
+    page.getByRole("heading", { name, exact: true }).first().waitFor();
+  const select = () =>
+    page.getByRole("combobox", { name: "Business", exact: true });
+  const member = randomUUID(),
+    txn = (s) => sql("begin isolation level serializable;" + s + ";commit");
+  const role = (n) => "10000000-0000-4000-8000-00000000000" + n;
+  const setRole = (n) =>
+    txn(
+      `delete from reserve.membership_roles where membership_id='${member}';insert into reserve.membership_roles(membership_id,role_id) values('${member}','${role(n)}')`,
+    );
+  try {
+    await authenticate(page, a);
+    await heading("Business overview");
+    assert.equal(await select().count(), 0);
+    const headers = (await page.request.get(path(first))).headers();
+    assert.match(headers["cache-control"], /no-store/);
+    assert.match(headers["x-robots-tag"], /noindex/);
+    txn(
+      `insert into reserve.memberships(id,tenant_id,user_id,status) values('${member}','${second}','${a.id}','ACTIVE');insert into reserve.membership_roles(membership_id,role_id) values('${member}','${role(3)}')`,
+    );
+    await visit(app + "/app");
+    await heading("Choose a business");
+    await select().selectOption(first);
+    await page.waitForURL(path(first));
+    for (const [name, viewport] of [
+      ["desktop", { width: 1280, height: 860 }],
+      ["tablet", { width: 768, height: 1024 }],
+      ["mobile", { width: 390, height: 844 }],
+    ]) {
+      await page.setViewportSize(viewport);
+      if (name === "tablet")
+        await page.getByRole("button", { name: "Workspace menu" }).click();
+      if (name === "mobile") {
+        const more = page.getByRole("button", { name: "More", exact: true });
+        if ((await more.getAttribute("aria-expanded")) === "true")
+          await more.click();
+        await more.click();
+      }
+      await page.locator("#ws-navigation").waitFor({ state: "visible" });
+      await page.keyboard.press("Tab");
+      assert.ok(
+        await page.evaluate(() =>
+          globalThis.document.activeElement.matches(":focus-visible"),
+        ),
+      );
+      assert.ok(
+        await page.evaluate(
+          () =>
+            globalThis.document.documentElement.scrollWidth <=
+            globalThis.innerWidth,
+        ),
+      );
+      await page.screenshot({ path: join(out, name + ".png") });
+      console.log(
+        "PASS",
+        name,
+        viewport.width + "x" + viewport.height,
+        "grouped navigation, keyboard focus and viewport fit",
+      );
+    }
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await visit(path(first, "settings"));
+    const field = page.getByLabel("display name");
+    await field.fill("Unsaved practice");
+    await select().selectOption(second);
+    await page.getByRole("alertdialog").waitFor();
+    await page.getByRole("button", { name: "Continue editing" }).click();
+    assert.equal(await field.inputValue(), "Unsaved practice");
+    await select().selectOption(second);
+    await page
+      .getByRole("button", { name: "Discard changes and leave" })
+      .click();
+    await page.waitForURL(path(second));
+    assert.equal(
+      await page.getByRole("link", { name: "Settings", exact: true }).count(),
+      0,
+    );
+    assert.equal(await visit(path(second, "settings")), 403);
+    assert.equal(
+      (await call(a, "tenants/" + second + "/settings")).status,
+      404,
+    );
+    await visit(path(first));
+    await page.route(
+      path(second),
+      async (route) => {
+        setRole(4);
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await select().selectOption(second);
+    await page.waitForURL(path(second));
+    await heading("Business overview");
+    assert.ok(
+      (await page.locator("body").innerText()).includes("Second practice"),
+    );
+    assert.equal(await visit(path(second, "appointments")), 404);
+    await visit(path(first, "settings"));
+    await field.waitFor();
+    let release, started;
+    const gate = new Promise((r) => (release = r)),
+      arrived = new Promise((r) => (started = r));
+    await page.route(
+      "**/api/workspace/tenants/" + first + "/settings",
+      async (route) => {
+        const response = await route.fetch();
+        started();
+        await gate;
+        await route.fulfill({ response }).catch(() => {});
+      },
+      { times: 1 },
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await arrived;
+    await select().selectOption(second);
+    await page.waitForURL(path(second));
+    await select().selectOption(first);
+    await page.waitForURL(path(first));
+    release();
+    assert.equal(await page.getByLabel("display name").count(), 0);
+    await page.goBack();
+    await heading("Business overview");
+    assert.equal(await select().inputValue(), second);
+    await visit(path(first, "settings"));
+    await field.fill("Confirmed practice");
+    let unlock, submitted;
+    const hold = new Promise((r) => (unlock = r)),
+      committed = new Promise((r) => (submitted = r));
+    await page.route(
+      "**/api/workspace/tenants/" + first + "/settings",
+      async (route) => {
+        const response = await route.fetch();
+        submitted();
+        await hold;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Save business settings" }).click();
+    await committed;
+    await select().selectOption(second);
+    assert.equal(page.url(), path(first, "settings"));
+    unlock();
+    await page.getByText("Saved revision 2.").waitFor();
+    assert.equal(
+      (await (await call(a, "tenants/" + first + "/settings")).json()).settings
+        .display_name,
+      "Confirmed practice",
+    );
+    assert.equal(
+      (await (await call(b, "tenants/" + second + "/settings")).json()).settings
+        .display_name,
+      "Second practice",
+    );
+    await field.fill("Recovered practice");
+    await page.route(
+      "**/api/workspace/tenants/" + first + "/settings",
+      async (route) => {
+        const response = await route.fetch();
+        assert.equal(response.status(), 200);
+        await route.abort("failed");
+      },
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Save business settings" }).click();
+    await heading("Save outcome unconfirmed");
+    await select().selectOption(second);
+    assert.equal(page.url(), path(first, "settings"));
+    await page
+      .getByRole("button", { name: "Read saved records", exact: true })
+      .click();
+    await page.getByText("Recovered practice · revision 3").waitFor();
+    await page
+      .getByRole("button", { name: /I verified the original outcome/ })
+      .click();
+    await field.waitFor();
+    assert.equal(await field.inputValue(), "Recovered practice");
+    txn(`update reserve.memberships set status='REVOKED' where id='${member}'`);
+    await select().selectOption(second);
+    await heading("Workspace destination unavailable");
+    let resumeRead, requestStarted;
+    const delayed = new Promise((r) => (resumeRead = r)),
+      loading = new Promise((r) => (requestStarted = r));
+    await page.route(
+      "**/api/workspace/tenants/" + first + "/settings",
+      async (route) => {
+        const response = await route.fetch();
+        requestStarted();
+        await delayed;
+        await route.fulfill({ response }).catch(() => {});
+      },
+      { times: 1 },
+    );
+    await page.goto(path(first, "settings"), { waitUntil: "domcontentloaded" });
+    await loading;
+    await page.locator("summary").click();
+    await page
+      .getByRole("button", { name: "Sign out of this browser" })
+      .click();
+    await page.waitForURL(app + "/");
+    resumeRead();
+    assert.equal(
+      (await page.request.get(app + "/api/workspace/context")).status(),
+      401,
+    );
+    await authenticate(page, b);
+    await heading("Business overview");
+    assert.equal(await select().count(), 0);
+    assert.equal(await visit(path(first, "settings")), 404);
+    sql(
+      "revoke execute on function public.reserve_workspace_context(uuid) from authenticated",
+    );
+    try {
+      assert.equal(await visit(path(second)), 503);
+      await heading("Workspace temporarily unavailable");
+    } finally {
+      sql(
+        "grant execute on function public.reserve_workspace_context(uuid) to authenticated",
+      );
+    }
+    sql(
+      `update auth.sessions set not_after=now()-interval '1 second' where user_id='${b.id}' and oauth_client_id is not null`,
+    );
+    assert.equal(
+      (await page.request.get(app + "/api/workspace/context")).status(),
+      401,
+    );
+    await authenticate(page, b);
+    sql(
+      `update auth.oauth_consents set revoked_at=now() where user_id='${b.id}'`,
+    );
+    assert.equal(
+      (await page.request.get(app + "/api/workspace/context")).status(),
+      403,
+    );
+    console.log(
+      "PASS lost write response and scoped revision readback, logout during delayed read, Account session expiry, consent withdrawal, database outage",
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS Edge",
+      browser.version(),
+      "two real sign-ins, scoped roles, dirty/pending switches, delayed reads, history, revocation, logout and zero page errors",
+    );
+  } finally {
+    await browser.close();
+  }
+}

@@ -1,3 +1,4 @@
+import { useWorkspaceRequest } from "./workspace-request";
 import { useEffect, useRef, useState } from "react";
 import { bookingTheme } from "../booking/theme";
 import { timeButtonClass } from "../booking/time-button";
@@ -9,8 +10,8 @@ const button = "rounded border border-slate-500 bg-white px-4 py-2 disabled:opac
 const input = "block w-full rounded border border-slate-400 bg-white p-2";
 type ThemeVersion = { theme_id: string; revision: number; revision_id: string; tokens: ThemeTokens; created_at: string };
 
-async function themeApi<T>(apiBase: string, tenantId: string, path: string, method = "GET", body?: unknown): Promise<T> {
-  const response = await fetch(`${apiBase}/tenants/${tenantId}/themes${path}`, {
+async function themeApi<T>(request:typeof fetch, apiBase: string, tenantId: string, path: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await request(`${apiBase}/tenants/${tenantId}/themes${path}`, {
     method, headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -36,6 +37,9 @@ function ThemeSample({ tokens, name }: { tokens: ThemeTokens; name: string }) {
 }
 
 export function LocalThemeStudio({ tenantId, apiBase }: { tenantId: string; apiBase: string }) {
+  const request = useWorkspaceRequest();
+  const editor = useRef<HTMLFormElement>(null);
+  const markEdited = () => editor.current?.dispatchEvent(new Event("workspace-edit",{bubbles:true}));
   const [list, setList] = useState<ThemeSummary[]>([]), [saved, setSaved] = useState<ThemeRecord | null>(null);
   const [name, setName] = useState("Standard"), [tokens, setTokens] = useState<ThemeTokens>({ ...DEFAULT_THEME_TOKENS });
   const [historic, setHistoric] = useState<ThemeVersion | null>(null);
@@ -43,12 +47,12 @@ export function LocalThemeStudio({ tenantId, apiBase }: { tenantId: string; apiB
   const requestId = useRef(0);
 
   async function refreshList() {
-    const result = await themeApi<{ themes: ThemeSummary[] }>(apiBase, tenantId, "");
+    const result = await themeApi<{ themes: ThemeSummary[] }>(request, apiBase, tenantId, "");
     setList(result.themes);
   }
   useEffect(() => {
     const current = ++requestId.current;
-    void themeApi<{ themes: ThemeSummary[] }>(apiBase, tenantId, "").then(result => {
+    void themeApi<{ themes: ThemeSummary[] }>(request, apiBase, tenantId, "").then(result => {
       if (requestId.current === current) setList(result.themes);
     }).catch(() => { if (requestId.current === current) setStatus("Could not load private Themes. Please sign in again if your session expired."); })
       .finally(() => { if (requestId.current === current) setLoading(false); });
@@ -62,7 +66,7 @@ export function LocalThemeStudio({ tenantId, apiBase }: { tenantId: string; apiB
     finally { setBusy(false); }
   }
   async function openTheme(id: string) {
-    const value = await themeApi<ThemeRecord>(apiBase, tenantId, `/${id}`);
+    const value = await themeApi<ThemeRecord>(request, apiBase, tenantId, `/${id}`);
     setSaved(value); setName(value.name); setTokens(value.tokens); setHistoric(null);
     setStatus(`Loaded private Theme revision ${value.current_revision}.`);
   }
@@ -85,11 +89,11 @@ export function LocalThemeStudio({ tenantId, apiBase }: { tenantId: string; apiB
       </div>
       {!list.length && !loading && <p>No private Themes saved yet.</p>}
     </div>
-    <form onSubmit={event => { event.preventDefault(); void perform(async () => {
+    <form ref={editor} onSubmit={event => { event.preventDefault(); void perform(async () => {
       if (!valid) throw new Error("Choose safe colour values and typography before saving.");
       const result = saved
-        ? await themeApi<ThemeRecord>(apiBase, tenantId, `/${saved.theme_id}`, "PUT", { expected_revision: saved.current_revision, tokens: valid })
-        : await themeApi<ThemeRecord>(apiBase, tenantId, "", "POST", { name, tokens: valid });
+        ? await themeApi<ThemeRecord>(request, apiBase, tenantId, `/${saved.theme_id}`, "PUT", { expected_revision: saved.current_revision, tokens: valid })
+        : await themeApi<ThemeRecord>(request, apiBase, tenantId, "", "POST", { name, tokens: valid });
       setSaved(result); setName(result.name); setTokens(result.tokens); setHistoric(null);
       await refreshList(); setStatus(`Saved immutable private Theme revision ${result.current_revision}.`);
     }); }} className="grid gap-5 lg:grid-cols-2">
@@ -104,7 +108,7 @@ export function LocalThemeStudio({ tenantId, apiBase }: { tenantId: string; apiB
         <p>{saved ? `Current saved revision: ${saved.current_revision}` : "Not yet saved."} {unsaved ? "Unsaved edits are visible in the preview only." : "All current edits are saved."}</p>
         <div className="flex flex-wrap gap-2"><button className={button} disabled={busy || !valid}>
           {saved ? "Save a new private revision" : "Create and save private Theme"}</button>
-          <button className={button} type="button" disabled={busy} onClick={() => { setTokens({ ...DEFAULT_THEME_TOKENS }); setHistoric(null); }}>Reset unsaved controls to defaults</button>
+          <button className={button} type="button" disabled={busy} onClick={() => { setTokens({ ...DEFAULT_THEME_TOKENS }); setHistoric(null); markEdited(); }}>Reset unsaved controls to defaults</button>
           {saved && <button className={button} type="button" disabled={busy} onClick={() => void perform(() => openTheme(saved.theme_id))}>Discard edits / reload saved</button>}
         </div>
       </div>
@@ -112,12 +116,12 @@ export function LocalThemeStudio({ tenantId, apiBase }: { tenantId: string; apiB
     </form>
     {saved && <section className="space-y-2"><h3 className="font-semibold">Immutable revision history</h3>
       <div className="flex flex-wrap gap-2">{saved.history.map(entry => <button className={button} key={entry.revision_id} disabled={busy}
-        onClick={() => void perform(async () => { const value = await themeApi<ThemeVersion>(apiBase, tenantId, `/${saved.theme_id}/revisions/${entry.revision}`);
+        onClick={() => void perform(async () => { const value = await themeApi<ThemeVersion>(request, apiBase, tenantId, `/${saved.theme_id}/revisions/${entry.revision}`);
           setHistoric(value); setStatus(`Viewing historical revision ${value.revision} privately. The saved draft is unchanged.`); })}>
         Preview revision {entry.revision}</button>)}</div>
       {historic && <div className="grid gap-4 md:grid-cols-2"><ThemeSample tokens={historic.tokens} name={`${saved.name} — historical #${historic.revision}`} />
         <div className="space-y-3"><p>Historical revision {historic.revision} is immutable. To restore its look, copy its values into a new unsaved draft and save a new revision.</p>
-          <button className={button} disabled={busy} onClick={() => { setTokens(historic.tokens); setHistoric(null); setStatus("Historical values copied into the unsaved editor. Save a new revision to retain them."); }}>Copy into unsaved editor</button>
+          <button className={button} disabled={busy} onClick={() => { markEdited(); setTokens(historic.tokens); setHistoric(null); setStatus("Historical values copied into the unsaved editor. Save a new revision to retain them."); }}>Copy into unsaved editor</button>
         </div></div>}
     </section>}
     <p role="status" aria-live="polite">{status}</p>

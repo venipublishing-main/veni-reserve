@@ -1,0 +1,12 @@
+✔ populated M5 upgrade preserves every existing row (3541.3339ms)
+✔ unprovisioned, anonymous and sibling clients denied (517.6002ms)
+✔ authenticated empty workspace is distinct from rejected identity (35.3926ms)
+✔ single owner, SETUP context and minimal projection (113.8259ms)
+✔ unknown and foreign tenants have identical denial (145.3896ms)
+✔ multi-tenant Reception resolves operational identity without private settings (111.532ms)
+✔ live Staff, Admin and custom capability changes (1270.2684ms)
+✔ suspended and archived expose lifecycle alone (481.1965ms)
+✔ withdrawn membership, consent and ended session lose context (722.4031ms)
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0

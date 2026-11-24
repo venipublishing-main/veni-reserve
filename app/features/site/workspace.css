@@ -1,0 +1,209 @@
+.reserve-workspace {
+  min-height: 100vh;
+  background: #f5f6f4;
+  color: #183029;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.reserve-workspace * {
+  box-sizing: border-box;
+}
+.reserve-workspace :focus-visible {
+  outline: 3px solid #b55412;
+  outline-offset: 2px;
+}
+.reserve-workspace button,
+.reserve-workspace select,
+.reserve-workspace summary,
+.ws-choice {
+  min-height: 44px;
+  border: 1px solid #a6b4ad;
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.8rem;
+  background: white;
+  color: #183029;
+  cursor: pointer;
+}
+.reserve-workspace input:not([type="checkbox"]),
+.reserve-workspace select,
+.reserve-workspace textarea {
+  max-width: 100%;
+}
+.reserve-workspace header {
+  position: relative;
+  z-index: 2;
+  background: #153d34;
+  color: white;
+  padding: 0.85rem 3vw;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+}
+.reserve-workspace header > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  min-width: 0;
+}
+.ws-business {
+  border-left: 1px solid #89aa9e;
+  padding-left: 1rem;
+}
+.reserve-workspace details[open] > div {
+  position: absolute;
+  right: 1rem;
+  background: white;
+  color: #183029;
+  border: 1px solid #cad5cf;
+  padding: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+}
+.ws-layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  min-height: calc(100vh - 5rem);
+}
+#ws-navigation {
+  padding: 1.5rem 1rem;
+  background: #fff;
+  border-right: 1px solid #d4ddd7;
+}
+#ws-navigation section {
+  margin-top: 1.2rem;
+}
+#ws-navigation h2 {
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: #45645a;
+}
+#ws-navigation a,
+#ws-navigation span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.35rem;
+}
+.reserve-workspace [aria-current="page"] {
+  background: #e2efe7;
+  font-weight: 650;
+}
+.reserve-workspace [aria-disabled="true"] {
+  color: #52645c;
+}
+.reserve-workspace small {
+  font-size: 0.74rem;
+}
+.ws-layout main {
+  min-width: 0;
+  padding: clamp(1rem, 4vw, 4rem);
+}
+.ws-layout main > h1 {
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.ws-context {
+  color: #536b60;
+  margin-bottom: 1.5rem;
+}
+.ws-layout main h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+  margin-block: 0.9rem;
+}
+.ws-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.ws-links a,
+.ws-choice {
+  display: block;
+  background: white;
+  border: 1px solid #c6d4cb;
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+.ws-layout main > div > button {
+  margin-top: 1rem;
+}
+.ws-menu,
+.ws-mobile {
+  display: none;
+}
+.ws-skip {
+  position: absolute;
+  left: -100vw;
+  z-index: 4;
+}
+.ws-skip:focus {
+  left: 0.5rem;
+  background: white;
+  padding: 1rem;
+}
+@media (max-width: 1000px) {
+  .ws-layout {
+    display: block;
+  }
+  .ws-menu {
+    display: block;
+    margin: 0.75rem 1rem;
+  }
+  #ws-navigation {
+    display: none;
+  }
+  #ws-navigation[data-open="true"] {
+    display: block;
+  }
+}
+@media (max-width: 600px) {
+  .reserve-workspace header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .reserve-workspace header > div {
+    gap: 0.45rem;
+  }
+  .reserve-workspace header select {
+    max-width: 55vw;
+  }
+  .ws-mobile {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: white;
+    border-top: 1px solid #ced9d1;
+    justify-content: space-around;
+    align-items: center;
+    padding: 0.35rem 0.15rem max(0.35rem, env(safe-area-inset-bottom));
+    z-index: 2;
+  }
+  .ws-mobile > span {
+    font-size: 0.78rem;
+    display: grid;
+    text-align: center;
+  }
+  .ws-mobile small {
+    font-size: 0.65rem;
+  }
+  .ws-menu {
+    display: none;
+  }
+  .ws-layout {
+    padding-bottom: 5rem;
+  }
+  .ws-business {
+    padding-left: 0.5rem;
+  }
+}

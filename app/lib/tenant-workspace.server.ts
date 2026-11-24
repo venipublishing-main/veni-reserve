@@ -1,3 +1,4 @@
+import type { TenantChoice } from "./workspace-context";
 import { businessSettings } from "./business-settings.server";
 import { locationAttributes, locationList, locationSaveResult } from "./locations";
 import { serviceAttributes, serviceList, serviceSaveResult } from "./services";
@@ -12,8 +13,9 @@ const reply = (value: unknown, status = 200) => Response.json(value, { status, h
 export async function tenantWorkspace(request: Request, path: string, user: { id: string }, token: string,
   requestKey: string, receiptCookie: (key: string) => string,
   settingsEnv: Parameters<typeof businessSettings>[2],
-  rpc: (name: string, token: string, body?: object) => Promise<Response>): Promise<Response> {
+  rpc: (name: string, token: string, body?: object) => Promise<Response>, choices?: TenantChoice[]): Promise<Response> {
   async function tenants(token: string): Promise<Array<{ id: string; status: string; display_name: string | null }>> {
+    if (choices) return choices.filter(t => ["SETUP","ACTIVE"].includes(t.status)).map(t => ({id:t.id,status:t.status,display_name:t.name}));
     const response = await rpc("list_setup_tenants", token);
     if (!response.ok) throw new Error("Tenant lookup unavailable");
     const rows: unknown = await response.json();
