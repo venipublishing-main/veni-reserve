@@ -69,7 +69,14 @@ export async function commitBrowser(f, ids) {
         await tab.goto(origin + "/catalogue/alder-clay");
         await tab.getByRole("link", { name: /^Wheel introduction/ }).click();
         await tab.getByRole("link", { name: /^Mara Ellis/ }).click();
-        await tab.getByLabel("Date at this location").fill(futureMonday());
+        // Keep each viewport independent of the M5.2/M5.3 stale-slot fixtures.
+        const offset = label === "desktop" ? 35 : 36;
+        const browserDate = new Date(
+          Date.parse(futureMonday() + "T12:00Z") + offset * 86400000,
+        )
+          .toISOString()
+          .slice(0, 10);
+        await tab.getByLabel("Date at this location").fill(browserDate);
         await click("Show times");
         async function pick() {
           await tab.locator(".time-grid a").first().click();
