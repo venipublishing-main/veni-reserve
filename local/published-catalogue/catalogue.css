@@ -219,3 +219,70 @@ a {
   display: block;
   margin-bottom: 0.4rem;
 }
+.proposal
+  :is(
+    input:not([type="radio"], [type="checkbox"], [type="hidden"]),
+    select,
+    textarea,
+    button,
+    summary
+  ) {
+  font: inherit;
+  padding: 0.65rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.proposal
+  :is(
+    input:not([type="radio"], [type="checkbox"], [type="hidden"]),
+    select,
+    textarea
+  ) {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  border: 1px solid #938278;
+  border-radius: 0.35rem;
+}
+.proposal fieldset,
+.proposal details {
+  min-width: 0;
+  border: 1px solid #c5b9b0;
+  margin: 1rem 0;
+  padding: 1rem;
+}
+.proposal legend,
+.proposal summary {
+  font-weight: 600;
+}
+.proposal label {
+  margin: 0.75rem 0;
+}
+.proposal nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+}
+.proposal button {
+  border: 1px solid #643b34;
+  border-radius: 0.35rem;
+  background: #643b34;
+  color: white;
+  cursor: pointer;
+}
+.proposal button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.proposal :focus-visible {
+  outline: 3px solid #643b34;
+  outline-offset: 2px;
+}
+.proposal dd {
+  overflow-wrap: anywhere;
+}
+.recovery:not(:target) {
+  display: none;
+}

@@ -294,5 +294,7 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   install();
-  await configureHours(await seed());
+  const {installFormReader, seedForm} = await import("./form-fixture.mjs");
+  installFormReader();
+  seedForm(await configureHours(await seed()));
 }

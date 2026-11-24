@@ -77,6 +77,13 @@ export function dayReader(stack) {
   pool.on("error", () => {}); // The next read must establish a healthy connection.
   return {
     close: () => pool.end(),
+    async form(q) {
+      const result = await pool.query(
+        "select reserve_sample.form_context($1,$2,$3,$4,$5,$6) as form",
+        [q.slug, q.version, q.service, q.location, q.staff, q.automatic],
+      );
+      return result.rows[0]?.form;
+    },
     async read({ q, date }) {
       const { rows } = await pool.query(
         "select reserve_sample.available_day($1,$2,$3,$4,$5,$6,$7) as day",

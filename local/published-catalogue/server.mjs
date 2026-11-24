@@ -7,14 +7,22 @@ import process from "node:process";
 import console from "node:console";
 import { catalogue, parseSelection } from "./contract.mjs";
 import { admission, dayReader, dayRequest } from "./day-reader.mjs";
+import { proposals } from "./proposals.mjs";
 import { page, unavailable } from "./page.mjs";
 
 const css = readFileSync(new URL("./catalogue.css", import.meta.url), "utf8");
-export async function listen(key, port = 0, stack = process.argv[2], onTiming) {
+export async function listen(
+  key,
+  port = 0,
+  stack = process.argv[2],
+  onTiming,
+  now,
+) {
   if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))
     throw Error("Expected the disposable publishable key");
   const enter = admission();
   const reader = dayReader(stack);
+  const drafts = proposals(key, reader, enter, now);
   const server = createServer(
     { maxHeaderSize: 8192, requestTimeout: 3000 },
     async (req, res) => {
@@ -35,6 +43,15 @@ export async function listen(key, port = 0, stack = process.argv[2], onTiming) {
       function fail(status) {
         res.statusCode = status;
         res.end(json ? '{"error":"unavailable"}' : unavailable());
+      }
+      if (req.url?.startsWith("/proposal/")) {
+        if (
+          req.headers.host !== "127.0.0.1:" + server.address().port ||
+          req.url.length > 512
+        )
+          return fail(400);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return drafts.handle(req, res);
       }
       if (
         req.headers.host !== "127.0.0.1:" + server.address().port ||
@@ -104,6 +121,7 @@ export async function listen(key, port = 0, stack = process.argv[2], onTiming) {
     server.listen(port, "127.0.0.1", ready);
   });
   server.once("close", () => {
+    drafts.close();
     void reader.close();
   });
   return server;
