@@ -73,6 +73,24 @@ Use the pinned Website commit and step order in the [CI workflow](../../.github/
 
 The M3/M4 security and transaction regressions, populated upgrades, both differential suites, historical demo, Account compatibility, standalone database security, production route and artifact checks remain mandatory. M5.5 introduces no schema migration. M5.3 compares 41 existing relations; M5.4 compares all pre-existing columns in 48 and verifies legacy history chaining. Website owns the canonical migration ledger. The production booking route remains closed with 503, no-store and noindex.
 
+## Verification record and performance
+
+The final executable revision for the local HTTP and Edge evidence is `f8207a8783adc82d7aafb3afa83ec72baa29056a`. The subsequent evidence commit adds this record and the captures. The PR records its exact head and independent Linux CI run. The local environment was Windows 10.0.19045, Intel Core i5-6500 at 3.20 GHz, four logical CPUs, Node v24.17.0, PostgreSQL 17.11 and Edge 158.0.4370.33. All journeys used synthetic data on loopback.
+
+| Full HTTP journey, one observation each | Catalogue selections | Availability | Form through review (ticket within this) | Commit | Receipt GET | Total |
+|---|---:|---:|---:|---:|---:|---:|
+| Named, automatically selected River studio | 81 ms | 129 ms | 296 ms (24 ms) | 105 ms | 4 ms | 615 ms |
+| Same-browser repeat, No Preference, hidden assignment | 55 ms | 76 ms | 323 ms (11 ms) | 123 ms | 4 ms | 581 ms |
+| Fixed multi-location service, selected Online studio | 67 ms | 115 ms | 290 ms (24 ms) | 101 ms | 4 ms | 576 ms |
+
+Each protected write succeeded on its first attempt. Stage values are individually rounded. Full journey duration excludes post-response database assertions and human think time. This sample is too small to estimate a journey p95. In the clean replay, 30 warmed service catalogue reads had median/p95 **31.1/45.6 ms**, with form context at **2.9/5.1 ms**. Seven warmed 20-Staff advisory reads per selection measured **53.4/55.9 ms** named and **131.1/155.4 ms** No Preference. Public request outcomes during operator create, move and cancel competition took **100, 202 and 142 ms** respectively. The cancellation competitor returned stale capacity. Of three scarce public requests, one committed and two returned stale on their second attempt. Three identical submissions returned one receipt on attempts one, two and two. These small races recorded zero unexpected failures and zero exhausted retries.
+
+The **full original No Preference** workload remains blocked at approximately **3.8 seconds p95 with 20 eligible Staff**, **10/14 timeouts at 50** and **14/14 at 100**. **Same-tenant write contention** remains blocked at **12/40 committed and 28/40 exhausted retries** with ten concurrent independent requests. These are different workloads from the bounded advisory reader and three journey samples. [M3 performance](m3-performance.md) · [M4 contention](m4-performance.md)
+
+The Windows run passed typecheck, lint, 746 application tests (744 baseline plus two), three Account compatibility checks, 720 demo comparisons, production build/fixture scan and built route smoke. The local pinned replay passed 80 M3 scenarios, 7/14/9 M4.1–4.3 scenarios, eight M4.4 integration groups and both 19-case parity comparisons. The populated M4.3 upgrade preserved 30 Appointments, 38 history rows, 20 each of operator receipts, Participants and outbox events, and seven dated revisions. The 46/13/12 M5.1–3 groups, private-domain proof, M5.4 writer/rollback tests, five original deterministic and seven original HTTP lifecycle cases all passed. Added HTTP cases checked expiry with conclusive evidence versus orphan recovery, repeat versus unresolved/replay, a real outbox rollback and retry, revoked repeat authority, dependent choice preservation and the supported second booking. Local database advisors returned no findings at the configured threshold. The standalone Auth/PostgREST regression and its authenticated workspace restart proof are separately covered in GitHub CI.
+
+Desktop **1280×860** and mobile **390×844** completed named and No Preference bookings. Both revisited an original receipt after an authenticated cancellation, navigated an unavailable receipt lookup, and used the deliberate repeat action. Desktop also exercised a stale start and duplicate keyboard/HTTP submission. Mobile recovered a dropped response after restart with a missing draft and revoked new-booking authority. Both reported zero overflow and uncaught page errors. [Recorded loopback output](evidence/m5-5/acceptance-output.txt) · [Desktop historical receipt](evidence/m5-5/desktop-historical.png) · [Mobile repeat confirmation](evidence/m5-5/mobile-repeat.png) · [Mobile recovery state](evidence/m5-5/mobile-status.png)
+
 ## Hosted release blockers
 
 | Dependency | Proposed owner | Evidence required before hosted approval |
