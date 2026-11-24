@@ -169,6 +169,20 @@ export async function proposalAcceptance(f, foreign, ids) {
         await post("editQuestions");
         await post("questions", { ...choices, [fields.marketing]: "yes" });
         assert.equal(snapshot(tables), baseline);
+        const calendarPath =
+          "/catalogue/" +
+          slug +
+          "?" +
+          new URLSearchParams({
+            version: f.version,
+            service: f.wheel,
+            location: f.river,
+            staff: f.mara,
+            date,
+          });
+        assert.equal((await get(calendarPath)).status, 200);
+        assert.equal(snapshot(tables), baseline);
+        await get();
         await post("editDetails");
         assert.match(html(), /value="Ash"/);
         const abandoned = await post("abandon", {}, {}, false);
@@ -377,6 +391,39 @@ export async function proposalAcceptance(f, foreign, ids) {
         sql(
           `update reserve_internal.booking_form_items set archived=true where tenant_id='${f.target}' and id in (${itemIds.map((id) => "'" + id + "'").join(",")})`,
         );
+      },
+    );
+    await run(
+      "replacing the contact requirement clears previous choices",
+      async ({ enter, post, get, html }) => {
+        await enter();
+        await post("details", details);
+        await post("questions", {
+          ["item_" + ids.material + "_2"]: "clay",
+          ["item_" + ids.privacy + "_2"]: "yes",
+          [fields.terms]: "yes",
+          [fields.marketing]: "yes",
+        });
+        assert.match(html(), /Review your booking information/);
+        sql(
+          `update reserve_internal.booking_form_settings set destination_kind='telephone' where tenant_id='${f.target}'`,
+        );
+        try {
+          await get();
+          assert.match(html(), /Customer details/);
+          await post("details", {
+            first: "River",
+            last: "Clay",
+            mode: "self",
+            telephone: "+27115550123",
+          });
+          assert.match(html(), /Questions and acknowledgements/);
+          assert(!html().includes("checked"));
+        } finally {
+          sql(
+            `update reserve_internal.booking_form_settings set destination_kind='email' where tenant_id='${f.target}'`,
+          );
+        }
       },
     );
     await run(

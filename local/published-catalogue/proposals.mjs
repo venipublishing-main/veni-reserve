@@ -52,10 +52,17 @@ async function body(req) {
     return null;
   return params;
 }
+function savePeople(draft, params, form) {
+  const people = details(params, form);
+  if (JSON.stringify(people) !== JSON.stringify(draft.people))
+    draft.answers = {};
+  draft.people = people;
+}
 export function proposals(key, reader, enter, now = Date.now) {
   const sessions = new Map();
   const sweep = () => {
-    for (const [id, d] of sessions) if (d.until <= now()) sessions.delete(id);
+    for (const [id, draft] of sessions)
+      if (draft.until <= now()) sessions.delete(id);
   };
   const timer = setInterval(sweep, 1000);
   timer.unref();
@@ -80,7 +87,8 @@ export function proposals(key, reader, enter, now = Date.now) {
       const [path, query] = req.url.split("?");
       if (
         !/^\/proposal\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path) ||
-        req.headers["sec-fetch-site"] === "cross-site" ||
+        (req.headers["sec-fetch-site"] &&
+          !["same-origin", "none"].includes(req.headers["sec-fetch-site"])) ||
         !["GET", "POST"].includes(req.method) ||
         req.headers["transfer-encoding"]
       )
@@ -105,33 +113,33 @@ export function proposals(key, reader, enter, now = Date.now) {
         .split(/;\s*/)
         .find((c) => /^reserve_proposal=[a-f0-9]{64}$/.test(c))
         ?.split("=")[1];
-      let d = sessions.get(id),
+      let draft = sessions.get(id),
         locked = false;
       const discard = () => {
-        if (d) sessions.delete(d.id);
+        if (draft) sessions.delete(draft.id);
         res.setHeader("Set-Cookie", cookie("", 0));
       };
       try {
-        if (d && d.selected.q.slug !== slug) {
+        if (draft && draft.selected.q.slug !== slug) {
           if (post || !query) return fail(403);
-          d = undefined;
+          draft = undefined;
         }
-        if (d?.busy) return fail(409);
-        if (d) {
-          d.busy = true;
+        if (draft?.busy) return fail(409);
+        if (draft) {
+          draft.busy = true;
           locked = true;
         }
         const selected =
           query !== undefined
             ? dayRequest(req.url.replace("/proposal/", "/catalogue/"))
-            : d?.selected;
+            : draft?.selected;
         if (!selected || (query !== undefined && selected.start === null))
           return fail(410);
         let params, action;
         if (post) {
           params = await body(req);
           if (!params) return fail(400);
-          if (!d || one(params, "nonce") !== d.nonce) return fail(403);
+          if (!draft || one(params, "nonce") !== draft.nonce) return fail(403);
           action = one(params, "action");
           if (action === "abandon") {
             allowFields(params, []);
@@ -153,17 +161,20 @@ export function proposals(key, reader, enter, now = Date.now) {
           discard();
           return fail(404);
         }
-        if (d && (sessions.get(d.id) !== d || d.until <= now())) {
+        if (
+          draft &&
+          (sessions.get(draft.id) !== draft || draft.until <= now())
+        ) {
           discard();
           return fail(410);
         }
-        if (d && d.selected.q.version !== q.version) {
+        if (draft && draft.selected.q.version !== q.version) {
           discard();
-          d = undefined;
+          draft = undefined;
         }
-        if (!d) {
+        if (!draft) {
           if (post || sessions.size >= 128) return fail(post ? 410 : 429);
-          d = {
+          draft = {
             id: random(),
             until: now() + lifetime,
             step: "details",
@@ -172,87 +183,87 @@ export function proposals(key, reader, enter, now = Date.now) {
             answers: {},
             busy: true,
           };
-          sessions.set(d.id, d);
+          sessions.set(draft.id, draft);
           locked = true;
-          res.setHeader("Set-Cookie", cookie(d.id, 600));
+          res.setHeader("Set-Cookie", cookie(draft.id, 600));
         }
-        d.selected = selected;
+        draft.selected = selected;
         const signature = createHash("sha256")
           .update(JSON.stringify(form))
           .digest("hex");
-        const changed = d.signature && d.signature !== signature;
-        d.signature = signature;
+        const changed = draft.signature && draft.signature !== signature;
+        draft.signature = signature;
         if (changed) {
-          d.answers = retainAnswers(d.answers, form);
+          draft.answers = retainAnswers(draft.answers, form);
           if (
-            d.people &&
-            (!d.people[form.contact] ||
-              (!form.onBehalf && d.people.mode === "other"))
-          )
-            d.people = undefined;
-          d.step = d.people ? "questions" : "details";
-          d.nonce = random();
-          d.error =
+            draft.people &&
+            (!draft.people[form.contact] ||
+              (!form.onBehalf && draft.people.mode === "other"))
+          ) {
+            draft.people = undefined;
+            draft.answers = {};
+          }
+          draft.step = draft.people ? "questions" : "details";
+          draft.nonce = random();
+          draft.error =
             "Booking requirements changed. Please review your details and current choices.";
         }
         if (!day.starts.includes(selected.start)) {
           // Preserve only input that validates against the current rules and actor context.
           if (post && !changed) {
             try {
-              if (action === "details" && d.step === "details") {
-                const updated = details(params, form);
-                if (JSON.stringify(updated) !== JSON.stringify(d.people))
-                  d.answers = {};
-                d.people = updated;
-              } else if (action === "questions" && d.step === "questions")
-                d.answers = answers(params, form);
+              if (action === "details" && draft.step === "details") {
+                savePeople(draft, params, form);
+              } else if (action === "questions" && draft.step === "questions")
+                draft.answers = answers(params, form);
             } catch (err) {
               if (!(err instanceof InvalidForm)) throw err;
             }
           }
-          d.selected = { ...selected, start: null };
-          d.step = "details";
-          d.nonce = random();
-          d.error = "Please review the information retained for your new time.";
+          draft.selected = { ...selected, start: null };
+          draft.step = "details";
+          draft.nonce = random();
+          draft.error =
+            "Please review the information retained for your new time.";
           return redirect(availability(selected) + "#time-unavailable");
         }
         if (query !== undefined) {
-          d.step = "details";
-          d.nonce = random();
+          draft.step = "details";
+          draft.nonce = random();
           return redirect(path);
         }
         if (post) {
           if (changed) return redirect(path);
           try {
-            if (action === "details" && d.step === "details") {
-              const p = details(params, form);
-              if (d.people && JSON.stringify(p) !== JSON.stringify(d.people))
-                d.answers = {};
-              d.people = p;
-              d.step = "questions";
-            } else if (action === "questions" && d.step === "questions") {
-              d.answers = answers(params, form);
-              d.step = "review";
+            if (action === "details" && draft.step === "details") {
+              savePeople(draft, params, form);
+              draft.step = "questions";
+            } else if (action === "questions" && draft.step === "questions") {
+              draft.answers = answers(params, form);
+              draft.step = "review";
             } else if (
               action === "editDetails" ||
-              (action === "editQuestions" && d.people)
+              (action === "editQuestions" && draft.people)
             ) {
               allowFields(params, []);
-              d.step = action === "editDetails" ? "details" : "questions";
+              draft.step = action === "editDetails" ? "details" : "questions";
             } else return fail(409);
-            d.error = undefined;
+            draft.error = undefined;
           } catch (err) {
             if (!(err instanceof InvalidForm)) throw err;
-            d.error = err.message;
+            draft.error = err.message;
           }
-          d.nonce = random();
+          draft.nonce = random();
           return redirect(path);
         }
-        return send(200, proposalPage(d, dto, form, availability(selected)));
+        return send(
+          200,
+          proposalPage(draft, dto, form, availability(selected)),
+        );
       } catch {
         return fail(400);
       } finally {
-        if (locked && d) d.busy = false;
+        if (locked && draft) draft.busy = false;
         leave();
       }
     },
