@@ -1,3 +1,4 @@
+import { bookingTransport } from "./public-booking.mjs";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -17,12 +18,14 @@ export async function listen(
   stack = process.argv[2],
   onTiming,
   now,
+  afterCommit,
 ) {
   if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))
     throw Error("Expected the disposable publishable key");
   const enter = admission();
   const reader = dayReader(stack);
-  const drafts = proposals(key, reader, enter, now);
+  const writer = bookingTransport(stack);
+  const drafts = proposals(key, reader, enter, now, writer, afterCommit);
   const server = createServer(
     { maxHeaderSize: 8192, requestTimeout: 3000 },
     async (req, res) => {
@@ -68,7 +71,7 @@ export async function listen(
       if (req.url === "/catalogue-history.js") {
         res.setHeader("Content-Type", "application/javascript");
         return res.end(
-          "addEventListener('pageshow',e=>{if(e.persisted)location.reload()})",
+          "addEventListener('pageshow',e=>{if(e.persisted)location.reload()});addEventListener('submit',e=>{if(e.target.matches('[data-commit]')){e.target.querySelector('button').disabled=true;e.target.querySelector('[role=status]').textContent='Booking in progress…'}})",
         );
       }
       try {
@@ -122,6 +125,7 @@ export async function listen(
   });
   server.once("close", () => {
     drafts.close();
+    void writer?.close();
     void reader.close();
   });
   return server;

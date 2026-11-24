@@ -98,9 +98,10 @@ export function decision(target, fields = {}) {
         basis: "text",
       }[k] ?? "timestamptz"),
   );
-  sql(`create or replace function reserve_internal.account_publish_entitlement(target uuid)
+  sql(`begin; update reserve_internal.operator_booking_gates g set generation=g.generation+1 where exists(select from reserve_sample.publication p where p.tenant_id=g.tenant_id);
+    create or replace function reserve_internal.account_publish_entitlement(target uuid)
     returns table(business_id uuid,product text,capability text,basis text,valid_from timestamptz,expires_at timestamptz,revoked_at timestamptz)
-    language sql stable security invoker set search_path='' as $$select ${args.join(",")} where target='${uuid(target)}'::uuid$$`);
+    language sql stable security invoker set search_path='' as $$select ${args.join(",")} where target='${uuid(target)}'::uuid$$;commit`);
 }
 export function approve(target, publishedSlug = slug) {
   assert([slug, "parity-studio"].includes(publishedSlug));
@@ -256,7 +257,7 @@ export async function seed(published = true) {
     client,
   };
 }
-export async function configureHours(f) {
+export async function configureHours(f, publishedSlug = slug) {
   sql(
     "create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select client='" +
       uuid(f.client.client_id) +
@@ -286,7 +287,7 @@ export async function configureHours(f) {
     insert into reserve_internal.operator_booking_services values('${f.target}','${f.river}','${f.wheel}',false),('${f.target}','${f.river}','${f.hand}',false),('${f.target}','${f.remote}','${f.hand}',false);
     insert into reserve_internal.operator_booking_policies values('${f.target}','${f.mara}',20,false),('${f.target}','${f.hidden}',30,false);
     insert into reserve_internal.customers values('${customer}','${f.target}');commit`);
-  const version = approve(f.target);
+  const version = approve(f.target, publishedSlug);
   return { ...f, customer, version, write };
 }
 if (
@@ -294,7 +295,8 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   install();
-  const {installFormReader, seedForm} = await import("./form-fixture.mjs");
+  const { installFormReader, seedForm } = await import("./form-fixture.mjs");
   installFormReader();
   seedForm(await configureHours(await seed()));
+  (await import("./commit-fixture.mjs")).installCommit();
 }
