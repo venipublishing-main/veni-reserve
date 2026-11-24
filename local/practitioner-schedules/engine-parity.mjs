@@ -1,3 +1,6 @@
+import process from 'node:process';
+import {dayReader} from '../published-catalogue/day-reader.mjs';
+import {approve,decision} from '../published-catalogue/fixture.mjs';
 import assert from 'node:assert/strict';
 import console from 'node:console';
 import { randomUUID } from 'node:crypto';
@@ -8,6 +11,10 @@ import { unconnectedConstraints } from '../../app/lib/location-constraints.serve
 import { catalogueRecord, createPractitioner, fixtureClock, ok, rpc, sql } from './fixture.mjs';
 import { at, audit, committed, fixedCommitClock, minute, withEngine } from './engine-fixture.mjs';
 
+const customerRead=process.argv.includes('--published')?dayReader(process.argv[2]):null;
+const previousAdapter=customerRead?sql("select pg_get_functiondef('reserve_internal.account_publish_entitlement(uuid)'::regprocedure)"):null;
+let publishedTenant;
+try {
 await fixedCommitClock(()=>withEngine(async e=>{
   let staff=await e.add(), zone='UTC', grid=15, checks=0;
   const {target,service,location,token}=e;
@@ -29,6 +36,16 @@ await fixedCommitClock(()=>withEngine(async e=>{
       occupancy:canonicalAppointmentOccupancy(q=>rpc(token,'read_appointment_occupancy',q),60_000),constraints:unconnectedConstraints});
     assert.equal(preview.ok,expected,label+' preview '+JSON.stringify(preview));
     if(!occupied) assert.equal(sqlMinute,expected,label+' scheduling eligibility');
+    if(customerRead){
+      sql(`update reserve_internal.staff_members set public_display_name='Parity tutor' where id='${staff}' and public_display_name is null`);
+      publishedTenant=target;
+      decision(target);
+      const q={slug:'parity-studio',version:approve(target,'parity-studio'),service,location,
+        automatic:mode==='NO_PREFERENCE',staff:mode==='NAMED'?staff:null};
+      const published=await customerRead.read({q,date:localDate(start,'UTC')});
+      assert.ok(published,label+' customer projection unavailable');
+      assert.equal(published.starts.includes(start),expected,label+' customer projection');
+    }
     const creation=await e.create(args);
     assert.equal(creation.ok,expected,label+' creation '+JSON.stringify(creation));
     if(expected) {
@@ -86,6 +103,10 @@ await fixedCommitClock(()=>withEngine(async e=>{
   grid=1;
   sql(`update reserve_internal.operator_booking_policies set grid_minutes=1 where staff_id='${staff}'`);
   await e.services[0].save({duration_minutes:1});
+  // The customer projection explicitly rejects dense full-day minute grids. Keep this
+  // equality comparison inside its envelope, while the original M4 run retains the full day.
+  if(customerRead) await e.write('save_practitioner_schedule',{practitioner:staff,expected:1,
+    week:Array.from({length:7},()=>[{opens:1020,closes:1200}])});
   await check('latest equality',at(12,0)-minute,true);
   // A grant created before the Staff's first recurring schedule keeps its original New York zone.
   fixtureClock('2026-03-01T00:00Z');
@@ -104,5 +125,11 @@ await fixedCommitClock(()=>withEngine(async e=>{
   sql(`insert into reserve_internal.operator_booking_policies values('${target}','${staff}',15,false)`);
   await check('cross-zone grant origin',at(18,19)+22*minute,true,{mode:'NO_PREFERENCE'});
   await check('cross-zone grant off-grid',at(18,19)+23*minute,false);
+  if(customerRead)console.log('Customer projection comparisons with M3, SQL and M4 outcomes:',checks);
   audit(target);console.log('Matched preview, SQL predicate, authoritative creation and move:',checks);
 }));
+} finally {
+  if(publishedTenant)sql("delete from reserve_sample.publication where tenant_id='"+publishedTenant+"' and slug='parity-studio'");
+  if(previousAdapter)sql(previousAdapter);
+  await customerRead?.close();
+}

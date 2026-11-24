@@ -1,5 +1,7 @@
 # M5.1 published catalogue
 
+This is the M5.1 baseline. The current local date and time flow, verification commands and limits are in the [M5.2 advisory availability handover](advisory-availability.md).
+
 ## Scope and review baseline
 
 The customer journey ends at a verified Service, Location and named Staff or No Preference choice. It runs on a separate loopback HTTP listener against a disposable PostgreSQL/Auth/PostgREST stack. The public site and the historical Playground have no dependency on that listener. The standalone site's booking gate serves HTTP 503 with `Cache-Control: no-store` and `X-Robots-Tag: noindex, nofollow`.

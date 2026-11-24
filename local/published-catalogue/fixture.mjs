@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -43,8 +44,13 @@ export function install() {
   );
   sql(
     "set reserve.local_catalogue_fixture='reserve_m32_local';\n" +
-      readFileSync(new URL("./catalogue.sql", import.meta.url), "utf8"),
+      ["catalogue.sql", "availability.sql"]
+        .map((name) => readFileSync(new URL(name, import.meta.url), "utf8"))
+        .join("\n"),
   );
+  const password = randomBytes(32).toString("hex");
+  sql("alter role reserve_sample_day_transport password '" + password + "'");
+  writeFileSync(join(stack, "day-reader-key"), password, { mode: 0o600 });
   const status = JSON.parse(
     execFileSync(
       process.execPath,
@@ -96,12 +102,13 @@ export function decision(target, fields = {}) {
     returns table(business_id uuid,product text,capability text,basis text,valid_from timestamptz,expires_at timestamptz,revoked_at timestamptz)
     language sql stable security invoker set search_path='' as $$select ${args.join(",")} where target='${uuid(target)}'::uuid$$`);
 }
-export function approve(target) {
+export function approve(target, publishedSlug = slug) {
+  assert([slug, "parity-studio"].includes(publishedSlug));
   return uuid(
     sql(`begin; lock table reserve.tenants,reserve_internal.tenant_business_settings,reserve_internal.services,
     reserve_internal.locations,reserve_internal.staff_members,reserve_internal.eligibility_links in share mode;
     insert into reserve_sample.publication(tenant_id,slug,version,profile_revision)
-    select tenant_id,'${slug}',gen_random_uuid(),revision from reserve_internal.tenant_business_settings where tenant_id='${uuid(target)}'
+    select tenant_id,'${publishedSlug}',gen_random_uuid(),revision from reserve_internal.tenant_business_settings where tenant_id='${uuid(target)}'
     on conflict(tenant_id) do update set version=excluded.version,profile_revision=excluded.profile_revision returning version;commit`),
   );
 }
@@ -249,10 +256,43 @@ export async function seed(published = true) {
     client,
   };
 }
+export async function configureHours(f) {
+  sql(
+    "create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select client='" +
+      uuid(f.client.client_id) +
+      "'::uuid$$",
+  );
+  const write = (op, args) =>
+    rpc(f.token, op, { target: f.target, ...args }).then(ok);
+  await write("save_booking_defaults", { expected: 2, notice: 0, horizon: 90 });
+  for (const staff of [f.mara, f.hidden]) {
+    const periods =
+      staff === f.mara
+        ? [
+            { opens: 540, closes: 720 },
+            { opens: 782, closes: 990 },
+          ]
+        : [{ opens: 600, closes: 780 }];
+    await write("save_practitioner_schedule", {
+      practitioner: staff,
+      expected: 0,
+      week: Array.from({ length: 7 }, (_, day) => (day === 0 ? [] : periods)),
+    });
+  }
+  const customer = randomUUID();
+  sql(`begin;
+    insert into reserve_internal.operator_booking_gates(tenant_id) values('${f.target}');
+    insert into reserve_internal.operator_booking_locations values('${f.target}','${f.river}',false,false),('${f.target}','${f.remote}',false,false);
+    insert into reserve_internal.operator_booking_services values('${f.target}','${f.river}','${f.wheel}',false),('${f.target}','${f.river}','${f.hand}',false),('${f.target}','${f.remote}','${f.hand}',false);
+    insert into reserve_internal.operator_booking_policies values('${f.target}','${f.mara}',20,false),('${f.target}','${f.hidden}',30,false);
+    insert into reserve_internal.customers values('${customer}','${f.target}');commit`);
+  const version = approve(f.target);
+  return { ...f, customer, version, write };
+}
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   install();
-  await seed();
+  await configureHours(await seed());
 }
