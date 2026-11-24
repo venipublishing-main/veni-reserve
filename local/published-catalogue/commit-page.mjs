@@ -28,7 +28,7 @@ function againForm(slug, credential) {
 export function expiredPage(slug, credential) {
   return shell(
     "Proposal expired",
-    `<section class="panel"><h1>Proposal expired</h1><p>This draft expired before a booking was completed. Start again to choose a current time.</p>${againForm(slug, credential)}</section>`,
+    `<section class="panel proposal"><h1>Proposal expired</h1><p>This draft expired before a booking was completed. Start again to choose a current time.</p>${againForm(slug, credential)}</section>`,
   );
 }
 export function confirmPage(r, slug, credential, unavailable = false) {
@@ -49,7 +49,7 @@ export function confirmPage(r, slug, credential, unavailable = false) {
   ];
   return shell(
     "Appointment booked",
-    `<section class="identity"><h1>${esc(r.business)}</h1></section><section class="panel"><h2>Appointment booked</h2><p>This is your original booking confirmation. Contact the business for the current appointment details or status.</p><dl>${rows.map(([k, v]) => `<div class="picked"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><p>Keep your reference. This local preview does not send notifications.</p>${unavailable ? "<p>New bookings are currently unavailable for this business.</p>" : credential ? againForm(slug, credential) : ""}</section>`,
+    `<section class="identity"><h1>${esc(r.business)}</h1></section><section class="panel proposal"><h2>Appointment booked</h2><p>This is your original booking confirmation. Contact the business for the current appointment details or status.</p><dl>${rows.map(([k, v]) => `<div class="picked"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><p>Keep your reference. This local preview does not send notifications.</p>${unavailable ? "<p>New bookings are currently unavailable for this business.</p>" : credential ? againForm(slug, credential) : ""}</section>`,
   );
 }
 export function recoveryPage(slug) {
