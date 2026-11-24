@@ -46,13 +46,23 @@ end$$;
 create trigger protect_booking_origin before update on reserve_internal.appointments
   for each row execute function reserve_internal.protect_booking_origin();
 
--- The M4 journal supplies the actual OLD/NEW rows. Omit the additive null field on
--- operator-origin snapshots so an old revision chains byte-for-byte to its successor.
+-- Keep new snapshots equal to the complete typed row. Only normalize the predecessor
+-- when joining a pre-upgrade snapshot to its first post-upgrade revision.
 create function reserve_internal.attribute_booking_history() returns trigger
-language plpgsql security invoker set search_path='' as $$begin
+language plpgsql security invoker set search_path='' as $$
+declare predecessor jsonb;
+begin
   if new.action_source='PUBLIC_BOOKING' then new.actor_principal_id:=(new.new_snapshot->>'origin_principal_id')::uuid; end if;
-  if new.previous_snapshot->>'origin_principal_id' is null then new.previous_snapshot:=new.previous_snapshot-'origin_principal_id';end if;
-  if new.new_snapshot->>'origin_principal_id' is null then new.new_snapshot:=new.new_snapshot-'origin_principal_id';end if;
+  if new.revision>1 then
+    select h.new_snapshot into strict predecessor from reserve_internal.appointment_history h
+      where h.tenant_id=new.tenant_id and h.appointment_id=new.appointment_id and h.revision=new.revision-1;
+    if not predecessor?'origin_principal_id' and new.previous_snapshot->>'origin_principal_id' is null then
+      new.previous_snapshot:=new.previous_snapshot-'origin_principal_id';
+    end if;
+    if new.previous_snapshot is distinct from predecessor then
+      raise exception using errcode='23514',message='Inconsistent appointment history predecessor';
+    end if;
+  end if;
   return new;
 end$$;
 create trigger attribute_booking_history before insert on reserve_internal.appointment_history
