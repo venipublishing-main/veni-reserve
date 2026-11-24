@@ -2,8 +2,8 @@ import { authorize, catalogueRecord, createBusiness, fixtureClock, newUser, ok, 
 
 // All writes use normal caller-token catalogue/schedule RPCs. Only the clock and approved
 // OAuth client are injected, in the loopback project guarded by fixture.mjs.
-export async function withBusiness(run) {
-  const client = await registerClient(), owner = await newUser(), token = await authorize(client,owner.token);
+export async function withBusiness(run, sharedClient) {
+  const client = sharedClient ?? await registerClient(), owner = await newUser(), token = await authorize(client,owner.token);
   const {target} = await createBusiness(token,'UTC');
   const write = (name,args) => rpc(token,name,{target,...args}).then(ok);
   const record = (kind,key,attrs) => catalogueRecord(token,target,kind,key,attrs);

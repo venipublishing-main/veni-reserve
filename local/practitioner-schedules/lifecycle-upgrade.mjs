@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { sql } from './fixture.mjs';
 
-const tables = ['appointments','appointment_history','operator_booking_requests','booking_participants','appointment_outbox'];
+const tables = ['appointments','appointment_history','operator_booking_requests','booking_participants','appointment_outbox','availability_exception_revisions'];
 function snapshot() {
   return tables.map(table => {
     const result = sql(`select count(*) || ':' || md5(string_agg(to_jsonb(t)::text,E'\\n' order by to_jsonb(t)::text))

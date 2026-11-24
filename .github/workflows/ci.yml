@@ -167,6 +167,8 @@ jobs:
           pnpm exec supabase start --workdir "$stack" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
       - name: Verify transactional operator booking, rollback and concurrency
         run: node local/practitioner-schedules/operator-booking.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Populate privileged M4.1 records before the upgrade
+        run: node local/practitioner-schedules/appointments.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Rehearse the populated lifecycle migration
         run: node local/practitioner-schedules/lifecycle-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Run the combined M3 availability and authorisation acceptance matrix
@@ -177,6 +179,12 @@ jobs:
         run: node local/practitioner-schedules/operator-booking.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify operator mutations, rollback and competing transactions
         run: node local/practitioner-schedules/operator-lifecycle.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Verify complete journeys, mixed contention and rollback
+        run: node local/practitioner-schedules/engine-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Compare M3 previews, SQL eligibility and actual commits
+        run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Measure bounded runner contention
+        run: node local/practitioner-schedules/engine-performance.mjs "$RUNNER_TEMP/reserve-m32" --compact
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()
