@@ -1,3 +1,4 @@
+import { useWorkspaceRequest } from "./workspace-request";
 import { useEffect, useState } from "react";
 import { blankService,currencyDigits,editableService,formatPriceMinor,parsePriceMinor,
   serviceAttributes } from "../../lib/services";
@@ -15,6 +16,7 @@ const errors: Record<string,string>={
 };
 
 export function LocalServices({tenantId,defaultCurrency,apiBase}:{tenantId:string;defaultCurrency:string;apiBase:string}){
+  const request = useWorkspaceRequest();
   const [items,setItems]=useState<SavedService[]>([]),[chosen,setChosen]=useState<string|null>(null);
   const [draft,setDraft]=useState<ServiceAttributes>({...blankService});
   const [priceText,setPriceText]=useState(""),[revision,setRevision]=useState(0);
@@ -22,7 +24,7 @@ export function LocalServices({tenantId,defaultCurrency,apiBase}:{tenantId:strin
   const currency=draft.currency_override??defaultCurrency;
   const digits=currencyDigits(currency);
   async function api<T>(method="GET",serviceId?:string,body?:unknown):Promise<T>{
-    const response=await fetch(`${apiBase}/tenants/${tenantId}/services`+
+    const response=await request(`${apiBase}/tenants/${tenantId}/services`+
       (serviceId?`/${serviceId}`:""),{
       method,headers:{"Content-Type":"application/json"},
       body:body===undefined?undefined:JSON.stringify(body),

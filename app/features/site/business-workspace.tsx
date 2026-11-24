@@ -1,3 +1,4 @@
+import {ProfileFields,defaults,type Profile} from "./profile-fields";
 import { useEffect, useState } from "react";
 import { SiteShell } from "./shell";
 import { LocalThemeStudio } from "./local-theme-studio";
@@ -5,8 +6,6 @@ import { LocalLocations } from "./local-locations";
 import { LocalServices } from "./local-services";
 import { LocalStaff } from "./local-staff";
 type Tenant = { id: string; status: string; display_name: string | null };
-type Profile = { display_name: string; timezone: string; default_locale: string; default_currency: string; terminology: { staff_member?: { singular: string; plural: string } } };
-const defaults: Profile = { display_name: "", timezone: "Africa/Johannesburg", default_locale: "en-ZA", default_currency: "ZAR", terminology: {} };
 const button = "rounded border border-slate-500 px-4 py-2 disabled:opacity-50";
 export function BusinessWorkspace({ local = false, children }: { local?: boolean; children?: React.ReactNode }) {
   const apiBase = local ? "/development/local-api" : "/api/workspace";
@@ -48,8 +47,7 @@ export function BusinessWorkspace({ local = false, children }: { local?: boolean
       <button className={button} disabled={busy} onClick={() => void perform(async () => { await api("/new-request", "POST"); await refresh(); setMessage("New creation request prepared. Use Create when you intend a separate business."); })}>Prepare a separate new business</button></div>
       {selected && <form className="max-w-xl space-y-3" onSubmit={e => { e.preventDefault(); void perform(async () => { const value = await api<{ settings: Profile; revision: number }>(`/tenants/${selected}/settings`, "PUT", { expected_revision: revision, settings: profile }); setProfile(value.settings); setRevision(value.revision); await refresh(); setMessage(`Saved business settings, revision ${value.revision}.`); }); }}>
         <h2 className="text-xl font-semibold">Canonical Business settings — revision {revision}</h2>
-        {(["display_name", "timezone", "default_locale", "default_currency"] as const).map(key => <label className="block" key={key}>{key.replaceAll("_", " ")}<input required maxLength={key === "display_name" ? 120 : 80} className="block w-full rounded border p-2" value={profile[key]} onChange={e => setProfile({ ...profile, [key]: e.target.value })} /></label>)}
-        {(["singular", "plural"] as const).map(key => <label className="block" key={key}>Staff term ({key}, optional)<input className="block w-full rounded border p-2" value={profile.terminology.staff_member?.[key] ?? ""} onChange={e => { const pair = { singular: "", plural: "", ...profile.terminology.staff_member, [key]: e.target.value }; setProfile({ ...profile, terminology: pair.singular || pair.plural ? { staff_member: pair } : {} }); }} /></label>)}
+        <ProfileFields profile={profile} setProfile={setProfile}/>
         <button disabled={busy} className={button}>Save business settings</button> <button type="button" disabled={busy} className={button} onClick={() => void perform(() => select(selected))}>Reload saved settings / discard edits</button>
       </form>}
     </>}

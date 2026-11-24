@@ -13,8 +13,9 @@ const provider = 'http://127.0.0.1:56321';
 const app = 'http://127.0.0.1:5193';
 const callback = app + '/auth/veni/callback';
 const stack = process.argv[2];
-assert.ok(stack && readFileSync(resolve(stack, 'supabase/config.toml'), 'utf8')
-  .includes('project_id = "veni_consolidation_1117"'), 'Use the isolated consolidation stack');
+const project="reserve_m61_local";
+assert.ok(stack && readFileSync(resolve(stack,'supabase/config.toml'),'utf8').includes('project_id = "'+project+'"'),'Use the disposable M6.1 project');
+const sql=(input)=>execFileSync('docker',['exec','-i','supabase_db_'+project,'psql','-XAtq','-v','ON_ERROR_STOP=1','-U','postgres'],{input,encoding:'utf8'}).trim();
 const cli = resolve('node_modules/supabase/dist/supabase.js');
 const state = JSON.parse(execFileSync(process.execPath, [cli, 'status', '--workdir', resolve(stack), '-o', 'json'],
   { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
@@ -50,6 +51,8 @@ try {
   client = await ok(await auth(clientPath, { method: 'POST', headers: admin,
     body: JSON.stringify({ name: 'Disposable Reserve ' + randomUUID(), redirect_uris: [callback],
       client_type: 'confidential', token_endpoint_auth_method: 'client_secret_basic' }) }), 'register');
+  assert.match(client.client_id,/^[a-f0-9-]{36}$/);
+  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select client='"+client.client_id+"'::uuid$$");
   const vars = { SUPABASE_URL: provider, SUPABASE_PUBLISHABLE_KEY: state.PUBLISHABLE_KEY,
     VENI_ACCOUNT_MODE: 'shared', VENI_OAUTH_CLIENT_ID: client.client_id,
     VENI_OAUTH_CLIENT_SECRET: client.client_secret, VENI_OAUTH_COOKIE_KEY: randomBytes(32).toString('base64url') };
@@ -90,7 +93,7 @@ try {
     const info = await ok(r, 'workspace identity');
     assert.deepEqual(info.user, { id: user.user.id });
     assert.deepEqual(info.tenants, []);
-    return { cookies: session + '; ' + cookie(r, 'vr_setup_request'), key: info.request_key };
+    return { id:user.user.id,websiteToken:user.access_token,cookies: session + '; ' + cookie(r, 'vr_setup_request'), key: info.request_key };
   }
   const a = await signIn(), b = await signIn();
   const call = (actor, path, method = 'GET', body) => local('/api/workspace/' + path, {
@@ -108,6 +111,23 @@ try {
     assert.equal((await call(a, prefix + name)).status, 200, name);
     assert.equal((await call(b, prefix + name)).status, 404, name + ' tenant boundary');
   }
+  if(process.argv.includes('--edge')){
+    const second=await ok(await call(b,'bootstrap','POST',{request_key:b.key}),'second business');
+    await ok(await call(b,'tenants/'+second.tenant_id+'/settings','PUT',{...settings,settings:{...settings.settings,display_name:'Second practice'}}),'second settings');
+    const {workspaceBrowser}=await import('./workspace/browser.mjs');
+    async function authenticate(page,actor){
+      const start=await page.request.get(app+'/auth/veni/start',{maxRedirects:0});
+      assert.equal(start.status(),303);
+      const authorize=await auth(start.headers().location);
+      const id=new URL(authorize.headers.get('location')).searchParams.get('authorization_id');
+      const endpoint='/auth/v1/oauth/authorizations/'+encodeURIComponent(id);
+      const headers={...json,Authorization:'Bearer '+actor.websiteToken};
+      const details=await ok(await auth(endpoint,{headers}),'browser consent');
+      const grant=details.redirect_url?details:await ok(await auth(endpoint+'/consent',{method:'POST',headers,body:JSON.stringify({action:'approve'})}),'browser grant');
+      await page.goto(grant.redirect_url);await page.waitForURL(app+'/app');
+    }
+    await workspaceBrowser({a,b,first:tenant.tenant_id,second:second.tenant_id,sql,app,call,authenticate});
+  }
   const logout = await call(a, 'logout', 'POST');
   assert.equal(logout.status, 303);
   assert.ok(logout.headers.getSetCookie().some(value =>
@@ -118,6 +138,7 @@ try {
   assert.equal((await call(a, 'session')).status, 200);
   globalThis.console.log('PASS shared Worker OAuth, verified sessions, tenant bootstrap/retry, settings and all private catalogues');
 } finally {
+  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
   server?.kill();
   if (ownsVars) unlinkSync('.dev.vars');
   if (client?.client_id) await auth(clientPath + '/' + client.client_id, { method: 'DELETE', headers: admin });

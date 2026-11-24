@@ -1,12 +1,12 @@
 // Build a fresh, unlinked CLI project from the pinned Website ledger, independent of onboarding.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, copyFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 
 const [website, stack, through] = process.argv.slice(2);
-assert.ok(through === undefined || through === '--through-m42');
+assert.ok(through === undefined || ['--through-m42','--workspace'].includes(through));
 assert.ok(website && stack, 'Expected a Website checkout and a new disposable stack directory');
 const ref = 'aac1382f41dfb1e7bb8bf11d5ee1f74a6700d274';
 const git = (...args) => execFileSync('git', ['-C',website,...args], {encoding:'utf8'}).trimEnd();
@@ -16,7 +16,10 @@ assert.equal(baseline.length,9);
 mkdirSync(stack); // Refuse to reuse an existing project.
 const migrations = join(stack,'supabase','migrations');
 mkdirSync(migrations,{recursive:true});
-copyFileSync('local/practitioner-schedules/config.toml',join(stack,'supabase','config.toml'));
+const config = readFileSync('local/practitioner-schedules/config.toml','utf8');
+writeFileSync(join(stack,'supabase','config.toml'),through === '--workspace'
+  ? config.replace('reserve_m32_local','reserve_m61_local').replaceAll('5942','5632').replace('59431','5193')
+  : config);
 const versions = new Set();
 function destination(name) {
   const version = name.split('_')[0];
@@ -31,7 +34,7 @@ for (const file of ['20260903_001_veni_account_foundation.sql','20260903071048_r
 }
 const directory = 'integration/veni-publishing/supabase/migrations';
 const candidatesToReplay = ['_reserve_practitioner_schedules.sql','_reserve_dated_exceptions.sql','_reserve_effective_service_day.sql','_reserve_no_preference_day.sql','_reserve_extra_availability.sql','_reserve_booking_window.sql','_reserve_appointment_foundation.sql','_reserve_atomic_appointment_commit.sql'];
-if (!through) candidatesToReplay.push('_reserve_appointment_lifecycle.sql','_reserve_customer_booking_evidence.sql','_reserve_public_booking_actor.sql');
+if (through !== '--through-m42') candidatesToReplay.push('_reserve_appointment_lifecycle.sql','_reserve_customer_booking_evidence.sql','_reserve_public_booking_actor.sql','_reserve_workspace_context.sql');
 for (const suffix of candidatesToReplay) {
   const candidates = readdirSync(directory).filter(f => f.endsWith(suffix));
   assert.equal(candidates.length,1);

@@ -120,11 +120,13 @@ export function createReserveOAuth(config: ReserveOAuthConfig, { fetcher = fetch
     const u = new URL(request.url);
     return u.origin === config.appOrigin && request.method === "GET";
   }
+  class AccountUnavailable extends Error {}
   async function providerRequest(path: string, init: RequestInit) {
     const response = await fetcher(`${config.providerOrigin}${path}`, { ...init,
       // Never follow a provider redirect. Manual mode works in the local Worker
       // runtime; every 3xx is rejected below alongside other non-2xx statuses.
-      redirect: "manual", signal: AbortSignal.timeout(5000) });
+      redirect: "manual", signal: AbortSignal.timeout(5000) }).catch(() => {throw new AccountUnavailable();});
+    if (response.status >= 500 || response.status === 429) throw new AccountUnavailable();
     if (!response.ok) throw new Error("provider rejected");
     return response;
   }
@@ -223,14 +225,14 @@ export function createReserveOAuth(config: ReserveOAuthConfig, { fetcher = fetch
       return session;
     } catch { return null; }
   }
-  async function currentSession(request: Request) {
+  async function currentSession(request: Request, distinguishOutage = false) {
     const session = await sessionFromCookie(request);
     if (!session) return null;
     try {
       const verified = await activeSubject(session.token);
       if (verified.subject !== session.subject) return null;
       return { id: verified.subject, token: session.token };
-    } catch { return null; }
+    } catch (error) { if (distinguishOutage && error instanceof AccountUnavailable) throw error; return null; }
   }
   function signOut(request: Request) {
     if (new URL(request.url).origin !== config.appOrigin || request.method !== "POST" ||

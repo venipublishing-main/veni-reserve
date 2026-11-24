@@ -1,0 +1,6 @@
+PASS desktop 1280x860 grouped navigation, keyboard focus and viewport fit
+PASS tablet 768x1024 grouped navigation, keyboard focus and viewport fit
+PASS mobile 390x844 grouped navigation, keyboard focus and viewport fit
+PASS lost write response and scoped revision readback, logout during delayed read, Account session expiry, consent withdrawal, database outage
+PASS Edge 158.0.4370.33 two real sign-ins, scoped roles, dirty/pending switches, delayed reads, history, revocation, logout and zero page errors
+PASS shared Worker OAuth, verified sessions, tenant bootstrap/retry, settings and all private catalogues

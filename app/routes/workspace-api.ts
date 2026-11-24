@@ -2,27 +2,70 @@ import { env } from "cloudflare:workers";
 import type { LoaderFunctionArgs } from "react-router";
 import { reserveAccount } from "../lib/reserve-account.server";
 import { privateHeaders, unavailable } from "../lib/product-access.server";
+import {
+  resolveWorkspace,
+  workspaceRpc,
+} from "../lib/workspace-context.server";
+import { tenantIdPattern } from "../lib/workspace-context";
 import { tenantWorkspace } from "../lib/tenant-workspace.server";
 
 export async function loader({ request, params }: LoaderFunctionArgs) {
   const account = reserveAccount(request, env);
   if (!account) return unavailable();
   const url = new URL(request.url);
-  const error = (code: string, status: number) => Response.json({ error: code }, { status, headers: privateHeaders });
-  if (request.method !== "GET" && (request.headers.get("Origin") !== url.origin ||
-      !["same-origin", null].includes(request.headers.get("Sec-Fetch-Site")))) return error("origin_required", 403);
+  const error = (code: string, status: number) =>
+    Response.json({ error: code }, { status, headers: privateHeaders });
+  if (
+    request.method !== "GET" &&
+    (request.headers.get("Origin") !== url.origin ||
+      !["same-origin", null].includes(request.headers.get("Sec-Fetch-Site")))
+  )
+    return error("origin_required", 403);
   const path = "/" + params["*"];
   if (path === "/logout") return account.signOut(request);
-  const session = await account.currentSession(request);
-  if (!session) return error("unauthenticated", 401);
-  const secure = url.protocol === "https:";
-  const name = secure ? "__Host-vr_setup_request" : "vr_setup_request";
-  const receipts = (request.headers.get("Cookie") ?? "").split(";").map(v => v.trim()).filter(v => v.startsWith(name + "="));
-  const key = receipts.length === 1 ? receipts[0].slice(name.length + 1) : "";
-  const receipt = (v: string) => name + "=" + v + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600" + (secure ? "; Secure" : "");
   try {
+    const session = await account.currentSession(request, true);
+    if (!session) return error("unauthenticated", 401);
+    const expected = request.headers.get("X-Reserve-Subject");
+    if (expected && expected !== session.id)
+      return error("session_changed", 403);
+    const secure = url.protocol === "https:";
+    const name = secure ? "__Host-vr_setup_request" : "vr_setup_request";
+    const receipts = (request.headers.get("Cookie") ?? "")
+      .split(";")
+      .map((v) => v.trim())
+      .filter((v) => v.startsWith(name + "="));
+    const key = receipts.length === 1 ? receipts[0].slice(name.length + 1) : "";
+    const receipt = (v: string) =>
+      name +
+      "=" +
+      v +
+      "; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600" +
+      (secure ? "; Secure" : "");
+    const parts = path.split("/");
+    const scoped = parts[1] === "tenants";
+    if (scoped && !tenantIdPattern.test(parts[2]))
+      return error("tenant_unavailable", 404);
+    const context = await resolveWorkspace(
+      env,
+      session.token,
+      scoped ? parts[2] : null,
+    );
+    if (context instanceof Response) return context;
+    if (
+      request.method === "GET" &&
+      (path === "/context" ||
+        (scoped && parts.length === 4 && parts[3] === "context"))
+    )
+      return Response.json(context, { headers: privateHeaders });
+    if (scoped && !context.selected?.capabilities.includes("tenant.read"))
+      return error("access_denied", 403);
     if (request.body) {
-      if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return error("unsupported_media_type", 415);
+      if (
+        request.headers.get("Content-Type")?.split(";")[0].trim() !==
+        "application/json"
+      )
+        return error("unsupported_media_type", 415);
       // Bound streamed bodies too, including requests without Content-Length.
       const reader = request.body.getReader();
       const buffer = new Uint8Array(16384);
@@ -31,18 +74,33 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         for (;;) {
           const chunk = await reader.read();
           if (chunk.done) break;
-          if (length + chunk.value.length > buffer.length) return error("body_too_large", 413);
+          if (length + chunk.value.length > buffer.length)
+            return error("body_too_large", 413);
           buffer.set(chunk.value, length);
           length += chunk.value.length;
         }
-      } finally { reader.releaseLock(); }
-      request = new Request(url, { method: request.method, headers: request.headers, body: buffer.subarray(0, length) });
+      } finally {
+        reader.releaseLock();
+      }
+      request = new Request(url, {
+        method: request.method,
+        headers: request.headers,
+        body: buffer.subarray(0, length),
+      });
     }
-    return await tenantWorkspace(request, path, { id: session.id }, session.token, key, receipt, env,
-      (name, token, body = {}) => fetch(env.SUPABASE_URL + "/rest/v1/rpc/reserve_" + name, {
-        method: "POST", redirect: "manual", signal: AbortSignal.timeout(5000),
-        headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY!, Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify(body) }));
-  } catch { return error("dependency_unavailable", 503); }
+    return await tenantWorkspace(
+      request,
+      path,
+      { id: session.id },
+      session.token,
+      key,
+      receipt,
+      env,
+      (name, token, body = {}) => workspaceRpc(env, token, name, body),
+      context.choices,
+    );
+  } catch {
+    return error("dependency_unavailable", 503);
+  }
 }
 export const action = loader;

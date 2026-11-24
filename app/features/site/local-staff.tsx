@@ -1,3 +1,4 @@
+import { useWorkspaceRequest } from "./workspace-request";
 import { useEffect,useState } from "react";
 import { blankStaff,editableStaff,staffAttributes,blankEligibility,editableEligibility,
   eligibilityAttributes,structuralCandidates } from "../../lib/staff";
@@ -19,8 +20,9 @@ const errors:Record<string,string>={
   invalid_input:"Check Staff details or the selected relationship and override values.",
   dependency_unavailable:"Database unavailable; your unsaved inputs are retained.",
 };
-type Props={tenantId:string;defaultCurrency:string;apiBase:string};
-export function LocalStaff({tenantId,defaultCurrency,apiBase}:Props){
+type Props={tenantId:string;defaultCurrency:string;apiBase:string; eligibility?:boolean};
+export function LocalStaff({tenantId,defaultCurrency,apiBase,eligibility=true}:Props){
+  const request = useWorkspaceRequest();
   const [staff,setStaff]=useState<SavedStaff[]>([]),[services,setServices]=useState<SavedService[]>([]);
   const [locations,setLocations]=useState<SavedLocation[]>([]),[links,setLinks]=useState<SavedEligibility[]>([]);
   const [chosenStaff,setChosenStaff]=useState<string|null>(null),[staffRevision,setStaffRevision]=useState(0);
@@ -30,7 +32,7 @@ export function LocalStaff({tenantId,defaultCurrency,apiBase}:Props){
   const [priceText,setPriceText]=useState("");
   const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
   async function api<T>(path:string,method="GET",body?:unknown):Promise<T>{
-    const response=await fetch(`${apiBase}/tenants/${tenantId}/${path}`,{
+    const response=await request(`${apiBase}/tenants/${tenantId}/${path}`,{
       method,headers:{"Content-Type":"application/json"},
       body:body===undefined?undefined:JSON.stringify(body),
     });
@@ -44,8 +46,8 @@ export function LocalStaff({tenantId,defaultCurrency,apiBase}:Props){
   }
   async function reload(){
     const [members,offerings,branches,relations]=await Promise.all([
-      api<StaffList>("staff"),api<ServiceList>("services"),
-      api<LocationList>("locations"),api<EligibilityList>("eligibility"),
+      api<StaffList>("staff"),eligibility ? api<ServiceList>("services") : {services:[]},
+      eligibility ? api<LocationList>("locations") : {locations:[]},eligibility ? api<EligibilityList>("eligibility") : {eligibility:[]},
     ]);
     setStaff(members.staff);setServices(offerings.services);setLocations(branches.locations);
     setLinks(relations.eligibility);setReady(true);
@@ -54,8 +56,8 @@ export function LocalStaff({tenantId,defaultCurrency,apiBase}:Props){
   useEffect(()=>{
     let cancelled=false;
     void Promise.all([
-      api<StaffList>("staff"),api<ServiceList>("services"),
-      api<LocationList>("locations"),api<EligibilityList>("eligibility"),
+      api<StaffList>("staff"),eligibility ? api<ServiceList>("services") : {services:[]},
+      eligibility ? api<LocationList>("locations") : {locations:[]},eligibility ? api<EligibilityList>("eligibility") : {eligibility:[]},
     ]).then(([a,b,c,d])=>{if(cancelled)return;
       setStaff(a.staff);setServices(b.services);setLocations(c.locations);
       setLinks(d.eligibility);setReady(true);
@@ -214,7 +216,7 @@ export function LocalStaff({tenantId,defaultCurrency,apiBase}:Props){
           onClick={()=>{const current=staff.find(s=>s.staff_id===chosenStaff);if(current)selectStaff(current);}}>Discard changes</button>}
       </div>
     </form>}
-    <div className="border-t border-emerald-300 pt-5 space-y-3">
+    {eligibility && <><div className="border-t border-emerald-300 pt-5 space-y-3">
       <h3 className="text-lg font-semibold">Scheduling eligibility links</h3>
       <p>Assign a practitioner to a Service, a practitioner to a Location, and a Service to a Location. All three links must be enabled before a booking combination can become eligible.</p>
       <div className="flex flex-wrap gap-2">
@@ -229,7 +231,7 @@ export function LocalStaff({tenantId,defaultCurrency,apiBase}:Props){
         </button>)}
         {ready&&!links.length&&<p>No persisted eligibility yet: zero valid combinations.</p>}
       </div>
-      {ready&&<form className="max-w-2xl space-y-3" onSubmit={e=>{e.preventDefault();void saveLink(linkDraft,priceText);}}>
+      {ready&&<form data-collection="eligibility" className="max-w-2xl space-y-3" onSubmit={e=>{e.preventDefault();void saveLink(linkDraft,priceText);}}>
         <h4 className="font-semibold">{chosenLink?`Edit relationship · revision ${linkRevision}`:
           `New ${kind.replaceAll("_","/")} relationship`}</h4>
         {showStaff&&selectEndpoint("staff_id","Staff Member",staff.map(s=>({
@@ -277,6 +279,7 @@ export function LocalStaff({tenantId,defaultCurrency,apiBase}:Props){
       <p>Named Staff combinations: {named}. “No Preference” combinations: {automatic}.</p>
       <p className="text-sm">This preview checks active records, online flags and all three explicit links. Working hours, calendar conflicts, publication and appointment locking are still future milestones.</p>
     </div>
+    </>}
     <p role="status" aria-live="polite">{message}</p>
   </section>;
 }
