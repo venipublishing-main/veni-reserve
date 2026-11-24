@@ -363,7 +363,12 @@ export function proposals(
             if (matches(draft, credential)) sessions.delete(draft.id);
             if (again) {
               if (!(await catalogue(key, parseSelection("/catalogue/" + slug))))
-                return send(409, page);
+                return send(
+                  409,
+                  receipt
+                    ? confirmPage(receipt, slug, credential, true)
+                    : recoveryPage(slug),
+                );
               res.appendHeader(
                 "Set-Cookie",
                 "reserve_repeat=" +

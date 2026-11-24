@@ -204,6 +204,14 @@ export async function commitHttp(f, ids) {
     server = await listen(key, port, stack);
     next.jar.delete("reserve_proposal");
     decision(f.target, { revoked_at: "2020-01-02T00:00Z" });
+    const orphan = await loser.req(
+      path + "?" + publicArgs + "&start=" + start,
+      null,
+      { cookie: loser.jar.get("reserve_recovery") },
+    );
+    assert.equal(orphan.status, 202);
+    assert.match(loser.html(), /Check booking status/);
+    assert.deepEqual(orphan.headers.getSetCookie(), []);
     const originalCookie = next.jar.get("reserve_recovery");
     const abandoned = await next.change("abandon");
     assert.equal(abandoned.status, 303);
@@ -212,6 +220,16 @@ export async function commitHttp(f, ids) {
     await next.req();
     assert.match(next.html(), /Appointment booked/);
     assert(!next.html().includes(ref));
+    const nonce = next
+      .html()
+      .match(
+        /value="again"><input type="hidden" name="nonce" value="([a-f0-9]{64})"/,
+      )[1];
+    const denied = await next.req(path, { action: "again", nonce });
+    assert.equal(denied.status, 409);
+    assert.deepEqual(denied.headers.getSetCookie(), []);
+    assert.match(next.html(), /New bookings are currently unavailable/);
+    assert.equal(next.jar.get("reserve_recovery"), originalCookie);
     assert.equal(snapshot(operational), committedRows);
     assert.equal(count(), previous + 2);
     console.log(

@@ -31,7 +31,7 @@ export function expiredPage(slug, credential) {
     `<section class="panel"><h1>Proposal expired</h1><p>This draft expired before a booking was completed. Start again to choose a current time.</p>${againForm(slug, credential)}</section>`,
   );
 }
-export function confirmPage(r, slug, credential) {
+export function confirmPage(r, slug, credential, unavailable = false) {
   const time = new Intl.DateTimeFormat(r.locale, {
     timeZone: r.terms.zone,
     dateStyle: "full",
@@ -43,13 +43,13 @@ export function confirmPage(r, slug, credential) {
     ["Service", r.service],
     ["Location", r.location],
     ["Team member", r.staff],
-    ["Date and time", time],
+    ["Originally booked for", time],
     ["Time zone", r.terms.zone],
     ["Booked terms", terms(r.terms, r.locale)],
   ];
   return shell(
     "Appointment booked",
-    `<section class="identity"><h1>${esc(r.business)}</h1></section><section class="panel"><h2>Appointment booked</h2><dl>${rows.map(([k, v]) => `<div class="picked"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><p>This is your original booking confirmation. The time and terms above were recorded when you booked. Contact the business for the current appointment details or status.</p><p>Keep your reference. This local preview does not send notifications.</p>${credential ? againForm(slug, credential) : ""}</section>`,
+    `<section class="identity"><h1>${esc(r.business)}</h1></section><section class="panel"><h2>Appointment booked</h2><p>This is your original booking confirmation. Contact the business for the current appointment details or status.</p><dl>${rows.map(([k, v]) => `<div class="picked"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><p>Keep your reference. This local preview does not send notifications.</p>${unavailable ? "<p>New bookings are currently unavailable for this business.</p>" : credential ? againForm(slug, credential) : ""}</section>`,
   );
 }
 export function recoveryPage(slug) {

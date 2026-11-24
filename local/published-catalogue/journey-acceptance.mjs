@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { performance } from "node:perf_hooks";
 import { URLSearchParams } from "node:url";
+import { bookingTransport } from "./public-booking.mjs";
 import { listen } from "./server.mjs";
 import { approve, keyFile } from "./fixture.mjs";
 import { publicClient } from "./commit-http.mjs";
@@ -73,8 +74,33 @@ export async function journeyAcceptance(f, ids) {
   const date = new Date(Date.parse(futureMonday() + "T12:00Z") + 49 * 86400000)
     .toISOString()
     .slice(0, 10);
+  let prepareMs, attempts;
   async function serve(work) {
-    const server = await listen(key, 0, stack);
+    const server = await listen(
+      key,
+      0,
+      stack,
+      undefined,
+      undefined,
+      undefined,
+      (options) => {
+        const db = bookingTransport(options);
+        return {
+          ...db,
+          async prepare(...args) {
+            const mark = performance.now();
+            const ticket = await db.prepare(...args);
+            prepareMs = performance.now() - mark;
+            return ticket;
+          },
+          async commit(...args) {
+            const result = await db.commit(...args);
+            attempts = result.attempt;
+            return result;
+          },
+        };
+      },
+    );
     try {
       await work("http://127.0.0.1:" + server.address().port);
     } finally {
@@ -133,6 +159,9 @@ export async function journeyAcceptance(f, ids) {
     const ref = receiptRef(session.html());
     times.recovery = performance.now() - mark;
     times.total = performance.now() - t;
+    times.reviewTicket = prepareMs;
+    assert(attempts >= 1 && attempts <= 3);
+    console.log("M5.5 protected writer attempts", attempts);
     console.log(
       "M5.5 HTTP journey milliseconds",
       selection.mode ?? "named",
