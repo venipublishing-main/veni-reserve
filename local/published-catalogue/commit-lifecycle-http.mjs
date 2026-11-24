@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { clearTimeout, setImmediate, setTimeout } from "node:timers";
 import { URLSearchParams } from "node:url";
+import { repeatToken } from "./commit-page.mjs";
 import { bookingTransport } from "./public-booking.mjs";
 import { publicClient } from "./commit-http.mjs";
 import { keyFile } from "./fixture.mjs";
@@ -140,6 +141,15 @@ export async function submissionLifecycle(f, ids) {
     }
   }
   const path = "/proposal/alder-clay";
+  const repeat = (session) =>
+    session.req(path, {
+      action: "again",
+      nonce: repeatToken(
+        session.jar.get("reserve_recovery").split(".")[1],
+        "alder-clay",
+        "form",
+      ),
+    });
   for (const action of ["abandon", "editDetails", "replace"]) {
     await scenario(
       action + " wins before Book",
@@ -169,6 +179,7 @@ export async function submissionLifecycle(f, ids) {
         await gate.entered;
         const cookie = session.jar.get("reserve_recovery");
         for (const change of [
+          () => repeat(session),
           () => session.change("abandon"),
           () => session.change("editDetails"),
           () => session.replace(alternative),
@@ -202,6 +213,29 @@ export async function submissionLifecycle(f, ids) {
     },
   );
 
+  await scenario(
+    "definitive outbox rollback and same-ticket HTTP retry",
+    async ({ session, records }) => {
+      sql(
+        "create trigger fail_http_outbox before insert on reserve_internal.appointment_outbox for each row execute function reserve_sample.fail_commit_stage()",
+      );
+      try {
+        await session.book();
+        await session.req();
+        assert.match(session.html(), /transaction failed/i);
+        assert(!session.html().includes("Appointment booked"));
+        records(0);
+      } finally {
+        sql(
+          "drop trigger fail_http_outbox on reserve_internal.appointment_outbox",
+        );
+      }
+      await session.book();
+      await session.req();
+      assert.match(session.html(), /original booking confirmation/);
+      records(1);
+    },
+  );
   for (const phase of ["recoverGate", "commitGate"]) {
     await scenario(
       "draft expires during " + phase,
@@ -225,6 +259,15 @@ export async function submissionLifecycle(f, ids) {
         session.jar.delete("reserve_proposal");
         assert.equal((await session.req()).status, started ? 200 : 202);
         if (started) assert.match(session.html(), /Appointment booked/);
+        else {
+          assert.match(session.html(), /Proposal expired/);
+          const restarted = await repeat(session);
+          assert.equal(
+            restarted.headers.get("location"),
+            "/catalogue/alder-clay",
+          );
+          records(0);
+        }
       },
     );
   }
@@ -238,6 +281,7 @@ export async function submissionLifecycle(f, ids) {
       control.offline = true;
       for (const attempt of [
         () => session.change("abandon"),
+        () => repeat(session),
         () => session.change("editQuestions"),
         () => session.replace(alternative),
       ]) {

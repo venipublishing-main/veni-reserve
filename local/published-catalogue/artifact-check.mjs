@@ -11,6 +11,8 @@ const markers = [
   "reserve_sample_commit_transport",
   "reserve_sample.commit_booking",
   "reserve_recovery",
+  "reserve_repeat",
+  "repeat-booking-v1",
   "reserve_proposal",
   "reserve_sample.form_context",
   "new_unverified_customer",

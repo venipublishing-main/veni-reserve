@@ -1,0 +1,22 @@
+PASS independent HTTP principals competing, stale redirect, same receipt after dropped response and process restart, discard reconciles committed operational rows under revocation; POST through confirmation 350 ms
+PASS HTTP submission lifecycle abandon wins before Book
+PASS HTTP submission lifecycle editDetails wins before Book
+PASS HTTP submission lifecycle replace wins before Book
+PASS HTTP submission lifecycle Book owns recovery; duplicate joins; discard, edit and replacement wait
+PASS HTTP submission lifecycle definitive outbox rollback and same-ticket HTTP retry
+PASS HTTP submission lifecycle draft expires during recoverGate
+PASS HTTP submission lifecycle draft expires during commitGate
+PASS HTTP submission lifecycle uncertain result preserves receipt authority until reconciliation
+M5.5 protected writer attempts 1
+M5.5 HTTP journey milliseconds named {"catalogue":81,"availability":129,"formAndReview":296,"commit":105,"recovery":4,"total":615,"reviewTicket":24}
+M5.5 protected writer attempts 1
+M5.5 HTTP journey milliseconds NO_PREFERENCE {"catalogue":55,"availability":76,"formAndReview":323,"commit":123,"recovery":4,"total":581,"reviewTicket":11}
+PASS deliberate repeat and late replay; two references, independent identities, exact evidence, original receipt and authenticated terminal lifecycles
+PASS changing service and location retains valid contact and removes inapplicable question
+M5.5 protected writer attempts 1
+M5.5 HTTP journey milliseconds named {"catalogue":67,"availability":115,"formAndReview":290,"commit":101,"recovery":4,"total":576,"reviewTicket":24}
+PASS explicit eligible Location on fixed-price multi-location commitment
+PASS Edge repeat desktop original receipt after operator cancellation, uncertain lookup and same-browser hidden No Preference commitment
+PASS committed Edge 158.0.4370.33 desktop 1280x860 genuine stale slot, preserved details, keyboard and concurrent HTTP duplicate one canonical booking, refresh, no overflow or page errors
+PASS Edge repeat mobile original receipt after operator cancellation, uncertain lookup and same-browser hidden No Preference commitment
+PASS committed Edge 158.0.4370.33 mobile 390x844 lost HTTP response, listener restart, draft removal and revoked-authority receipt recovery one canonical booking, refresh, no overflow or page errors
