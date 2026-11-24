@@ -1,3 +1,8 @@
+import pg from "pg";
+import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dayConnection } from "./day-reader.mjs";
+import { keyFile } from "./fixture.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -115,6 +120,48 @@ export async function raceChanges({
   } finally {
     decision(f.target);
   }
+  const expiring = await prepare(await proposal(18));
+  const stack = dirname(keyFile);
+  const client = new pg.Client({
+    ...dayConnection(stack),
+    user: "reserve_sample_commit_transport",
+    password: readFileSync(join(stack, "commit-transport-key"), "utf8"),
+  });
+  await client.connect();
+  try {
+    const expiry = sql("select clock_timestamp()+interval '4 seconds'");
+    decision(f.target, { expires_at: expiry });
+    await client.query("begin isolation level serializable");
+    await client.query(
+      "select reserve_sample.commit_booking($1,$2,$3,$4,$5,$6)",
+      [
+        "alder-clay",
+        expiring.actor,
+        expiring.key,
+        expiring.secret,
+        expiring.request,
+        expiring.ticket,
+      ],
+    );
+    await client.query(
+      "select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp())))+0.02)",
+      [expiry],
+    );
+    await assert.rejects(client.query("commit"), {
+      code: "P5400",
+      message: "authority_unavailable",
+    });
+    assert.equal(
+      await writer.recover("alder-clay", expiring.key, expiring.secret),
+      null,
+    );
+  } finally {
+    await client.end();
+    decision(f.target);
+  }
+  console.log(
+    "PASS expiry between successful writer statement and actual COMMIT rolls back the booking",
+  );
   console.log(
     "PASS observed lock waits against policy, question, scheduling, publication withdrawal and Account revocation; stale transactions rolled back",
   );

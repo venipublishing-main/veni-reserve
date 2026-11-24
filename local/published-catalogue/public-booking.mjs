@@ -120,7 +120,7 @@ export function bookingTransport(stack) {
           }
           const uncertain =
             committing &&
-            !["40001", "40P01"].includes(err.code) &&
+            !["40001", "40P01", "P5400"].includes(err.code) &&
             !err.code?.startsWith("23");
           return {
             ok: false,

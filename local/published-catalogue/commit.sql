@@ -158,8 +158,17 @@ begin
   perform set_config('reserve.public_commit_scope','',true);
   return result;
 end$$;
+-- A grant can expire while the client is waiting to finish a transaction.
+create function reserve_sample.confirm_booking_authority() returns trigger
+language plpgsql security definer set search_path='' as $$begin
+  perform reserve_sample.require_booking(exists(select from reserve_sample.publication p where p.tenant_id=new.tenant_id
+    and p.slug=new.slug and p.version=new.generation) and reserve_sample.catalogue(new.slug,new.generation,null,null,null,false) is not null,'authority_unavailable');
+  return null;
+end$$;
+create constraint trigger confirm_booking_authority after insert on reserve_internal.public_booking_receipts
+  deferrable initially deferred for each row execute function reserve_sample.confirm_booking_authority();
 do $$declare f regprocedure;begin
-  foreach f in array array['reserve_sample.require_booking(boolean,text)'::regprocedure,'reserve_sample.validate_submission(jsonb,jsonb)'::regprocedure,
+  foreach f in array array['reserve_sample.confirm_booking_authority()'::regprocedure,'reserve_sample.require_booking(boolean,text)'::regprocedure,'reserve_sample.validate_submission(jsonb,jsonb)'::regprocedure,
     'reserve_sample.submission_mac(uuid,text,uuid,uuid,text,bigint,jsonb)'::regprocedure,'reserve_sample.prepare_booking(text,uuid,uuid,text,jsonb)'::regprocedure,
     'reserve_sample.recover_booking(text,uuid,text)'::regprocedure,'reserve_sample.commit_booking(text,uuid,uuid,text,jsonb,jsonb)'::regprocedure] loop
     execute format('alter function %s owner to reserve_sample_commit_executor',f);
