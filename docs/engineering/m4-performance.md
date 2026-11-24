@@ -40,6 +40,10 @@ At 20 Staff, a separate authenticated `EXPLAIN (ANALYZE, BUFFERS)` measured **72
 
 The previous **Windows M3** aggregate preview had p95 near 3.8 seconds at 20 eligible Staff, 10/14 timeouts at 50 and 14/14 at 100. The M4 writer workload at 20 has different business data and measures commits. The earlier 50/100 release blocker remains open. **Windows M4.3** recorded 528–815 ms for six successive two-practitioner No Preference moves in its final run. The prior **GitHub Ubuntu M4.3** job separately recorded 222, 214, 211, 209, 208 and 211 ms. M4.4 runs a compact independent Linux measurement in CI (one warm-up and two measured batches per case). Each environment's numbers belong to its own workload. [M3 measurements](m3-performance.md) · [Earlier GitHub runner](https://github.com/venipublishing-main/veni-reserve/actions/runs/45135916732/job/137562024361)
 
+### GitHub runner measurements
+
+The separate M4.4 compact run used Linux 7.0.0-1014-aws, a four-CPU Intel Xeon 6975P-C runner, Node 24.22.3 and PostgreSQL 17.11. Four independent requests across two rounds all committed; median / p95 was 139 / 307 ms. Four same-slot requests in two batches produced two commitments and two capacity conflicts at 183 / 307 ms. The six mixed operations all committed at 268 / 458 ms with six aborted attempts across the two batches. There were no exhausted retries or reported timeouts in this small runner matrix. The full 10-way result above was measured on Windows. [Compact Linux benchmark log](https://github.com/venipublishing-main/veni-reserve/actions/runs/45331262222/job/138232780396)
+
 ## Reproduce
 
 Use the pinned Website checkout at `aac1382f41dfb1e7bb8bf11d5ee1f74a6700d274`, the repo's pinned Node/pnpm/Supabase tooling and an unused disposable stack directory. The [CI workflow](../../.github/workflows/ci.yml) gives the exact install, configuration, local startup, data-preserving upgrade and teardown commands. The integration suites change the disposable approved-client predicate and clock and must run sequentially within the same stack.
