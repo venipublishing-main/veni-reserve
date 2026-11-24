@@ -32,7 +32,9 @@ async function held(statement, contend) {
   child.stderr.resume();
   try {
     const ready = once(lines, "line");
-    child.stdin.write("begin;" + statement + ";select 'ready';\n");
+    child.stdin.write(
+      "begin isolation level serializable;" + statement + ";select 'ready';\n",
+    );
     const state = await Promise.race([ready, ended]);
     assert.equal(state[0], "ready");
     const attempt = contend();
@@ -88,6 +90,103 @@ export async function raceChanges({
     sql(
       `update reserve_internal.operator_booking_policies set external_busy_required=false where tenant_id='${f.target}' and staff_id='${f.mara}'`,
     );
+  }
+  const tenant = "tenant_id='" + f.target + "'";
+  const staff = tenant + " and staff_id='" + f.mara + "'";
+  const schedule = "reserve_internal.practitioner_schedule_revisions";
+  const previousWeek = sql(
+    "select week from " +
+      schedule +
+      " where " +
+      staff +
+      " order by revision desc limit 1",
+  );
+  const appendWeek = (
+    week,
+  ) => `insert into ${schedule}(tenant_id,staff_id,revision,week,timezone,actor_user_id,actor_membership_id)
+    select tenant_id,staff_id,revision+1,'${week}'::jsonb,timezone,actor_user_id,actor_membership_id from ${schedule} where ${staff} order by revision desc limit 1`;
+  const target = await proposal(18);
+  const absent = "reserve_internal.availability_exception_revisions";
+  const exception = sql("select gen_random_uuid()");
+  const blockDate = `insert into ${absent}(tenant_id,exception_id,revision,staff_id,local_date,timezone,blocked,cancelled,actor_user_id,actor_membership_id)
+    select tenant_id,'${exception}',1,staff_id,'${target.date}',timezone,tstzrange(to_timestamp(${target.start}/1000.0),to_timestamp(${target.start}/1000.0)+interval '2 hours','[)'),false,actor_user_id,actor_membership_id
+    from ${schedule} where ${staff} order by revision desc limit 1`;
+  const cancelDate = `insert into ${absent}(tenant_id,exception_id,revision,staff_id,local_date,timezone,blocked,cancelled,actor_user_id,actor_membership_id)
+    select tenant_id,exception_id,2,staff_id,local_date,timezone,blocked,true,actor_user_id,actor_membership_id from ${absent} where exception_id='${exception}'`;
+  const edit = (table, column, from, to, scope) =>
+    [to, from].map(
+      (value) => `update ${table} set ${column}=${value} where ${scope}`,
+    );
+  for (const [label, change, restore] of [
+    [
+      "tenant suspension",
+      ...edit(
+        "reserve.tenants",
+        "status",
+        "'ACTIVE'",
+        "'SUSPENDED'",
+        `id='${f.target}'`,
+      ),
+    ],
+    [
+      "contact requirement",
+      ...edit(
+        "reserve_internal.booking_form_settings",
+        "destination_kind",
+        "'email'",
+        "'telephone'",
+        tenant,
+      ),
+    ],
+    [
+      "effective terms",
+      ...edit(
+        "reserve_internal.services",
+        "duration_minutes",
+        60,
+        75,
+        `${tenant} and id='${f.wheel}'`,
+      ),
+    ],
+    [
+      "staff location",
+      ...edit(
+        "reserve_internal.eligibility_links",
+        "enabled",
+        true,
+        false,
+        `${staff} and location_id='${f.river}' and kind='STAFF_LOCATION'`,
+      ),
+    ],
+    [
+      "working week",
+      appendWeek("[[],[],[],[],[],[],[]]"),
+      appendWeek(previousWeek),
+    ],
+    ["dated absence", blockDate, cancelDate],
+  ]) {
+    const ticket = await prepare(await proposal(18));
+    try {
+      const outcome = await held(change, () => submit(ticket, label));
+      assert(
+        !outcome.ok &&
+          [
+            "authority_unavailable",
+            "requirements_changed",
+            "terms_changed",
+            "stale_time",
+          ].includes(outcome.reason),
+        label + ": " + JSON.stringify(outcome),
+      );
+      assert.equal(
+        await writer.recover("alder-clay", ticket.key, ticket.secret),
+        null,
+      );
+      console.log("PASS held", label, outcome.reason);
+    } finally {
+      sql("begin isolation level serializable;" + restore + ";commit");
+      f.version = approve(f.target);
+    }
   }
   const old = await prepare(await proposal(18));
   try {

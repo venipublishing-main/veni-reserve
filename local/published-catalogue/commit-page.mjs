@@ -16,7 +16,22 @@ export function recoveryCredential(header = "") {
     );
   return m ? { key: m[1], secret: m[2] } : null;
 }
-export function confirmPage(r) {
+// Distinct purposes keep the visible form nonce separate from the HttpOnly permit.
+export function repeatToken(secret, slug, purpose) {
+  return createHmac("sha256", secret)
+    .update("repeat-booking-v1/" + slug + "/" + purpose)
+    .digest("hex");
+}
+function againForm(slug, credential) {
+  return `<form method="post" action="/proposal/${esc(slug)}"><input type="hidden" name="action" value="again"><input type="hidden" name="nonce" value="${repeatToken(credential.secret, slug, "form")}"><button>Book another appointment</button></form>`;
+}
+export function expiredPage(slug, credential) {
+  return shell(
+    "Proposal expired",
+    `<section class="panel"><h1>Proposal expired</h1><p>This draft expired before a booking was completed. Start again to choose a current time.</p>${againForm(slug, credential)}</section>`,
+  );
+}
+export function confirmPage(r, slug, credential) {
   const time = new Intl.DateTimeFormat(r.locale, {
     timeZone: r.terms.zone,
     dateStyle: "full",
@@ -34,12 +49,12 @@ export function confirmPage(r) {
   ];
   return shell(
     "Appointment booked",
-    `<section class="identity"><h1>${esc(r.business)}</h1></section><section class="panel"><h2>Appointment booked</h2><dl>${rows.map(([k, v]) => `<div class="picked"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><p>Keep your booking reference. This local preview does not send notifications.</p></section>`,
+    `<section class="identity"><h1>${esc(r.business)}</h1></section><section class="panel"><h2>Appointment booked</h2><dl>${rows.map(([k, v]) => `<div class="picked"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><p>This is your original booking confirmation. The time and terms above were recorded when you booked. Contact the business for the current appointment details or status.</p><p>Keep your reference. This local preview does not send notifications.</p>${credential ? againForm(slug, credential) : ""}</section>`,
   );
 }
 export function recoveryPage(slug) {
   return shell(
     "Check booking status",
-    `<section class="panel"><h1>Check booking status</h1><p>Confirmation is unavailable. Check this submission again before starting another booking.</p><a href="/proposal/${esc(slug)}">Check this booking</a></section>`,
+    `<section class="panel"><h1>Check booking status</h1><p>We cannot confirm the outcome here. Check again before starting another booking. If this browser can no longer recover the confirmation, contact the business.</p><a href="/proposal/${esc(slug)}">Check this booking</a></section>`,
   );
 }

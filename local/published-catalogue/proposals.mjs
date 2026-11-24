@@ -1,16 +1,18 @@
 import {
   confirmPage,
+  expiredPage,
   recoveryPage,
   recoveryCookie,
   recoveryCredential,
   submissionNonce,
+  repeatToken,
 } from "./commit-page.mjs";
 import { reviewedRequest, fixedOffer } from "./public-booking.mjs";
 import { randomBytes, createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { setInterval, clearInterval } from "node:timers";
 import { URLSearchParams } from "node:url";
-import { catalogue } from "./contract.mjs";
+import { catalogue, parseSelection } from "./contract.mjs";
 import { dayRequest, selectionParams } from "./day-reader.mjs";
 import {
   allowFields,
@@ -99,10 +101,26 @@ export function proposals(
   afterCommit,
 ) {
   const sessions = new Map();
+  // Retain only a bounded, purpose-bound proof of a known unused/rolled-back ticket.
+  const expired = new Map();
   const sweep = () => {
+    for (const [proof, until] of expired)
+      if (until <= now()) expired.delete(proof);
     for (const [id, draft] of sessions)
-      if (!draft.busy && !draft.submission && draft.until <= now())
+      if (!draft.busy && !draft.submission && draft.until <= now()) {
+        if (draft.prepared && !draft.uncertain) {
+          if (expired.size >= 128) expired.delete(expired.keys().next().value);
+          expired.set(
+            repeatToken(
+              draft.prepared.secret,
+              draft.selected.q.slug,
+              "expired",
+            ),
+            now() + 86400000,
+          );
+        }
         sessions.delete(id);
+      }
   };
   const matches = (draft, credential) =>
     !!credential &&
@@ -122,7 +140,9 @@ export function proposals(
       sessions.delete(draft.id);
       return { ...location(path), committed: !outcome.recovered };
     }
-    draft.uncertain = outcome.reason === "unknown";
+    draft.uncertain =
+      outcome.reason === "unknown" ||
+      (draft.uncertain && outcome.reason === "draft_unavailable");
     if (draft.uncertain) return { status: 503 };
     if (outcome.reason === "draft_unavailable") return { status: 410 };
     if (outcome.reason === "stale_time") {
@@ -168,6 +188,7 @@ export function proposals(
     close() {
       clearInterval(timer);
       sessions.clear();
+      expired.clear();
     },
     async handle(req, res) {
       const fail = (status) => {
@@ -222,6 +243,17 @@ export function proposals(
         if (post && !params) return fail(400);
         const action = post ? one(params, "action") : null;
         const book = action === "book";
+        const again = action === "again";
+        if (again) {
+          allowFields(params, []);
+          if (
+            !writer ||
+            !credential ||
+            one(params, "nonce") !==
+              repeatToken(credential.secret, slug, "form")
+          )
+            return fail(403);
+        }
         if (book) {
           allowFields(params, []);
           if (
@@ -272,6 +304,8 @@ export function proposals(
             return res.destroy();
           if (result.path) return redirect(result.path);
           if (result.status === 503) return send(503, recoveryPage(slug));
+          if (result.status === 410)
+            return send(410, expiredPage(slug, credential));
           return fail(result.status);
         }
         if (
@@ -284,10 +318,26 @@ export function proposals(
           lockedDraft = draft;
         }
 
+        // A permit retires only this confirmed journey. A delayed repeat response
+        // can never clear or replace the recovery secret for a subsequent booking.
+        const permitted =
+          credential &&
+          (req.headers.cookie ?? "")
+            .split(/;\s*/)
+            .includes(
+              "reserve_repeat=" +
+                repeatToken(credential.secret, slug, "permit"),
+            );
+        const following =
+          credential &&
+          (draft?.previousReceiptKey === credential.key ||
+            (!draft && query !== undefined && permitted));
         if (
           writer &&
           credential &&
+          (again || book || !following) &&
           (!post ||
+            again ||
             book ||
             action === "abandon" ||
             draft?.uncertain ||
@@ -303,12 +353,36 @@ export function proposals(
           } catch {
             return send(503, recoveryPage(slug));
           }
-          if (receipt) {
+          const knownExpired =
+            !draft &&
+            expired.has(repeatToken(credential.secret, slug, "expired"));
+          if (receipt || knownExpired) {
+            const page = receipt
+              ? confirmPage(receipt, slug, credential)
+              : expiredPage(slug, credential);
             if (matches(draft, credential)) sessions.delete(draft.id);
-            return post ? redirect(path) : send(200, confirmPage(receipt));
+            if (again) {
+              if (!(await catalogue(key, parseSelection("/catalogue/" + slug))))
+                return send(409, page);
+              res.appendHeader(
+                "Set-Cookie",
+                "reserve_repeat=" +
+                  repeatToken(credential.secret, slug, "permit") +
+                  "; Path=" +
+                  path +
+                  "; HttpOnly; SameSite=Strict; Max-Age=86400",
+              );
+              return redirect("/catalogue/" + slug);
+            }
+            if (knownExpired && !receipt) return send(202, page);
+            return post ? redirect(path) : send(200, page);
           }
-          if (matches(draft, credential)) draft.uncertain = false;
-          if (recoveryOnly || (!draft && !query))
+          if (matches(draft, credential)) {
+            if (draft.uncertain && draft.until <= now())
+              return send(202, recoveryPage(slug));
+            draft.uncertain = false;
+          }
+          if (again || recoveryOnly || !draft)
             return send(202, recoveryPage(slug));
         }
         if (book) return fail(403);
@@ -323,7 +397,7 @@ export function proposals(
 
           if (action === "abandon") {
             allowFields(params, []);
-            if (credential)
+            if (credential && !following)
               res.appendHeader(
                 "Set-Cookie",
                 "reserve_recovery=; Path=/proposal/" +
@@ -363,6 +437,7 @@ export function proposals(
           if (post || sessions.size >= 128) return fail(post ? 410 : 429);
           draft = {
             id: random(),
+            previousReceiptKey: following ? credential.key : null,
             until: now() + lifetime,
             step: "details",
             selected,

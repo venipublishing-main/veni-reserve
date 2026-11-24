@@ -3,6 +3,8 @@ import { reconcileSubmission } from "./proposals.mjs";
 import { fixedOffer, resultCode } from "./public-booking.mjs";
 import {
   confirmPage,
+  repeatToken,
+  expiredPage,
   recoveryCookie,
   recoveryCredential,
   submissionNonce,
@@ -94,4 +96,25 @@ describe("reviewed submission lifecycle", () => {
       expect(writer.commit).not.toHaveBeenCalled();
     },
   );
+});
+describe("repeat booking authority", () => {
+  it("separates the confirmation form, cookie permit, expired proof and Book nonce", () => {
+    expect(
+      new Set([
+        submissionNonce(secret),
+        ...["form", "permit", "expired"].map((p) =>
+          repeatToken(secret, "studio", p),
+        ),
+      ]).size,
+    ).toBe(4);
+    expect(repeatToken(secret, "studio", "form")).not.toBe(
+      repeatToken(secret, "other", "form"),
+    );
+  });
+  it("keeps the recovery secret out of the expired draft form", () => {
+    const html = expiredPage("studio", { secret, key });
+    expect(html).toContain("Proposal expired");
+    expect(html).toContain(repeatToken(secret, "studio", "form"));
+    expect(html).not.toContain(secret);
+  });
 });

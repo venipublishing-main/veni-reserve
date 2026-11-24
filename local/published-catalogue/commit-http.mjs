@@ -12,8 +12,7 @@ import { sql } from "../practitioner-schedules/fixture.mjs";
 
 export function publicClient(base, publicArgs, ids) {
   const path = "/proposal/alder-clay";
-  async function review(start) {
-    const jar = new Map();
+  async function review(start, jar = new Map()) {
     let html = "",
       nonce;
     async function req(route = path, fields = null, headers = {}) {
@@ -72,6 +71,8 @@ export function publicClient(base, publicArgs, ids) {
       const k = html.match(
         new RegExp('name="(item_' + ids[name] + '_[0-9]+)"'),
       )?.[1];
+      if (!k && name === "material" && !html.includes("item_" + ids.material))
+        continue;
       assert(k);
       fields[k] = value;
     }

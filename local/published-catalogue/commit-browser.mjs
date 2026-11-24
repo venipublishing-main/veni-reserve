@@ -4,6 +4,9 @@ import { createRequire } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve, join, dirname } from "node:path";
 import { URL } from "node:url";
+import { bookingTransport } from "./public-booking.mjs";
+import { mutate, referenceBook } from "./commit-acceptance.mjs";
+import { committed } from "../practitioner-schedules/engine-fixture.mjs";
 import { listen } from "./server.mjs";
 import { keyFile, decision } from "./fixture.mjs";
 import { futureMonday, takeTime } from "./proposal-acceptance.mjs";
@@ -34,7 +37,19 @@ export async function commitBrowser(f, ids) {
         }
         return false;
       };
-      let server = await listen(key, 0, stack, undefined, undefined, lose);
+      let lookupUnavailable = false;
+      const open = (port) =>
+        listen(key, port, stack, undefined, undefined, lose, (options) => {
+          const writer = bookingTransport(options);
+          return {
+            ...writer,
+            recover(...args) {
+              if (lookupUnavailable) throw Error("fixture receipt outage");
+              return writer.recover(...args);
+            },
+          };
+        });
+      let server = await open(0);
       const port = server.address().port,
         origin = "http://127.0.0.1:" + port;
       const stop = async () => {
@@ -159,7 +174,7 @@ export async function commitBrowser(f, ids) {
           await stop();
           await ctx.clearCookies({ name: "reserve_proposal" });
           decision(f.target, { revoked_at: "2020-01-02T00:00Z" });
-          server = await listen(key, port, stack);
+          server = await open(port);
           await tab.goto(origin + "/proposal/alder-clay");
         }
         await heading("Appointment booked");
@@ -178,7 +193,81 @@ export async function commitBrowser(f, ids) {
         await heading("Appointment booked");
         assert((await tab.locator("main").innerText()).includes(ref));
         assert.equal(pubCount(), before + 1);
+        // Read the historical receipt after a genuine authenticated operator change.
+        committed(
+          await mutate(f, "cancelled", referenceBook(ref), 1, {
+            reason: "CUSTOMER_REQUEST",
+          }),
+        );
+        await tab.reload();
+        assert(
+          (await tab.locator("main").innerText()).includes(
+            "original booking confirmation",
+          ),
+        );
+        assert((await tab.locator("main").innerText()).includes(ref));
+        lookupUnavailable = true;
+        await tab.reload();
+        await heading("Check booking status");
+        assert.equal(
+          await tab
+            .getByRole("button", { name: "Book another appointment" })
+            .count(),
+          0,
+        );
+        await snap("status");
+        lookupUnavailable = false;
+        await tab.getByRole("link", { name: "Check this booking" }).click();
+        await heading("Appointment booked");
+        if (label === "mobile") decision(f.target);
+        const another = tab.getByRole("button", {
+          name: "Book another appointment",
+        });
+        await another.focus();
+        await another.press("Enter");
+        await tab.getByRole("link", { name: /^Wheel introduction/ }).click();
+        await tab.getByRole("link", { name: /^No preference/i }).click();
+        await tab.getByLabel("Date at this location").fill(browserDate);
+        await click("Show times");
+        const noon = Date.parse(browserDate + "T12:00:00+02:00");
+        await tab.locator('.time-grid a[href$="start=' + noon + '"]').click();
+        await tab
+          .getByRole("link", { name: /Continue to customer details/ })
+          .press("Enter");
+        await tab.getByLabel("First name", { exact: true }).fill("Ash");
+        await tab.getByLabel("Surname", { exact: true }).fill("Clay");
+        await tab.getByLabel("Booking email").fill("ash@example.invalid");
+        await click("Continue to questions");
+        for (const [id, v] of [
+          [ids.material, "clay"],
+          [ids.terms, "yes"],
+          [ids.privacy, "yes"],
+          [ids.marketing, "no"],
+        ])
+          await radio(id, v).check();
+        await click("Review booking information");
+        assert.equal(await tab.getByRole("status").count(), 1);
+        await tab
+          .getByRole("button", { name: "Book appointment" })
+          .press("Enter");
+        await heading("Appointment booked");
+        const next = await tab.locator("main").innerText();
+        const newRef = next.match(/VR-[A-F0-9]{20}/)?.[0];
+        assert(newRef && newRef !== ref && next.includes("No preference"));
+        assert.equal(
+          sql(
+            `select staff_id from reserve_internal.appointments where id='${referenceBook(newRef)}'`,
+          ),
+          f.hidden,
+        );
+        assert.equal(pubCount(), before + 2);
+        await snap("repeat");
         assert.deepEqual(errors, []);
+        console.log(
+          "PASS Edge repeat",
+          label,
+          "original receipt after operator cancellation, uncertain lookup and same-browser hidden No Preference commitment",
+        );
         console.log(
           "PASS committed Edge",
           browser.version(),
