@@ -77,6 +77,20 @@ grant select(tenant_id,id,public_display_name,biography,status,public_visible,on
 grant select(tenant_id,kind,staff_id,service_id,location_id,enabled,online_bookable_override,duration_override_minutes,price_override_minor_units)
   on reserve_internal.eligibility_links to reserve_sample_catalogue_reader;
 
+-- Shared structural roster. Only the two private projections can consume hidden identities.
+create function reserve_sample.roster(business uuid,offering uuid,venue uuid)
+returns table(id uuid,sort_order integer,public_visible boolean,public_display_name text,biography text,no_preference_eligible boolean)
+language sql stable security invoker set search_path='' as $$
+  select p.id,p.sort_order,p.public_visible,p.public_display_name,p.biography,p.no_preference_eligible
+from reserve_internal.staff_members p join reserve_internal.eligibility_links ss on ss.tenant_id=p.tenant_id and ss.staff_id=p.id
+        join reserve_internal.eligibility_links sl on sl.tenant_id=p.tenant_id and sl.staff_id=p.id
+        where p.tenant_id=business and p.status='ACTIVE' and p.online_bookable and (p.public_visible or p.no_preference_eligible)
+        and ss.kind='STAFF_SERVICE' and ss.enabled and ss.service_id=offering and ss.online_bookable_override is not false
+        and sl.kind='STAFF_LOCATION' and sl.enabled and sl.location_id=venue
+$$;
+revoke all on function reserve_sample.roster(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function reserve_sample.roster(uuid,uuid,uuid) to reserve_sample_catalogue_reader;
+
 create function reserve_sample.catalogue(slug text, version uuid, service uuid, location uuid, staff uuid, automatic boolean)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare
@@ -133,11 +147,7 @@ begin
       if not locations @> jsonb_build_array(jsonb_build_object('id',site)) then return null; end if;
       select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',p.id,'name',p.public_display_name,'bio',p.biography))
           order by p.sort_order,p.id) filter(where p.public_visible and p.public_display_name is not null),'[]'::jsonb),coalesce(bool_or(p.no_preference_eligible),false) into people,allow_any
-        from reserve_internal.staff_members p join reserve_internal.eligibility_links ss on ss.tenant_id=p.tenant_id and ss.staff_id=p.id
-        join reserve_internal.eligibility_links sl on sl.tenant_id=p.tenant_id and sl.staff_id=p.id
-        where p.tenant_id=pub.tenant_id and p.status='ACTIVE' and p.online_bookable and (p.public_visible or p.no_preference_eligible)
-        and ss.kind='STAFF_SERVICE' and ss.enabled and ss.service_id=service and ss.online_bookable_override is not false
-        and sl.kind='STAFF_LOCATION' and sl.enabled and sl.location_id=site;
+        from reserve_sample.roster(pub.tenant_id,service,site) p;
       if (automatic and not allow_any) or (staff is not null and not people @> jsonb_build_array(jsonb_build_object('id',staff))) then return null; end if;
     end if;
   end if;

@@ -1,3 +1,6 @@
+import process from "node:process";
+import { measureDays } from "./day-performance.mjs";
+import { availabilityAcceptance } from "./availability-acceptance.mjs";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import console from "node:console";
@@ -547,3 +550,7 @@ try {
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
 }
+const configured = await availabilityAcceptance(f, foreign);
+if (process.argv.includes("--edge"))
+  await (await import("./browser.mjs")).browserAcceptance(configured);
+await measureDays(configured);

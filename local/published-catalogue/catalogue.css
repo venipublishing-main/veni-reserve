@@ -182,3 +182,40 @@ a {
     align-items: center;
   }
 }
+
+.date-field,
+.date-nav,
+.time-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+.date-field input,
+.date-field button,
+.time-grid a {
+  font: inherit;
+  border: 1px solid #938278;
+  border-radius: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  min-height: 44px;
+}
+.date-field button,
+.time-grid [aria-current] {
+  background: #643b34;
+  color: white;
+}
+.time-grid a {
+  text-decoration: none;
+}
+.date-nav {
+  justify-content: space-between;
+  margin: 1rem 0;
+}
+.date-nav a {
+  padding: 0.55rem 0;
+}
+.panel label {
+  display: block;
+  margin-bottom: 0.4rem;
+}

@@ -1,3 +1,4 @@
+import { dateString, localDate, selectionParams } from "./day-reader.mjs";
 import { URLSearchParams } from "node:url";
 const esc = (v) =>
   String(v).replace(
@@ -18,10 +19,16 @@ const shell = (
   content,
 ) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Reserve</title><link rel="stylesheet" href="/catalogue.css"><script src="/catalogue-history.js" defer></script></head><body>
 <header><span class="mast">Veni Reserve</span><span>Local booking preview</span></header><main>${content}</main></body></html>`;
-export const unavailable = () =>
+export const unavailable = (slug) =>
   shell(
     "Page unavailable",
-    '<section class="empty"><h1>Booking page unavailable</h1><p>This business or selection is unavailable.</p></section>',
+    '<section class="empty"><h1>Booking page unavailable</h1><p>This business or selection is unavailable.</p>' +
+      (slug
+        ? '<a href="/catalogue/' +
+          esc(slug) +
+          '">Return to service selection</a>'
+        : "") +
+      "</section>",
   );
 function terms(service, locale) {
   const list = [service.minutes ? `${service.minutes} min` : "Duration varies"];
@@ -41,14 +48,68 @@ function terms(service, locale) {
   }
   return list.join(" · ");
 }
-export function page(dto, slug) {
+function calendar(root, q, locale, zone, view) {
+  const params = selectionParams(q);
+  const date = view?.date ?? localDate(Date.now(), zone);
+  function href(next, stamp) {
+    const p = new URLSearchParams(params);
+    p.set("date", next);
+    if (stamp != null) p.set("start", String(stamp));
+    return esc(root + "?" + p);
+  }
+  const hidden = Array.from(
+    params,
+    ([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`,
+  ).join("");
+  const form = `<form action="${root}" method="get">${hidden}<label for="booking-date">Date at this location</label><div class="date-field"><input id="booking-date" type="date" name="date" required min="2000-01-01" max="2100-12-31" value="${date}"><button>Show times</button></div></form>`;
+  if (!view) return form;
+  const dayTitle = new Intl.DateTimeFormat(locale, {
+    timeZone: "UTC",
+    dateStyle: "full",
+  }).format(new Date(date + "T12:00Z"));
+  function adjacent(offset, label) {
+    const next = new Date(Date.parse(date + "T12:00Z") + offset * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    return dateString(next) ? `<a href="${href(next)}">${label}</a>` : "";
+  }
+  const nav = `<nav class="date-nav" aria-label="Change date">${adjacent(-1, "Previous day")}${adjacent(1, "Next day")}</nav><h3>${esc(dayTitle)}</h3>`;
+  if (!view.day)
+    return (
+      form +
+      nav +
+      `<p class="notice">Times are unavailable. <a href="${href(date)}">Try this date again</a></p>`
+    );
+  const times = view.day.starts;
+  const format = new Intl.DateTimeFormat(locale, {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "shortOffset",
+  });
+  const selected = times.includes(view.start);
+  const message = selected
+    ? `<p class="notice"><strong>${esc(format.format(view.start))}</strong><br>No Appointment has been made. The selected time is provisional.</p>`
+    : view.start !== null
+      ? '<p class="notice">That time is no longer available. Choose another time.</p>'
+      : "";
+  return (
+    form +
+    nav +
+    message +
+    (times.length
+      ? `<div class="time-grid" aria-label="Available times">${times.map((n) => `<a href="${href(date, n)}"${selected && view.start === n ? ' aria-current="true"' : ""}>${esc(format.format(n))}</a>`).join("")}</div>`
+      : '<p class="notice">No times are available on this date. Try another day.</p>')
+  );
+}
+export function page(dto, slug, view) {
   const { business, selection, version } = dto,
     root = "/catalogue/" + slug;
   const service = dto.services.find((s) => s.id === selection.service),
     location = dto.locations?.find((l) => l.id === selection.location);
   const staff = dto.staff?.find((p) => p.id === selection.staff);
   const title = selection.mode
-    ? "Your selection"
+    ? "Choose a date and time"
     : location
       ? "Choose " +
         (business.staffSingular
@@ -86,8 +147,13 @@ export function page(dto, slug) {
     .join("");
   let choices;
   if (selection.mode)
-    choices =
-      '<p class="notice">Date and time selection and booking submission are not yet enabled.</p>';
+    choices = calendar(
+      root,
+      { version, ...selection, automatic: selection.mode === "NO_PREFERENCE" },
+      business.locale,
+      location.timezone,
+      view,
+    );
   else if (location) {
     const common = { service: service.id, location: location.id };
     choices =
@@ -124,11 +190,17 @@ export function page(dto, slug) {
         ),
       )
       .join("");
-  const back = selection.mode
-    ? link({ service: service.id, location: location.id })
-    : location && dto.locations.length > 1
-      ? link({ service: service.id })
-      : root;
+  const back =
+    view?.start != null
+      ? link({
+          ...Object.fromEntries(selectionParams(view.q)),
+          date: view.date,
+        })
+      : selection.mode
+        ? link({ service: service.id, location: location.id })
+        : location && dto.locations.length > 1
+          ? link({ service: service.id })
+          : root;
   return shell(
     business.name,
     `<section class="identity"><div class="monogram" aria-hidden="true">${esc(

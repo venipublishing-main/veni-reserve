@@ -4,6 +4,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 const markers = [
   "reserve_sample_catalogue",
+  "reserve_sample_day_transport",
+  "reserve_sample.available_day",
+  "day-reader-key",
   "Alder Clay Studio",
   "catalogue-publishable-key",
   "reserve.local_catalogue_fixture",
