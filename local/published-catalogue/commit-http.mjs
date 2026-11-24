@@ -55,6 +55,8 @@ export async function commitHttp(f, ids) {
         redirect: "manual",
         method,
         headers: {
+          // The restart test must reconnect to the new listener on the same port.
+          connection: "close",
           cookie: [...jar.values()].join("; "),
           ...(fields
             ? {
@@ -120,7 +122,7 @@ export async function commitHttp(f, ids) {
   const starts = async () => {
     const response = await globalThis.fetch(
       base + "/catalogue/alder-clay?" + publicArgs,
-      { headers: { Accept: "application/json" } },
+      { headers: { Accept: "application/json", connection: "close" } },
     );
     assert.equal(response.status, 200);
     return (await response.json()).starts;
@@ -157,7 +159,7 @@ export async function commitHttp(f, ids) {
     assert(
       !(
         await globalThis.fetch(base + path, {
-          headers: { cookie: "reserve_recovery=" + ref },
+          headers: { cookie: "reserve_recovery=" + ref, connection: "close" },
         })
       ).ok,
     );
