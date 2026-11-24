@@ -206,6 +206,7 @@ export async function commitBrowser(f, ids) {
           ),
         );
         assert((await tab.locator("main").innerText()).includes(ref));
+        await snap("historical");
         lookupUnavailable = true;
         await tab.reload();
         await heading("Check booking status");

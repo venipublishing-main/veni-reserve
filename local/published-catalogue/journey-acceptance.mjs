@@ -301,6 +301,48 @@ export async function journeyAcceptance(f, ids) {
   };
   try {
     configure(true);
+    await serve(async (base) => {
+      const selection = (service, location) =>
+        new URLSearchParams({
+          version: f.version,
+          service,
+          location,
+          staff: f.mara,
+          date,
+        });
+      const wheel = publicClient(base, selection(f.wheel, f.river), ids);
+      const draft = await wheel.review((await wheel.starts())[0]);
+      const hand = selection(f.hand, f.remote);
+      const remote = publicClient(base, hand, ids);
+      const stamp = (await remote.starts())[0];
+      assert.equal(
+        (await draft.req(path + "?" + hand + "&start=" + stamp)).status,
+        303,
+      );
+      assert.equal((await draft.req()).status, 200);
+      assert.match(draft.html(), /value="ash@example.invalid"/);
+      assert.match(draft.html(), /Online studio/);
+      const nonce = draft
+        .html()
+        .match(/name="nonce" value="([a-f0-9]{64})"/)[1];
+      await draft.req(path, {
+        action: "details",
+        nonce,
+        mode: "self",
+        first: "Ash",
+        last: "Clay",
+        email: "ash@example.invalid",
+      });
+      await draft.req();
+      assert(!draft.html().includes("item_" + ids.material));
+      assert.match(
+        draft.html(),
+        /I acknowledge the fictional studio booking terms/,
+      );
+      console.log(
+        "PASS changing service and location retains valid contact and removes inapplicable question",
+      );
+    });
     await serve((base) => journey(base, f.hand, f.remote, { staff: f.mara }));
     console.log(
       "PASS explicit eligible Location on fixed-price multi-location commitment",
