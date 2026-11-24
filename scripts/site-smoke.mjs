@@ -25,6 +25,7 @@ const callback = await fetch(base + "/auth/callback?code=DO_NOT_REFLECT"); asser
 const unsafe = await (await fetch(base + "/signup?next=https%3A%2F%2Fevil.invalid")).text(); assert(!unsafe.includes("evil.invalid"));
 const booking = await fetch(base + "/book/synthetic-business"); assert.equal(booking.status, 503); assert.equal(booking.headers.get("cache-control"), "no-store"); assert.match(booking.headers.get("x-robots-tag") ?? "", /noindex/); assert((await booking.text()).includes("Business booking is not published"));
 assert.equal((await fetch(base + "/catalogue/alder-clay")).status, 404, "Synthetic catalogue excluded from the site");
+assert.equal((await fetch(base + "/proposal/alder-clay")).status, 404);
 const fixture = await fetch(base + "/development/setup");
 if (process.argv.includes("--dev")) { assert.equal(fixture.status, 200); assert((await fixture.text()).includes("Local design review only")); }
 else assert.equal(fixture.status, 404, "Fixture excluded from production builds");

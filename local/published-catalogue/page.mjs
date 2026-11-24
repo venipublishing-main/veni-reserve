@@ -1,6 +1,6 @@
 import { dateString, localDate, selectionParams } from "./day-reader.mjs";
 import { URLSearchParams } from "node:url";
-const esc = (v) =>
+export const esc = (v) =>
   String(v).replace(
     /[&<>"']/g,
     (c) =>
@@ -14,7 +14,7 @@ const delivery = {
   MOBILE: "Mobile",
   OTHER: "Other",
 };
-const shell = (
+export const shell = (
   title,
   content,
 ) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Reserve</title><link rel="stylesheet" href="/catalogue.css"><script src="/catalogue-history.js" defer></script></head><body>
@@ -30,7 +30,7 @@ export const unavailable = (slug) =>
         : "") +
       "</section>",
   );
-function terms(service, locale) {
+export function terms(service, locale) {
   const list = [service.minutes ? `${service.minutes} min` : "Duration varies"];
   if (service.price) {
     if (service.price.display === "ON_REQUEST") list.push("Price on request");
@@ -89,13 +89,14 @@ function calendar(root, q, locale, zone, view) {
   });
   const selected = times.includes(view.start);
   const message = selected
-    ? `<p class="notice"><strong>${esc(format.format(view.start))}</strong><br>No Appointment has been made. The selected time is provisional.</p>`
+    ? `<p class="notice"><strong>${esc(format.format(view.start))}</strong><br>No Appointment has been made. The selected time is provisional.</p><a class="choice" href="${href(date, view.start).replace("/catalogue/", "/proposal/")}">Continue to customer details →</a>`
     : view.start !== null
       ? '<p class="notice">That time is no longer available. Choose another time.</p>'
       : "";
   return (
     form +
     nav +
+    '<p class="notice recovery" id="time-unavailable">Your previous time is no longer available. Choose another time.</p>' +
     message +
     (times.length
       ? `<div class="time-grid" aria-label="Available times">${times.map((n) => `<a href="${href(date, n)}"${selected && view.start === n ? ' aria-current="true"' : ""}>${esc(format.format(n))}</a>`).join("")}</div>`

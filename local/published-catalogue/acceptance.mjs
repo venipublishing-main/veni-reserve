@@ -551,6 +551,14 @@ try {
   await new Promise((resolve) => server.close(resolve));
 }
 const configured = await availabilityAcceptance(f, foreign);
-if (process.argv.includes("--edge"))
+const { upgrade } = await import("./form-upgrade.mjs");
+upgrade();
+const { installFormReader, seedForm } = await import("./form-fixture.mjs");
+installFormReader();
+const ids = seedForm(configured);
+await (await import("./proposal-acceptance.mjs")).proposalAcceptance(configured, foreign, ids);
+if (process.argv.includes("--edge")) {
   await (await import("./browser.mjs")).browserAcceptance(configured);
+  await (await import("./proposal-browser.mjs")).proposalBrowser(configured, ids);
+}
 await measureDays(configured);
