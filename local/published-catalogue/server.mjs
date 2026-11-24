@@ -1,0 +1,89 @@
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { resolve, join } from "node:path";
+import { URL, pathToFileURL } from "node:url";
+import process from "node:process";
+import console from "node:console";
+import { catalogue, parseSelection } from "./contract.mjs";
+import { page, unavailable } from "./page.mjs";
+
+const css = readFileSync(new URL("./catalogue.css", import.meta.url), "utf8");
+export async function listen(key, port = 0) {
+  if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))
+    throw Error("Expected the disposable publishable key");
+  const server = createServer(
+    { maxHeaderSize: 8192, requestTimeout: 3000 },
+    async (req, res) => {
+      const json = req.headers.accept === "application/json";
+      res.setHeader("Cache-Control", "no-store, max-age=0");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      );
+      res.setHeader(
+        "Content-Type",
+        json ? "application/json" : "text/html; charset=utf-8",
+      );
+      function fail(status) {
+        res.statusCode = status;
+        res.end(json ? '{"error":"unavailable"}' : unavailable());
+      }
+      if (
+        req.headers.host !== "127.0.0.1:" + server.address().port ||
+        req.method !== "GET" ||
+        req.headers["transfer-encoding"] ||
+        (req.headers["content-length"] && req.headers["content-length"] !== "0")
+      )
+        return fail(400);
+      if (!req.url || req.url.length > 512) return fail(414);
+      if (req.url === "/catalogue.css") {
+        res.setHeader("Content-Type", "text/css");
+        return res.end(css);
+      }
+      if (req.url === "/catalogue-history.js") {
+        res.setHeader("Content-Type", "application/javascript");
+        return res.end(
+          "addEventListener('pageshow',e=>{if(e.persisted)location.reload()})",
+        );
+      }
+      try {
+        const q = parseSelection(req.url);
+        if (!q) return fail(404);
+        const dto = await catalogue(key, q);
+        if (!dto) return fail(404);
+        res.end(json ? JSON.stringify(dto) : page(dto, q.slug));
+      } catch {
+        fail(404);
+      }
+    },
+  );
+  await new Promise((ready, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", ready);
+  });
+  return server;
+}
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  const stack = process.argv[2];
+  if (
+    !stack ||
+    !readFileSync(join(stack, "supabase/config.toml"), "utf8").includes(
+      'project_id = "reserve_m32_local"',
+    )
+  )
+    throw Error("Expected local catalogue stack");
+  const key = readFileSync(
+    join(stack, "catalogue-publishable-key"),
+    "utf8",
+  ).trim();
+  await listen(key, 5195);
+  console.log(
+    "Synthetic booking page: http://127.0.0.1:5195/catalogue/alder-clay",
+  );
+}

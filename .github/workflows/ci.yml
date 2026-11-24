@@ -32,6 +32,7 @@ jobs:
       - name: Pinned shared-account M2 compatibility preview (offline only)
         run: pnpm test:shared-preview
       - run: pnpm build
+      - run: node local/published-catalogue/artifact-check.mjs
       - name: Built standalone route boundary
         timeout-minutes: 2
         run: |
@@ -185,6 +186,8 @@ jobs:
         run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Measure bounded runner contention
         run: node local/practitioner-schedules/engine-performance.mjs "$RUNNER_TEMP/reserve-m32" --compact
+      - name: Verify published catalogue authority, privacy and dependent selections
+        run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()

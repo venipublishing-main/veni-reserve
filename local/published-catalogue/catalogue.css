@@ -1,0 +1,184 @@
+:root {
+  color-scheme: light;
+  font:
+    16px/1.55 "Segoe UI",
+    Arial,
+    sans-serif;
+  color: #292b29;
+  background: #f6f3ed;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1px solid #ccc5b9;
+  padding: 1.1rem max(5vw, 1.25rem);
+  font-size: 0.85rem;
+  color: #5e574f;
+}
+.mast {
+  font:
+    600 1.35rem Georgia,
+    serif;
+  color: #342d28;
+}
+main {
+  max-width: 72rem;
+  margin: clamp(2rem, 7vw, 6rem) auto;
+  padding: 0 5vw;
+  display: grid;
+  grid-template-columns: minmax(13rem, 1fr) minmax(0, 1.8fr);
+  gap: clamp(2rem, 6vw, 6rem);
+}
+h1,
+h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: clamp(2.2rem, 4vw, 3.75rem);
+  margin: 1.25rem 0 0.7rem;
+  letter-spacing: -0.035em;
+}
+h2 {
+  font-size: clamp(1.8rem, 3vw, 2.8rem);
+  margin: 0 0 1.4rem;
+  letter-spacing: -0.035em;
+}
+.monogram {
+  display: grid;
+  place-items: center;
+  width: 3.7rem;
+  height: 3.7rem;
+  border-radius: 50%;
+  background: #643b34;
+  color: white;
+  font:
+    italic 1.5rem Georgia,
+    serif;
+}
+.zone,
+.desc {
+  color: #5f5b52;
+}
+.zone {
+  font-size: 0.9rem;
+}
+.panel {
+  background: #fffcf7;
+  border: 1px solid #d4cdc0;
+  border-radius: 1.1rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  align-self: start;
+}
+a {
+  color: #733b33;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.05rem 0;
+  text-decoration: none;
+  border-top: 1px solid #dcd6cb;
+  color: #282824;
+  overflow-wrap: anywhere;
+}
+.choice:hover strong,
+.choice:focus-visible strong {
+  text-decoration: underline;
+}
+.choice strong {
+  font-size: 1.13rem;
+}
+.desc,
+.terms {
+  display: block;
+}
+.desc {
+  margin: 0.25rem 0;
+}
+.terms {
+  color: #704238;
+  font-size: 0.88rem;
+  margin-top: 0.45rem;
+}
+.arrow {
+  font-size: 1.4rem;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 0.6rem;
+}
+:focus-visible {
+  outline: 3px solid #205f80;
+  outline-offset: 4px;
+}
+.picked {
+  border-top: 1px solid #d3cbbc;
+  padding: 0.6rem 0;
+}
+.picked dt {
+  font-size: 0.8rem;
+  color: #625c50;
+}
+.picked dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.picked a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.85rem;
+  margin-left: 0.5rem;
+}
+.notice {
+  border-left: 3px solid #916453;
+  padding: 0.4rem 1rem;
+}
+.empty {
+  grid-column: 1/-1;
+}
+@media (max-width: 700px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.4rem;
+    margin: 1.8rem auto;
+  }
+  .monogram {
+    height: 2.9rem;
+    width: 2.9rem;
+    font-size: 1.2rem;
+  }
+  h1 {
+    margin: 0.7rem 0;
+  }
+  .zone {
+    margin: 0.3rem 0;
+  }
+  .identity dl {
+    margin-bottom: 0;
+  }
+  .picked {
+    padding: 0.25rem 0;
+  }
+  .panel {
+    padding: 1.25rem;
+  }
+  header {
+    align-items: center;
+  }
+}
