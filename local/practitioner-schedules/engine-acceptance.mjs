@@ -31,6 +31,11 @@ async function withFence(statement, work) {
   }
 }
 
+// Established lifecycle fixtures can include privileged v1 records. Preserve their actual contents;
+// operational cardinality assertions below apply only to the newly registered acceptance tenants.
+const previousTenants=JSON.parse(sql("select coalesce(jsonb_agg(distinct tenant_id),'[]') from reserve_internal.appointment_mutation_receipts"));
+const beforeExisting=previousTenants.map(records);
+
 await fixedCommitClock(()=>withEngine(async e=>{
   const {target,token,client,add,create,proposal,change,move,cancel,status,confirm}=e;
   const a=await add(), b=await add();
@@ -217,3 +222,5 @@ await fixedCommitClock(()=>withEngine(async e=>{
     },client);
   });
 }));
+assert.deepEqual(previousTenants.map(records),beforeExisting);
+console.log('Existing M4.3 mutation receipts preserved:',beforeExisting.reduce((n,d)=>n+d.appointment_mutation_receipts.length,0));
