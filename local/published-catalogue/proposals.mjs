@@ -1,3 +1,11 @@
+import {
+  confirmPage,
+  recoveryPage,
+  recoveryCookie,
+  recoveryCredential,
+  submissionNonce,
+} from "./commit-page.mjs";
+import { reviewedRequest, fixedOffer } from "./public-booking.mjs";
 import { randomBytes, createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { setInterval, clearInterval } from "node:timers";
@@ -58,12 +66,102 @@ function savePeople(draft, params, form) {
     draft.answers = {};
   draft.people = people;
 }
-export function proposals(key, reader, enter, now = Date.now) {
+export async function reconcileSubmission(
+  writer,
+  slug,
+  draft,
+  prepared,
+  sessions,
+  now,
+) {
+  try {
+    if (await writer.recover(slug, prepared.key, prepared.secret))
+      return { ok: true, recovered: true };
+    if (
+      sessions.get(draft.id) !== draft ||
+      draft.until <= now() ||
+      draft.step !== "review" ||
+      draft.prepared !== prepared
+    )
+      return { ok: false, reason: "draft_unavailable" };
+    return await writer.commit(slug, prepared);
+  } catch {
+    return { ok: false, reason: "unknown" };
+  }
+}
+
+export function proposals(
+  key,
+  reader,
+  enter,
+  now = Date.now,
+  writer,
+  afterCommit,
+) {
   const sessions = new Map();
   const sweep = () => {
     for (const [id, draft] of sessions)
-      if (draft.until <= now()) sessions.delete(id);
+      if (!draft.busy && !draft.submission && draft.until <= now())
+        sessions.delete(id);
   };
+  const matches = (draft, credential) =>
+    !!credential &&
+    draft?.prepared?.key === credential.key &&
+    draft.prepared.secret === credential.secret;
+  const location = (path) => ({ status: 303, path });
+  async function submit(draft, slug, path, prepared) {
+    const outcome = await reconcileSubmission(
+      writer,
+      slug,
+      draft,
+      prepared,
+      sessions,
+      now,
+    );
+    if (outcome.ok) {
+      sessions.delete(draft.id);
+      return { ...location(path), committed: !outcome.recovered };
+    }
+    draft.uncertain = outcome.reason === "unknown";
+    if (draft.uncertain) return { status: 503 };
+    if (outcome.reason === "draft_unavailable") return { status: 410 };
+    if (outcome.reason === "stale_time") {
+      draft.selected = { ...draft.selected, start: null };
+      draft.prepared = null;
+      draft.step = "details";
+      return location(availability(draft.selected) + "#time-unavailable");
+    }
+    if (outcome.reason === "authority_unavailable") {
+      sessions.delete(draft.id);
+      return { status: 404 };
+    }
+    if (outcome.reason === "requirements_changed") {
+      draft.prepared = null;
+      draft.step = "questions";
+      return location(path);
+    }
+    if (outcome.reason === "terms_changed") {
+      draft.prepared = null;
+      draft.step = "questions";
+      draft.error = "The service terms changed. Review the current offer.";
+      return location(path);
+    }
+    if (["invalid_input", "self_only"].includes(outcome.reason)) {
+      draft.step = "details";
+      draft.prepared = null;
+      draft.error =
+        "Please check the self-booking details and complete the questions again.";
+    } else if (outcome.reason === "busy") {
+      draft.error = "The booking service is busy. Try the same request again.";
+    } else if (outcome.reason === "idempotency_conflict") {
+      draft.error =
+        "This submission differs from the reviewed request. Check the status of the original booking.";
+    } else {
+      draft.error =
+        "The transaction failed. No booking was made. You can retry this submission.";
+    }
+    return location(path);
+  }
   const timer = setInterval(sweep, 1000);
   timer.unref();
   return {
@@ -113,36 +211,125 @@ export function proposals(key, reader, enter, now = Date.now) {
         .split(/;\s*/)
         .find((c) => /^reserve_proposal=[a-f0-9]{64}$/.test(c))
         ?.split("=")[1];
-      let draft = sessions.get(id),
-        locked = false;
+      let draft, lockedDraft;
       const discard = () => {
         if (draft) sessions.delete(draft.id);
-        res.setHeader("Set-Cookie", cookie("", 0));
+        res.appendHeader("Set-Cookie", cookie("", 0));
       };
       try {
+        const credential = recoveryCredential(req.headers.cookie);
+        const params = post ? await body(req) : null;
+        if (post && !params) return fail(400);
+        const action = post ? one(params, "action") : null;
+        const book = action === "book";
+        if (book) {
+          allowFields(params, []);
+          if (
+            !credential ||
+            one(params, "nonce") !== submissionNonce(credential.secret) ||
+            !writer
+          )
+            return fail(403);
+        }
+
+        // The body can yield. Resolve the current draft and claim it in one turn.
+        draft = sessions.get(id);
         if (draft && draft.selected.q.slug !== slug) {
           if (post || !query) return fail(403);
+          if (draft.busy || draft.submission || draft.uncertain)
+            return fail(409);
+          lockedDraft = draft;
+          lockedDraft.busy = true;
           draft = undefined;
         }
+        let recoveryOnly = false;
+        if (credential && !matches(draft, credential)) {
+          // The shorter-lived draft cookie can disappear while Book is in flight.
+          const owner = [...sessions.values()].find((d) =>
+            matches(d, credential),
+          );
+          if (owner?.busy || owner?.submission)
+            return send(409, recoveryPage(slug));
+          recoveryOnly = !!owner;
+        }
         if (draft?.busy) return fail(409);
+        if (book && matches(draft, credential) && draft.step === "review") {
+          const owner = !draft.submission;
+          if (owner) {
+            const prepared = draft.prepared;
+            // Install the shared operation before starting any asynchronous work.
+            draft.submission = Promise.resolve().then(() =>
+              submit(draft, slug, path, prepared),
+            );
+          }
+          let result;
+          try {
+            result = await draft.submission;
+          } finally {
+            if (owner) draft.submission = null;
+          }
+          if (owner && result.committed && afterCommit?.())
+            return res.destroy();
+          if (result.path) return redirect(result.path);
+          if (result.status === 503) return send(503, recoveryPage(slug));
+          return fail(result.status);
+        }
+        if (
+          draft?.submission ||
+          (draft?.uncertain && !matches(draft, credential))
+        )
+          return send(409, recoveryPage(slug));
         if (draft) {
           draft.busy = true;
-          locked = true;
+          lockedDraft = draft;
         }
+
+        if (
+          writer &&
+          credential &&
+          (!post ||
+            book ||
+            action === "abandon" ||
+            draft?.uncertain ||
+            recoveryOnly)
+        ) {
+          let receipt;
+          try {
+            receipt = await writer.recover(
+              slug,
+              credential.key,
+              credential.secret,
+            );
+          } catch {
+            return send(503, recoveryPage(slug));
+          }
+          if (receipt) {
+            if (matches(draft, credential)) sessions.delete(draft.id);
+            return post ? redirect(path) : send(200, confirmPage(receipt));
+          }
+          if (matches(draft, credential)) draft.uncertain = false;
+          if (recoveryOnly || (!draft && !query))
+            return send(202, recoveryPage(slug));
+        }
+        if (book) return fail(403);
         const selected =
           query !== undefined
             ? dayRequest(req.url.replace("/proposal/", "/catalogue/"))
             : draft?.selected;
         if (!selected || (query !== undefined && selected.start === null))
           return fail(410);
-        let params, action;
         if (post) {
-          params = await body(req);
-          if (!params) return fail(400);
           if (!draft || one(params, "nonce") !== draft.nonce) return fail(403);
-          action = one(params, "action");
+
           if (action === "abandon") {
             allowFields(params, []);
+            if (credential)
+              res.appendHeader(
+                "Set-Cookie",
+                "reserve_recovery=; Path=/proposal/" +
+                  slug +
+                  "; HttpOnly; SameSite=Strict; Max-Age=0",
+              );
             discard();
             return redirect("/catalogue/" + slug);
           }
@@ -184,7 +371,11 @@ export function proposals(key, reader, enter, now = Date.now) {
             busy: true,
           };
           sessions.set(draft.id, draft);
-          locked = true;
+          if (lockedDraft) {
+            sessions.delete(lockedDraft.id);
+            lockedDraft.busy = false;
+          }
+          lockedDraft = draft;
           res.setHeader("Set-Cookie", cookie(draft.id, 600));
         }
         draft.selected = selected;
@@ -194,6 +385,7 @@ export function proposals(key, reader, enter, now = Date.now) {
         const changed = draft.signature && draft.signature !== signature;
         draft.signature = signature;
         if (changed) {
+          draft.prepared = null;
           draft.answers = retainAnswers(draft.answers, form);
           if (
             draft.people &&
@@ -220,6 +412,7 @@ export function proposals(key, reader, enter, now = Date.now) {
               if (!(err instanceof InvalidForm)) throw err;
             }
           }
+          draft.prepared = null;
           draft.selected = { ...selected, start: null };
           draft.step = "details";
           draft.nonce = random();
@@ -228,6 +421,7 @@ export function proposals(key, reader, enter, now = Date.now) {
           return redirect(availability(selected) + "#time-unavailable");
         }
         if (query !== undefined) {
+          draft.prepared = null;
           draft.step = "details";
           draft.nonce = random();
           return redirect(path);
@@ -246,6 +440,7 @@ export function proposals(key, reader, enter, now = Date.now) {
               (action === "editQuestions" && draft.people)
             ) {
               allowFields(params, []);
+              draft.prepared = null;
               draft.step = action === "editDetails" ? "details" : "questions";
             } else return fail(409);
             draft.error = undefined;
@@ -256,6 +451,27 @@ export function proposals(key, reader, enter, now = Date.now) {
           draft.nonce = random();
           return redirect(path);
         }
+        if (writer && draft.step === "review") {
+          const request = reviewedRequest(draft, dto, form);
+          if (!fixedOffer(request)) {
+            draft.prepared = null;
+            draft.commitLimit =
+              request.people.mode !== "self"
+                ? "Commitment is available for self-booking only."
+                : "Choose a service with a confirmed price and duration to book in this preview.";
+          } else {
+            if (
+              JSON.stringify(draft.prepared?.request) !==
+              JSON.stringify(request)
+            ) {
+              draft.prepared = await writer.prepare(slug, request);
+            }
+            res.appendHeader(
+              "Set-Cookie",
+              recoveryCookie(slug, draft.prepared.key, draft.prepared.secret),
+            );
+          }
+        } else draft.prepared = null;
         return send(
           200,
           proposalPage(draft, dto, form, availability(selected)),
@@ -263,7 +479,7 @@ export function proposals(key, reader, enter, now = Date.now) {
       } catch {
         return fail(400);
       } finally {
-        if (locked && draft) draft.busy = false;
+        if (lockedDraft) lockedDraft.busy = false;
         leave();
       }
     },

@@ -1,3 +1,4 @@
+import { submissionNonce } from "./commit-page.mjs";
 import { esc, shell, terms } from "./page.mjs";
 import { field } from "./form-contract.mjs";
 const captions = {
@@ -105,7 +106,7 @@ export function proposalPage(d, dto, form, availability) {
   else
     body = `<p class="notice">Your booking information is ready for review. No Appointment has been made, and the selected time is not reserved.</p>
     ${rows([["Booker", p.first + " " + p.last], ["Primary participant", p.mode === "self" ? p.first + " " + p.last : p.participantFirst + " " + p.participantLast], ...(p.mode === "other" ? [["Claimed relationship", p.relationship]] : []), ["Booking contact", p[form.contact]], ...form.items.map((i) => [i.wording, display(i, d.answers[field(i)])])])}
-    <button disabled>Booking unavailable in this preview</button>`;
+    ${d.prepared ? `<form method="post" action="/proposal/${esc(q.slug)}" data-commit><input type="hidden" name="nonce" value="${submissionNonce(d.prepared.secret)}"><input type="hidden" name="action" value="book"><button>Book appointment</button><span role="status"></span></form>` : `<button disabled>Booking unavailable in this preview</button>${d.commitLimit ? "<p>" + esc(d.commitLimit) + "</p>" : ""}`}`;
   return shell(
     title,
     `<section class="identity"><h1>${esc(dto.business.name)}</h1>${rows([
