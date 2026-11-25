@@ -96,6 +96,22 @@ try {
     return { id:user.user.id,websiteToken:user.access_token,cookies: session + '; ' + cookie(r, 'vr_setup_request'), key: info.request_key };
   }
   const a = await signIn(), b = await signIn();
+  if (process.argv.includes('--account-compat')) {
+    const accountRequest = async (actor, path, body) => ok(await auth('/rest/v1/' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { ...json, Authorization: 'Bearer ' + actor.websiteToken },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), path);
+    assert.deepEqual(await accountRequest(a, 'profiles?select=id'), [{ id: a.id }]);
+    const cards = await accountRequest(a, 'arcana_cards?select=id&status=eq.pilot');
+    assert.ok(cards.length);
+    const reading = await accountRequest(a, 'rpc/save_arcana_single_card_reading', {
+      p_card_id: cards[0].id, p_question: 'Synthetic question', p_note: 'Loopback acceptance',
+    });
+    assert.deepEqual(await accountRequest(a, 'arcana_readings?select=id'), [{ id: reading }]);
+    assert.deepEqual(await accountRequest(b, 'arcana_readings?select=id'), []);
+    globalThis.console.log('PASS Website profile and Arcana private journal after the Reserve upgrade');
+  }
   const call = (actor, path, method = 'GET', body) => local('/api/workspace/' + path, {
     method, headers: { ...json, Cookie: actor.cookies, Origin: app, "X-Reserve-Subject":actor.id },
     body: body === undefined ? undefined : JSON.stringify(body) });

@@ -158,7 +158,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: venipublishing-main/venipublishing-website
-          ref: aac1382f41dfb1e7bb8bf11d5ee1f74a6700d274
+          ref: d48db87d43635b76f18154aef7becdfc1a75dfdf
           path: .tmp/website
           persist-credentials: false
       - name: Replay Website, M2, M3 and the Appointment candidate in a disposable project
@@ -192,7 +192,88 @@ jobs:
         run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32" --published
       - name: Verify populated workspace upgrade and live tenant authority
         run: node local/workspace/context-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Rehearse transaction-level M2 product admission on the populated ledger
+        run: node local/workspace/admission-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()
         run: pnpm exec supabase stop --workdir "$RUNNER_TEMP/reserve-m32" --no-backup
+
+  website-compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SUPABASE_EXPERIMENTAL_STACK: "0"
+      VENI_SHARED_THEME_DISPOSABLE: "yes"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website
+          ref: d48db87d43635b76f18154aef7becdfc1a75dfdf
+          path: .tmp/website
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website-preview
+          ref: ae1c4929ce8d8aaa954eacfe9b4494bfb2924301
+          path: .tmp/website-preview
+          persist-credentials: false
+      - name: Run canonical Website consent, conversion and discovery tests
+        working-directory: .tmp/website
+        run: |
+          node --test tests/*.test.mjs
+          python -m unittest discover -s tests -v
+      - name: Run the unmodified Website M2 and Theme suites on their accepted schema
+        run: |
+          stack="$RUNNER_TEMP/website-compat"
+          node local/practitioner-schedules/prepare.mjs .tmp/website "$stack" --workspace
+          ledger="$stack/supabase/migrations"
+          mkdir "$stack/candidates"
+          mv "$ledger"/2026112*_reserve_*.sql "$stack/candidates/"
+          cp .tmp/website-preview/supabase/migrations/20260903072229_arcana_stage3_pilot_foundation.sql "$ledger/"
+          pnpm exec supabase start --workdir "$stack" -x studio,realtime,storage-api,imgproxy,edge-runtime,postgres-meta,mailpit,logflare,vector,supavisor > /dev/null
+          pnpm exec supabase status --workdir "$stack" -o env > "$RUNNER_TEMP/compat.env"
+          set -a
+          source "$RUNNER_TEMP/compat.env"
+          set +a
+          node .tmp/website/tests/integration/real-auth-reserve-m2-shared.mjs
+          node .tmp/website/tests/integration/real-auth-shared-reserve-theme.mjs
+      - name: Verify Account, Arcana and approved Reserve Worker after populated upgrade
+        run: |
+          stack="$RUNNER_TEMP/website-compat"
+          mv "$stack"/candidates/*.sql "$stack/supabase/migrations/"
+          pnpm exec supabase migration up --local --workdir "$stack"
+          node local/shared-workspace-smoke.mjs "$stack" --account-compat
+      - if: always()
+        run: pnpm exec supabase stop --workdir "$RUNNER_TEMP/website-compat" --no-backup
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/veni-reserve
+          ref: 3218fbaa0a89097be9205225ef57423ac5d497fa
+          path: .tmp/disconnect-worker
+          persist-credentials: false
+      - name: Run Website's separate accepted browser disconnection suite on its pinned Worker and Auth
+        run: |
+          stack="$RUNNER_TEMP/website-disconnect"
+          mkdir -p "$stack/supabase/.temp"
+          sed 's/veni_consolidation_1117/veni_disconnect_1118/' .tmp/website/tests/integration/real-auth-stack/supabase/config.toml > "$stack/supabase/config.toml"
+          cp -r .tmp/website/supabase/migrations "$stack/supabase/"
+          echo v2.198.0 > "$stack/supabase/.temp/gotrue-version"
+          pnpm --dir .tmp/disconnect-worker install --frozen-lockfile
+          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.61.1 @supabase/supabase-js@2.119.0
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          pnpm exec supabase start --workdir "$stack" -x studio,realtime,storage-api,imgproxy,edge-runtime,postgres-meta,mailpit,logflare,vector,supavisor > /dev/null
+          cd .tmp/website
+          node tests/integration/reserve-disconnection.mjs "$stack" ../disconnect-worker "$RUNNER_TEMP/browser"
+          test "$(docker exec supabase_db_veni_disconnect_1118 psql -U postgres -Atc 'select (select count(*) from reserve.tenants), (select count(*) from reserve.users), (select count(*) from auth.users)')" = '0|0|0'
+      - if: always()
+        run: |
+          stack="$RUNNER_TEMP/website-disconnect"
+          if test -f "$stack/supabase/config.toml"; then pnpm exec supabase stop --workdir "$stack" --no-backup; fi
