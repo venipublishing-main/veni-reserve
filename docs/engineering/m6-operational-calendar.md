@@ -4,6 +4,8 @@ This candidate stacks on Reserve #58 at `4acf8ac5b2f00750f8af5072e0dd43253302551
 
 ## Staff-link recovery and lifecycle
 
+Version 34 requires keyed creation for every new assignment. The description below records the version-33 baseline. [Forward migration and manager reverification](m6-4-staff-link-review.md)
+
 Use the tenant workspace `staff-link` resource with the existing subject and write-origin protections. To establish a recoverable assignment, PUT the existing staff and member identifiers, `revoke_link: false`, `expected_link: null`, and a caller-generated UUID `creation_key`. Reuse the same key after an uncertain result. GET accepts the exact `staff` and `member_user` pair. Include the original `creation_key` to reconcile a particular creation by this manager. A matching live assignment returns only its ID. A missing or retired assignment returns a null ID. GET without the key lets another authorized manager retrieve the current pair. Revocation uses the existing PUT with the recovered `expected_link` and `revoke_link: true`. A stale or repeated revocation returns 409. The legacy creation operation still supports callers from version 31.
 
 | Transition | Effect on own-scope access | Evidence and recovery |

@@ -35,6 +35,7 @@ const stages = [
   "20261125063000_reserve_today_agenda.sql",
   "20261125124957_reserve_staff_link_lifecycle.sql",
   "20261125130104_reserve_operational_calendar.sql",
+  "20261125180459_reserve_require_staff_creation_key.sql",
 ];
 const stage = process.argv[3] ?? stages[0];
 const index = stages.indexOf(stage);

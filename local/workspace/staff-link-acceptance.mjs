@@ -11,6 +11,7 @@ import {
   rpc,
   sql,
 } from "../practitioner-schedules/fixture.mjs";
+import { verifyLinkContention } from "./staff-link-contention.mjs";
 import { seedAgenda } from "./agenda-fixture.mjs";
 
 const client = await registerClient(),
@@ -117,6 +118,7 @@ try {
   console.log(
     "PASS exact assignment recovery, concurrent receipts, denial, temporary pauses, terminal withdrawals, reassignment and retained evidence",
   );
+  await verifyLinkContention({ token, own, args, member });
 } finally {
   withdrawClient(client);
 }

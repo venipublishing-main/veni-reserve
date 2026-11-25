@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import console from "node:console";
 import { join } from "node:path";
 import { seedAgenda } from "./agenda-fixture.mjs";
@@ -131,8 +132,10 @@ export async function agendaBrowser({
     expected_link: null,
   };
   const resource = "tenants/" + second + "/staff-link";
-  assert.equal((await call(a, resource, "PUT", assignment)).status, 403);
-  const created = await call(b, resource, "PUT", assignment);
+  const keyed = { ...assignment, creation_key: randomUUID() };
+  assert.equal((await call(b, resource, "PUT", assignment)).status, 422);
+  assert.equal((await call(a, resource, "PUT", keyed)).status, 403);
+  const created = await call(b, resource, "PUT", keyed);
   assert.equal(created.status, 200);
   const { link } = await created.json();
   await page.getByRole("button", { name: "Refresh agenda" }).click();

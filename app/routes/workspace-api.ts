@@ -212,6 +212,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
           : Object.keys(body).length !== 4)
       )
         return error("invalid_link", 400);
+      if (!body.revoke_link && !("creation_key" in body))
+        return error("creation_key_required", 422);
       const response = await workspaceRpc(
         env,
         session.token,
