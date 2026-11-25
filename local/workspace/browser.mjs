@@ -1,3 +1,4 @@
+import {calendarBrowser} from "./calendar-browser.mjs";
 import {agendaBrowser} from "./agenda-browser.mjs";
 import assert from "node:assert/strict";
 import process from "node:process";
@@ -84,6 +85,7 @@ export async function workspaceBrowser({
     await select().selectOption(first);
     await page.waitForURL(path(first));
     await agendaBrowser({page,sql,a,b,first,second,path,out,call,setRole});
+    await calendarBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
     for (const [name, viewport] of [
       ["desktop", { width: 1280, height: 860 }],
       ["tablet", { width: 768, height: 1024 }],
@@ -346,6 +348,7 @@ export async function workspaceBrowser({
       (await page.request.get(app + "/api/workspace/context")).status(),
       401,
     );
+    assert.equal((await page.request.get(app + "/api/workspace/tenants/"+second+"/calendar")).status(),401);
     await authenticate(page, b);
     sql(
       `update auth.oauth_consents set revoked_at=now() where user_id='${b.id}'`,
@@ -354,6 +357,7 @@ export async function workspaceBrowser({
       (await page.request.get(app + "/api/workspace/context")).status(),
       401, // Website #35 withdraws the Reserve session identity with consent.
     );
+    assert.equal((await page.request.get(app + "/api/workspace/tenants/"+second+"/calendar")).status(),401);
     console.log(
       "PASS lost write response and scoped revision readback, logout during delayed read, Account session expiry, consent withdrawal, database outage",
     );

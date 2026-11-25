@@ -293,3 +293,116 @@
     grid-column: 2;
   }
 }
+
+.ws-calendar {
+  min-width: 0;
+  max-width: 100%;
+}
+.ws-calendar .agenda-tools {
+  justify-content: flex-start;
+}
+.ws-calendar .agenda-tools label {
+  display: grid;
+  gap: 0.25rem;
+}
+.ws-calendar .agenda-tools select {
+  max-width: 100%;
+}
+.cal-lanes {
+  max-height: 68vh;
+  overflow: auto;
+}
+.cal-lanes table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.cal-lanes th,
+.cal-lanes td {
+  padding: 0.45rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #d6dfe3;
+}
+.cal-lanes thead th {
+  position: sticky;
+  top: 0;
+  background: #edf3f4;
+  z-index: 1;
+}
+.cal-lanes tbody th {
+  width: 7rem;
+  min-width: 5rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.cal-lanes td {
+  min-width: 11rem;
+  border-inline-start: 1px solid #e4eaec;
+}
+.cal-visit {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0.7rem;
+  border-inline-start: 3px solid #527c82;
+  background: #f1f6f5;
+  overflow-wrap: anywhere;
+  font-size: 0.89rem;
+}
+.cal-visit + .cal-visit,
+.cal-week .cal-visit {
+  margin-top: 0.35rem;
+}
+.cal-lifecycle {
+  font-weight: 600;
+  color: #254e51;
+}
+.cal-now {
+  display: block;
+  color: #80400c;
+  border-top: 2px solid currentColor;
+}
+.cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.cal-week section {
+  border-top: 2px solid #49717a;
+  min-width: 0;
+}
+.cal-week h3 {
+  font-size: 0.95rem;
+}
+.cal-week h3 + p {
+  font-size: 0.85rem;
+}
+.cal-agenda {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+.cal-continuation {
+  display: block;
+  padding: 0.35rem;
+  border-inline-start: 3px solid #527c82;
+  background: #f1f6f5;
+}
+.cal-context {
+  color: #405765;
+  font-size: 0.88rem;
+}
+@media (max-width: 1150px) {
+  .cal-week {
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .cal-week {
+    grid-template-columns: 1fr;
+  }
+  .ws-calendar .agenda-tools {
+    align-items: end;
+  }
+}

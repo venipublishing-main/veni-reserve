@@ -9,6 +9,7 @@ import {
 import { WorkspaceRequest } from "./workspace-request";
 import { Bootstrap, WorkspaceEditor } from "./workspace-editors";
 import { useWorkspaceDocument } from "./use-workspace-document";
+import { OperationalCalendar } from "./operational-calendar";
 import { TodayAgenda } from "./today-agenda";
 import "./workspace.css";
 
@@ -245,6 +246,16 @@ export function WorkspaceShell({
                   This business is {tenant.status.toLowerCase()}. Configuration
                   and operations are restricted.
                 </p>
+              ) : tenant && page === "calendar" ? (
+                <OperationalCalendar
+                  key={JSON.stringify([
+                    subject,
+                    tenant.id,
+                    tenant.timezone,
+                    tenant.capabilities,
+                  ])}
+                  tenant={tenant}
+                />
               ) : tenant && page === "today" ? (
                 <TodayAgenda
                   key={subject + tenant.id + tenant.timezone}
