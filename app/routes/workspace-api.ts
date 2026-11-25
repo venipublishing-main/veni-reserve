@@ -1,11 +1,17 @@
 import { env } from "cloudflare:workers";
 import type { LoaderFunctionArgs } from "react-router";
 import { reserveAccount } from "../lib/reserve-account.server";
-import { privateHeaders, unavailable } from "../lib/product-access.server";
+import {
+  privateHeaders,
+  rejectAccountWrite,
+  unavailable,
+  workspaceSubjectError,
+} from "../lib/product-access.server";
 import {
   resolveWorkspace,
   workspaceRpc,
 } from "../lib/workspace-context.server";
+import { agendaQuery, projectAgenda } from "../lib/today-agenda";
 import { tenantIdPattern } from "../lib/workspace-context";
 import { tenantWorkspace } from "../lib/tenant-workspace.server";
 
@@ -22,13 +28,22 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   )
     return error("origin_required", 403);
   const path = "/" + params["*"];
-  if (path === "/logout") return account.signOut(request);
+  const logout = path === "/logout";
   try {
+    if (logout) {
+      const fault = workspaceSubjectError(
+        request,
+        await account.browserSubject(request),
+      );
+      return fault
+        ? rejectAccountWrite(request, error(fault.error, fault.status))
+        : account.signOut(request);
+    }
     const session = await account.currentSession(request, true);
     if (!session) return error("unauthenticated", 401);
-    const expected = request.headers.get("X-Reserve-Subject");
-    if (expected && expected !== session.id)
-      return error("session_changed", 403);
+    const fault = workspaceSubjectError(request, session.id);
+    if (fault)
+      return rejectAccountWrite(request, error(fault.error, fault.status));
     const secure = url.protocol === "https:";
     const name = secure ? "__Host-vr_setup_request" : "vr_setup_request";
     const receipts = (request.headers.get("Cookie") ?? "")
@@ -60,6 +75,27 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
+    if (scoped && parts.length === 4 && parts[3] === "agenda") {
+      if (request.method !== "GET") return error("method_unavailable", 405);
+      const query = agendaQuery(url.searchParams);
+      if (!query) return error("invalid_query", 400);
+      const response = await workspaceRpc(env, session.token, "today_agenda", {
+        target: parts[2],
+        ...query,
+      });
+      if (!response.ok) return error("dependency_unavailable", 503);
+      const value = await response.json();
+      const code =
+        value && typeof value === "object" && "error" in value
+          ? value.error
+          : null;
+      if (code === "access_denied") return error("access_denied", 403);
+      if (code === "staff_link_required" || code === "location_unavailable")
+        return error(code, 422);
+      if (code === "invalid_query") return error("invalid_query", 400);
+      if (code) return error("dependency_unavailable", 503);
+      return Response.json(projectAgenda(value), { headers: privateHeaders });
+    }
     if (request.body) {
       if (
         request.headers.get("Content-Type")?.split(";")[0].trim() !==
@@ -87,6 +123,61 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         headers: request.headers,
         body: buffer.subarray(0, length),
       });
+    }
+    if (scoped && parts.length === 4 && parts[3] === "staff-link") {
+      if (request.method !== "PUT") return error("method_unavailable", 405);
+      const body = await request.json().catch(() => null);
+      if (
+        !body ||
+        typeof body !== "object" ||
+        Array.isArray(body) ||
+        !("staff" in body) ||
+        typeof body.staff !== "string" ||
+        !tenantIdPattern.test(body.staff) ||
+        !("member_user" in body) ||
+        typeof body.member_user !== "string" ||
+        !tenantIdPattern.test(body.member_user) ||
+        !("revoke_link" in body) ||
+        typeof body.revoke_link !== "boolean" ||
+        !("expected_link" in body) ||
+        (body.revoke_link
+          ? typeof body.expected_link !== "string" ||
+            !tenantIdPattern.test(body.expected_link)
+          : body.expected_link !== null) ||
+        Object.keys(body).length !== 4
+      )
+        return error("invalid_link", 400);
+      const response = await workspaceRpc(
+        env,
+        session.token,
+        "set_staff_user_link",
+        {
+          target: parts[2],
+          staff: body.staff,
+          member_user: body.member_user,
+          revoke_link: body.revoke_link,
+          expected_link: body.expected_link,
+        },
+      );
+      if (!response.ok) return error("dependency_unavailable", 503);
+      const result = (await response.json()) as {
+        link?: string;
+        revoked?: boolean;
+        error?: string;
+      };
+      if (result.error === "access_denied") return error("access_denied", 403);
+      if (result.error === "link_conflict") return error("link_conflict", 409);
+      if (result.error === "invalid_link") return error("invalid_link", 422);
+      if (
+        !result.link ||
+        !tenantIdPattern.test(result.link) ||
+        result.revoked !== body.revoke_link
+      )
+        return error("dependency_unavailable", 503);
+      return Response.json(
+        { link: result.link, revoked: result.revoked },
+        { headers: privateHeaders },
+      );
     }
     return await tenantWorkspace(
       request,

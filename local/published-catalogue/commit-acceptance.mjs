@@ -8,6 +8,7 @@ import {
   keyFile,
   slug,
   decision,
+  withdrawDecision,
   approve,
   configureHours,
 } from "./fixture.mjs";
@@ -505,10 +506,7 @@ export async function commitAcceptance(f, foreign, ids) {
     // Two independent synthetic businesses using the same seven-field Account contract.
     const g = await configureHours(foreign, "parity-studio");
     seedForm(g);
-    sql(`begin;update reserve_internal.operator_booking_gates set generation=generation+1 where tenant_id in ('${f.target}','${g.target}');
-    create or replace function reserve_internal.account_publish_entitlement(target uuid)
-    returns table(business_id uuid,product text,capability text,basis text,valid_from timestamptz,expires_at timestamptz,revoked_at timestamptz)
-    language sql stable security invoker set search_path='' as $$select target,'reserve'::text,'publish'::text,'free_pilot'::text,'2020-01-01'::timestamptz,'2099-01-01'::timestamptz,null::timestamptz where target in ('${f.target}'::uuid,'${g.target}'::uuid)$$;commit`);
+    decision(g.target);
     try {
       const pa = await prepare(await proposal(21)),
         pb = await prepare(
@@ -527,9 +525,8 @@ export async function commitAcceptance(f, foreign, ids) {
         "2",
       );
     } finally {
-      sql(`delete from reserve_sample.publication where tenant_id='${g.target}';
-      create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select client='${f.client.client_id}'::uuid$$`);
-      decision(f.target);
+      sql(`delete from reserve_sample.publication where tenant_id='${g.target}'`);
+      withdrawDecision(g.target);
       f.version = approve(f.target);
     }
     console.log("PASS independent Tenant commitments and private isolation");

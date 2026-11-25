@@ -7,8 +7,8 @@ import console from "node:console";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { URLSearchParams } from "node:url";
-import { request, sql } from "../practitioner-schedules/fixture.mjs";
-import { approve, decision, install, keyFile, seed, slug } from "./fixture.mjs";
+import { approveClient, withdrawClient, rpc, request, sql } from "../practitioner-schedules/fixture.mjs";
+import { approve, decision, withdrawDecision, install, keyFile, seed, slug } from "./fixture.mjs";
 import { listen } from "./server.mjs";
 
 install();
@@ -153,22 +153,38 @@ try {
     await unavailable();
     publish();
   });
-  for (const [label, target, patch] of [
-    ["missing", foreign.target, {}],
-    ["expired", f.target, { expires_at: "2020-01-02Z" }],
-    ["revoked", f.target, { revoked_at: "2020-02-01Z" }],
-    ["wrong business", f.target, { business_id: foreign.target }],
-    ["wrong product", f.target, { product: "performance" }],
-    ["wrong capability", f.target, { capability: "manage" }],
-    ["unknown basis", f.target, { basis: "unknown" }],
-    ["future", f.target, { valid_from: "2098-01-01Z" }],
-    ["malformed start", f.target, { valid_from: null }],
-  ])
-    await check(label + " Account entitlement", async () => {
-      decision(target, patch);
-      await unavailable();
-      await unavailable(wheel());
-    });
+  withdrawDecision(f.target);
+  await check("missing publish grant", () => unavailable());
+  decision(foreign.target);
+  await check("grant for another business cannot publish this business", () => unavailable(wheel()));
+  for (const [label, fields] of [
+    ["expired", {expires_at:"2020-01-02Z"}],
+    ["revoked", {revoked_at:"2020-02-01Z"}],
+    ["future", {valid_from:"2098-01-01Z"}],
+  ]) await check(label + " Account entitlement", async () => {
+    decision(f.target, fields);
+    await unavailable();
+    await unavailable(wheel());
+  });
+  withdrawDecision(f.target);
+  for (const [label, fields, constraint] of [
+    ["unknown basis", {basis:"unknown"}, /check constraint/i],
+    ["malformed start", {valid_from:null}, /not-null constraint/i],
+  ]) await check(label + " rejected by Account storage", async () => {
+    assert.throws(() => decision(f.target,fields), constraint);
+    await unavailable();
+  });
+  // Exercise the exact reader predicate with malformed output that the installed
+  // Account adapter cannot emit. The HTTP path above consumes its real decisions.
+  for (const [label, business, product, capability, basis, start] of [
+    ["wrong business",foreign.target,"reserve","publish","free_pilot","now()"],
+    ["wrong product",f.target,"performance","publish","free_pilot","now()"],
+    ["wrong capability",f.target,"reserve","manage","free_pilot","now()"],
+    ["unknown basis",f.target,"reserve","publish","unknown","now()"],
+    ["missing start",f.target,"reserve","publish","subscription","null"],
+  ]) await check(label + " rejected by publication reader", () =>
+    assert.equal(sql(`select reserve_sample.qualifies_for_publication('${f.target}','${business}','${product}',
+      '${capability}','${basis}',${start},now()+interval '1 hour',null,now())`),'f'));
   decision(f.target, { basis: "subscription" });
   await check("current paid subscription", () => read());
   decision(f.target);
@@ -551,8 +567,6 @@ try {
   await new Promise((resolve) => server.close(resolve));
 }
 const configured = await availabilityAcceptance(f, foreign);
-const { upgrade } = await import("./form-upgrade.mjs");
-upgrade();
 const { installFormReader, seedForm } = await import("./form-fixture.mjs");
 installFormReader();
 const ids = seedForm(configured);
@@ -565,13 +579,28 @@ if (process.argv.includes("--edge")) {
     await import("./proposal-browser.mjs")
   ).proposalBrowser(configured, ids);
 }
-const { upgradeActors, installCommit } = await import("./commit-fixture.mjs");
-await upgradeActors(configured, ids);
+const { installCommit } = await import("./commit-fixture.mjs");
 installCommit();
 await (
   await import("./commit-acceptance.mjs")
 ).commitAcceptance(configured, foreign, ids);
-await (await import("./commit-http.mjs")).commitHttp(configured, ids);
+for (const business of [f, foreign]) withdrawClient(business.client);
+try {
+  assert.equal(sql("select count(*) from reserve_internal.oauth_clients"), "0");
+  const response = await rpc(f.token, "read_tenant_business_settings", { target: f.target });
+  assert.deepEqual(await response.json(), { error: "unauthorized" });
+  await (await import("./commit-http.mjs")).commitHttp(configured, ids);
+  const actors = sql(`select count(*) from reserve_internal.appointments a
+    join reserve_internal.appointment_history h on h.appointment_id=a.id and h.revision=1
+    join reserve_internal.public_booking_principals p on p.tenant_id=a.tenant_id and p.id=a.origin_principal_id
+    where a.tenant_id='${f.target}' and a.booking_source='PUBLIC_BOOKING'
+      and a.actor_user_id is null and h.actor_user_id is null and h.actor_principal_id=p.id
+      and p.active_transaction is null`);
+  assert.ok(Number(actors) >= 2);
+  console.log("PASS customer booking and recovery with empty operator registry");
+} finally {
+  for (const business of [f, foreign]) approveClient(business.client);
+}
 await (await import("./commit-lifecycle-http.mjs")).submissionLifecycle(configured, ids);
 if (process.argv.includes("--edge"))
   await (await import("./commit-browser.mjs")).commitBrowser(configured, ids);

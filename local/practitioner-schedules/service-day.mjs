@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readServiceDay } from '../../app/lib/practitioner-schedule.server.ts';
-import { authorize, fixtureClock, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { revokeSession, approveClient, withdrawClient, authorize, fixtureClock, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient();
 const owner = await newUser();
 const token = await authorize(client, owner.token);
+approveClient(client);
 const { target, practitioner } = await createBusiness(token, 'Africa/Johannesburg');
 
 const member = catalogueRecord(token, target, 'staff', 'staff', { name:'Test practitioner', public_display_name:null,
@@ -52,11 +53,11 @@ sql(`begin isolation level serializable; insert into reserve.users(id) values ('
   insert into reserve.memberships(id,tenant_id,user_id,status) values ('${membership}','${target}','${reception.id}','ACTIVE');
   insert into reserve.membership_roles(membership_id,role_id) values ('${membership}','10000000-0000-4000-8000-000000000003'); commit;`);
 try {
+  withdrawClient(client);
   await test('a fresh stack denies day reads until its Reserve client is approved',async()=> {
     await denied(await raw());
   });
-  sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
-    language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+  approveClient(client);
   fixtureClock('2026-11-21T00:00:00Z');
   await ok(await rpc(token,'save_booking_defaults',{target,expected:1,notice:0,horizon:3650}));
 
@@ -217,7 +218,7 @@ try {
   });
   await test('a revoked Reserve session or withdrawn consent denies the same reader',async()=> {
     const secondToken = await authorize(client,owner.token);
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+secondToken}})).ok);
+    await revokeSession(secondToken);
     await denied(await raw(key,secondToken));
     await ok(await raw());
     assert.equal((await request('/auth/v1/user/oauth/grants?client_id='+client.client_id,
@@ -226,5 +227,5 @@ try {
   });
 } finally {
   fixtureClock();
-  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+  withdrawClient(client);
 }

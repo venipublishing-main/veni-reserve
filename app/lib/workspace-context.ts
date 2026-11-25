@@ -29,7 +29,6 @@ export const destinations: Destination[] = [
     label: "Today",
     group: "Operate",
     any: ["appointments.read_all", "appointments.read_own"],
-    staged: true,
   },
   {
     id: "calendar",
@@ -163,4 +162,21 @@ export function accessStatus(t: WorkspaceTenant, page: string) {
   if (!d) return 404;
   if (!permitted(t, d)) return 403;
   return d.staged ? 404 : 200;
+}
+
+/** Only a different active business or a loss of authority retires its editors.
+ * Display fields and newly granted choices can be replaced in place. */
+export function requiresWorkspaceReload(
+  previous: WorkspaceContext,
+  next: WorkspaceContext,
+) {
+  const before = previous.selected,
+    after = next.selected;
+  if (before?.id !== after?.id) return true;
+  if (!before || !after) return false;
+  return (
+    before.capabilities.some((code) => !after.capabilities.includes(code)) ||
+    (["SETUP", "ACTIVE"].includes(before.status) &&
+      !["SETUP", "ACTIVE"].includes(after.status))
+  );
 }

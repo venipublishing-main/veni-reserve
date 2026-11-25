@@ -143,12 +143,24 @@ jobs:
         timeout-minutes: 2
 
   practitioner-schedules:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {check: practitioner-schedules, mode: complete, project: reserve_m32_local}
+          - {check: populated-admission, mode: through-m42, project: reserve_m32_local}
+          - {check: workspace-journeys, mode: workspace, project: reserve_m61_local}
+          - {check: account-disconnection, mode: disconnect, project: veni_disconnect_1118}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       SUPABASE_EXPERIMENTAL_STACK: "0"
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -158,40 +170,102 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: venipublishing-main/venipublishing-website
-          ref: aac1382f41dfb1e7bb8bf11d5ee1f74a6700d274
+          ref: 6678951395e3fec86b5eaf8103df342cbd1ee57d
+          fetch-depth: 0
           path: .tmp/website
           persist-credentials: false
-      - name: Replay Website, M2, M3 and the Appointment candidate in a disposable project
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website-preview
+          ref: ae1c4929ce8d8aaa954eacfe9b4494bfb2924301
+          path: .tmp/arcana
+          persist-credentials: false
+      - name: Prepare pinned ledger and start disposable loopback project
         run: |
+          git cat-file -e 4fed5e5a253ee04dcdcd9d99f2b0844bede637de^{commit} || git fetch --no-tags origin 4fed5e5a253ee04dcdcd9d99f2b0844bede637de
           stack="$RUNNER_TEMP/reserve-m32"
-          node local/practitioner-schedules/prepare.mjs .tmp/website "$stack" --through-m42
+          node local/practitioner-schedules/prepare.mjs .tmp/website "$stack" --${{ matrix.mode }}
           pnpm exec supabase start --workdir "$stack" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
-      - name: Verify transactional operator booking, rollback and concurrency
-        run: node local/practitioner-schedules/operator-booking.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Populate privileged M4.1 records before the upgrade
-        run: node local/practitioner-schedules/appointments.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Rehearse the populated lifecycle migration
-        run: node local/practitioner-schedules/lifecycle-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Install Today candidate after verified canonical ledger
+        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Populate and rehearse historical upgrades through canonical admission
+        if: matrix.mode == 'through-m42'
+        run: node local/practitioner-schedules/populated-replay.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Verify onboarding, catalogue receipts and sibling-product authority
+        if: matrix.mode == 'through-m42'
+        run: node .tmp/website/tests/integration/reserve-account-admission.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Install isolated browser tooling
+        if: matrix.mode == 'workspace' || matrix.mode == 'disconnect'
+        run: |
+          npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
+          .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
+      - uses: actions/checkout@v4
+        if: matrix.mode == 'disconnect'
+        with:
+          ref: 756e25a8919eae41964ece4e836388fa0dbd3a8a
+          path: .tmp/worker
+          persist-credentials: false
+      - name: Rehearse Account settings disconnection and sibling isolation in Chromium
+        if: matrix.mode == 'disconnect'
+        run: |
+          pnpm --dir .tmp/worker install --frozen-lockfile
+          cd .tmp/website
+          node tests/integration/reserve-disconnection.mjs "$RUNNER_TEMP/reserve-m32" ../worker ../edge
+          test "$(docker exec supabase_db_veni_disconnect_1118 psql -U postgres -Atc 'select (select count(*) from reserve.tenants),(select count(*) from reserve.users),(select count(*) from auth.users)')" = '0|0|0'
       - name: Run the combined M3 availability and authorisation acceptance matrix
+        if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify Appointment lifecycle, isolation, history and canonical occupancy
+        if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/appointments.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify creation after the shared assignment refactor
+        if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/operator-booking.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify operator mutations, rollback and competing transactions
+        if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/operator-lifecycle.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify complete journeys, mixed contention and rollback
+        if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/engine-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Compare M3 previews, SQL eligibility and actual commits
+        if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Measure bounded runner contention
+        if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/engine-performance.mjs "$RUNNER_TEMP/reserve-m32" --compact
       - name: Verify published catalogue authority, privacy and dependent selections
+        if: matrix.mode == 'complete'
         run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Compare customer times with the M3 preview, M4 predicate and real operator commits
+        if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32" --published
-      - name: Verify populated workspace upgrade and live tenant authority
+      - name: Verify workspace tenant, role and capability isolation
+        if: matrix.mode == 'complete'
         run: node local/workspace/context-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Compare every installed version with the accepted manifest
+        run: |
+          stack="$RUNNER_TEMP/reserve-m32"
+          docker exec supabase_db_${{ matrix.project }} psql -XAtq -U postgres -c 'select version from supabase_migrations.schema_migrations order by version' > "$stack/installed"
+          cp "$stack/expected-versions" "$stack/expected-final"
+          if [[ "${{ matrix.mode }}" == complete || "${{ matrix.mode }}" == workspace ]]; then
+            echo 20261125063000 >> "$stack/expected-final"
+          fi
+          diff -u "$stack/expected-final" "$stack/installed"
+          cat "$stack/installed"
+      - name: Verify agenda authorization, bounds, query plans and latency
+        if: matrix.mode == 'complete'
+        run: node local/workspace/agenda-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Verify responsive workspace, Reserve and Arcana sessions
+        if: matrix.mode == 'workspace'
+        run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
+      - name: Retain synthetic Today screenshots
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: today-dashboard
+          path: .tmp/workspace-edge/today-*.png
+          if-no-files-found: error
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()

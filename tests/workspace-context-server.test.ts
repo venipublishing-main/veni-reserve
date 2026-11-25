@@ -1,3 +1,4 @@
+import { workspaceSubjectError } from "../app/lib/product-access.server";
 import { afterEach, expect, it, vi } from "vitest";
 import { resolveWorkspace } from "../app/lib/workspace-context.server";
 const env = {
@@ -50,3 +51,25 @@ it("distinguishes an unavailable dependency from an empty membership list", asyn
     selected: null,
   });
 });
+
+it.each([
+  ["GET", null, id, undefined],
+  ["GET", "other", id, 403],
+  ["PUT", null, id, 428],
+  ["POST", "", id, 428],
+  ["PUT", "other", id, 403],
+  ["POST", id, undefined, 401],
+  ["PUT", id, id, undefined],
+] as const)(
+  "enforces the verified subject precondition %#",
+  (method, expected, subject, status) => {
+    const request = new Request(
+      "https://reserve.example/api/workspace/session",
+      {
+        method,
+        headers: expected === null ? {} : { "X-Reserve-Subject": expected },
+      },
+    );
+    expect(workspaceSubjectError(request, subject)?.status).toBe(status);
+  },
+);

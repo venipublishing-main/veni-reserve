@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { revalidateAvailability } from '../../app/lib/revalidate-availability.server.ts';
 import { fixtureOccupancy } from '../../tests/fixtures/occupancy.ts';
 import { fixturePlan, fixtureSource } from '../../tests/fixtures/location-constraints.ts';
-import { rpc, request, fixtureClock } from './fixture.mjs';
+import { revokeSession, rpc, fixtureClock } from './fixture.mjs';
 import { withBusiness } from './acceptance-fixture.mjs';
 
 await withBusiness(async ({target,token,locations,services,write,setZone,addPerson})=>{
@@ -71,7 +71,7 @@ await withBusiness(async ({target,token,locations,services,write,setZone,addPers
       assert.deepEqual(await read(selection,{},{[dependency]:undefined}),{ok:false,reason:'availability_unavailable'});
     const faulty=async()=>{throw Error('private upstream metadata');};
     assert.deepEqual(await read(any,{},{aggregate:faulty}),{ok:false,reason:'availability_unavailable'});
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+token}})).ok);
+    await revokeSession(token);
     for (const selection of [named,any]) assert.deepEqual(await read(selection),{ok:false,reason:'availability_unavailable'});
   });
 });

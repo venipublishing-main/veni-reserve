@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readNoPreferenceDay } from '../../app/lib/no-preference.server.ts';
 import { readAvailabilityDay, readServiceDay } from '../../app/lib/practitioner-schedule.server.ts';
-import { authorize, fixtureClock, catalogueRecord, createBusiness, createPractitioner, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { revokeSession, approveClient, withdrawClient, authorize, fixtureClock, catalogueRecord, createBusiness, createPractitioner, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient(), owner = await newUser();
 const token = await authorize(client,owner.token);
+approveClient(client);
 const {target,practitioner,member} = await createBusiness(token,'America/New_York');
 const otherStaff = await createPractitioner(token,target,'Second practitioner');
 const stranger = await newUser(), foreignToken = await authorize(client,stranger.token);
@@ -52,11 +53,11 @@ async function denied(response) {
 }
 const initial = extra();
 try {
+  withdrawClient(client);
   await test('unprovisioned client cannot add working coverage',async()=>{
     await denied(await save(initial));
   });
-  sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
-    language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+  approveClient(client);
   fixtureClock('2026-03-01T00:00:00Z');
   await ok(await rpc(token,'save_booking_defaults',{target,expected:1,notice:0,horizon:3650}));
   await test('admin opens only the selected Saturday; the persisted weekly schedule stays closed',async()=>{
@@ -185,7 +186,7 @@ try {
     sql(`begin isolation level serializable; update reserve.memberships set status='REVOKED' where id='${admin.membership}'; commit;`);
     await denied(await save(extra(),admin.credential)); await denied(await rpc(admin.credential,'read_availability_day',key));
     const second=await authorize(client,owner.token);
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+second}})).ok);
+    await revokeSession(second);
     await denied(await save(extra(),second)); await denied(await rpc(second,'read_availability_day',key));
     assert.equal((await request('/auth/v1/user/oauth/grants?client_id='+client.client_id,
       {method:'DELETE',headers:{Authorization:'Bearer '+owner.token}})).status,204);
@@ -193,5 +194,5 @@ try {
   });
 } finally {
   fixtureClock();
-  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+  withdrawClient(client);
 }

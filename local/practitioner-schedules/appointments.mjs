@@ -8,7 +8,7 @@ import { canonicalAppointmentOccupancy } from '../../app/lib/appointment-occupan
 import { unconnectedConstraints } from '../../app/lib/location-constraints.server.ts';
 import { revalidateAvailability } from '../../app/lib/revalidate-availability.server.ts';
 import { withBusiness } from './acceptance-fixture.mjs';
-import { authorize, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { revokeSession, authorize, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const table='reserve_internal.appointments', journal='reserve_internal.appointment_history';
 const states=['SCHEDULED','CHECKED_IN','IN_PROGRESS','COMPLETED','CANCELLED','NO_SHOW'];
@@ -191,7 +191,7 @@ await withBusiness(async ({target,owner,token,client,services,locations,addPerso
       "cross join unnest(array['SELECT','INSERT','UPDATE']) priv");
     assert.equal(columns,'f');
     const fresh=await authorize(client,owner.token);
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+fresh}})).ok);
+    await revokeSession(fresh);
     await denied(await raw(readArgs,fresh));
     // The authorised projection succeeds, but its configured source uses a revoked bearer.
     const result=await revalidateAvailability({...base,selection:named,start:when},{

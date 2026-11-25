@@ -1,6 +1,6 @@
 import process from 'node:process';
 import {dayReader} from '../published-catalogue/day-reader.mjs';
-import {approve,decision} from '../published-catalogue/fixture.mjs';
+import {approve,decision,withdrawDecision} from '../published-catalogue/fixture.mjs';
 import assert from 'node:assert/strict';
 import console from 'node:console';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +12,6 @@ import { catalogueRecord, createPractitioner, fixtureClock, ok, rpc, sql } from 
 import { at, audit, committed, fixedCommitClock, minute, withEngine } from './engine-fixture.mjs';
 
 const customerRead=process.argv.includes('--published')?dayReader(process.argv[2]):null;
-const previousAdapter=customerRead?sql("select pg_get_functiondef('reserve_internal.account_publish_entitlement(uuid)'::regprocedure)"):null;
 let publishedTenant;
 try {
 await fixedCommitClock(()=>withEngine(async e=>{
@@ -130,6 +129,6 @@ await fixedCommitClock(()=>withEngine(async e=>{
 }));
 } finally {
   if(publishedTenant)sql("delete from reserve_sample.publication where tenant_id='"+publishedTenant+"' and slug='parity-studio'");
-  if(previousAdapter)sql(previousAdapter);
+  if(publishedTenant)withdrawDecision(publishedTenant);
   await customerRead?.close();
 }

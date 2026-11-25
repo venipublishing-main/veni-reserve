@@ -1,9 +1,9 @@
-import { authorize, catalogueRecord, createBusiness, fixtureClock, newUser, ok, registerClient, rpc, sql, uuid } from './fixture.mjs';
+import { approveClient, withdrawClient, authorize, catalogueRecord, createBusiness, fixtureClock, newUser, ok, registerClient, rpc } from './fixture.mjs';
 
-// All writes use normal caller-token catalogue/schedule RPCs. Only the clock and approved
-// OAuth client are injected, in the loopback project guarded by fixture.mjs.
+// All writes use normal caller-token catalogue/schedule RPCs. The test clock and canonical client registry are configured in the loopback project guarded by fixture.mjs.
 export async function withBusiness(run, sharedClient) {
   const client = sharedClient ?? await registerClient(), owner = await newUser(), token = await authorize(client,owner.token);
+  approveClient(client);
   const {target} = await createBusiness(token,'UTC');
   const write = (name,args) => rpc(token,name,{target,...args}).then(ok);
   const record = (kind,key,attrs) => catalogueRecord(token,target,kind,key,attrs);
@@ -18,7 +18,6 @@ export async function withBusiness(run, sharedClient) {
     revision++;
   }
   try {
-    sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select client='"+uuid(client.client_id)+"'::uuid$$");
     fixtureClock('2026-03-01T00:00Z');
     await write('save_booking_defaults',{expected:1,notice:0,horizon:3650});
     const services = [], locations = [], people = [];
@@ -48,6 +47,6 @@ export async function withBusiness(run, sharedClient) {
     await run({target,token,client,owner,people,locations,services,write,setZone,addPerson});
   } finally {
     fixtureClock();
-    sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+    if (!sharedClient) withdrawClient(client);
   }
 }

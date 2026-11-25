@@ -3,6 +3,7 @@ import {
   accessStatus,
   workspaceRoute,
   workspacePath,
+  requiresWorkspaceReload,
   type WorkspaceTenant,
 } from "../app/lib/workspace-context";
 const id = "11111111-1111-4111-8111-111111111111";
@@ -55,4 +56,53 @@ describe("workspace deep links", () => {
       target: null,
       page: "customization",
     }));
+});
+
+describe("refreshing the authorized workspace", () => {
+  const tenant = scoped(["staff.read"]);
+  const initial = { selected: tenant, choices: [tenant] };
+  it("keeps an editor when choices, names, timezone or terminology change", () => {
+    const renamed = {
+      ...tenant,
+      name: "Renamed",
+      timezone: "Europe/London",
+      staffPlural: "Practitioners",
+    };
+    expect(
+      requiresWorkspaceReload(initial, {
+        selected: renamed,
+        choices: [renamed, { ...tenant, id: crypto.randomUUID() }],
+      }),
+    ).toBe(false);
+  });
+  it("keeps the editor across permitted setup and active transitions", () => {
+    expect(
+      requiresWorkspaceReload(
+        { selected: { ...tenant, status: "SETUP" }, choices: [tenant] },
+        initial,
+      ),
+    ).toBe(false);
+  });
+  it("keeps authorized editors when a capability is added", () => {
+    expect(
+      requiresWorkspaceReload(initial, {
+        ...initial,
+        selected: scoped(["staff.read", "services.read"]),
+      }),
+    ).toBe(false);
+  });
+  it.each(["suspension", "capability loss", "selected business change"])(
+    "retires editors on %s",
+    (reason) => {
+      const selected =
+        reason === "suspension"
+          ? { ...tenant, status: "SUSPENDED" as const }
+          : reason === "capability loss"
+            ? scoped([])
+            : { ...tenant, id: crypto.randomUUID() };
+      expect(
+        requiresWorkspaceReload(initial, { selected, choices: [selected] }),
+      ).toBe(true);
+    },
+  );
 });

@@ -28,11 +28,11 @@ The restricted executor operates under RLS. Read requires an enabled tenant, act
 
 ## Local verification
 
-With Node 24, the pinned pnpm, Docker and a Website checkout containing commit `aac1382f41dfb1e7bb8bf11d5ee1f74a6700d274`, run the following from Reserve. Use a fresh stack directory whose parent already exists.
+With Node 24, the pinned pnpm, Docker, Python 3, Website checked out at `6678951395e3fec86b5eaf8103df342cbd1ee57d` with full history and the Arcana preview checkout at `ae1c4929ce8d8aaa954eacfe9b4494bfb2924301`, run the following from Reserve. Use a fresh stack directory whose parent already exists.
 
 ```sh
 pnpm install --frozen-lockfile
-node local/practitioner-schedules/prepare.mjs /path/to/website /path/to/fresh-stack
+node local/practitioner-schedules/prepare.mjs /path/to/website /path/to/fresh-stack --complete /path/to/arcana
 pnpm exec supabase start --workdir /path/to/fresh-stack -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor
 node local/practitioner-schedules/accept.mjs /path/to/fresh-stack
 pnpm exec supabase db advisors --local --workdir /path/to/fresh-stack --type security --level warn --fail-on error

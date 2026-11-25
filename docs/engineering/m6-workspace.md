@@ -44,3 +44,31 @@ Return appointment ID, revision, authorized local time display, Location, servic
 | B. Independent same-tenant writes | At width 10, 12/40 commits and 28/40 exhausted retries | Capture fence wait and serialization failures for disjoint, overlapping, move/cancel and resource-sharing requests. Trial narrower deterministic locking in a separate candidate. Repeat the 40-request workload and prove no double booking, stale eligibility, partial evidence or idempotency regression under competing configuration updates. |
 
 Both workstreams require independent correctness, isolation, security and performance acceptance against their original workloads. Hosted release and pilot activation remain pending.
+
+## M6.2 preliminary review
+
+The shared workspace now requires `X-Reserve-Subject` on authenticated HTTP mutations, including bootstrap, new-request and browser sign-out. A missing precondition returns 428 and a different subject returns 403. For ordinary operations the server first verifies the live Reserve session. For browser-only sign-out it verifies the subject of the sealed origin-bound cookie so Account availability cannot prevent a local sign-out. A rejection leaves the browser's session and bootstrap receipt intact. Reads retain the optional consistency check. Clients obtain their own subject from the verified workspace session. The standalone M2 harness and the existing database RPC contracts have their original interfaces.
+
+The periodic and visibility-triggered authority read replaces the entire authorized choice list, selected display fields, terminology and lifecycle from the server. Changing a name, adding or withdrawing a different business, or gaining a capability keeps the active editor mounted. Losing active authority retires the document. Each in-flight or uncertain write remains associated with its original business and subject.
+
+Website PR #45 resolved the transaction-level product admission blocker. Today development awaits the integrated Reserve resumption review.
+
+## Integrated Reserve resumption review
+
+The regression baseline is Website [PR #45 at 6678951](https://github.com/venipublishing-main/venipublishing-website/pull/45/changes/6678951395e3fec86b5eaf8103df342cbd1ee57d). Its preparation script verifies the reviewed Website and Arcana foundation blobs, reads the twelve Reserve regression files from historical commit `4fed5e5a253ee04dcdcd9d99f2b0844bede637de`, then materializes Website’s canonical admission migration. Reserve verifies that its own twelve files still match, allowing only checkout line endings. The clean and populated runs compare the complete installed version list with the manifest.
+
+| Order | Source | Versions in application order |
+| --- | --- | --- |
+| 1–3 | Account foundation, privilege correction and Arcana | 20260903070000, 20260903071048, 20260903072229 |
+| 4–12 | Shared Reserve M2 | 20261117160650, 20261117160716, 20261117160729, 20261117160741, 20261117160759, 20261117160810, 20261117160831, 20261117160843, 20261117160855 |
+| 13–17 | Onboarding, Performance, Account publication and direct-session boundaries | 20261119075047, 20261119090000, 20261119091000, 20261120024423, 20261120025136 |
+| 18–23 | Reserve M3 | 20261121093212, 20261121100232, 20261121110943, 20261122021851, 20261122024248, 20261122105114 |
+| 24–26 | Reserve M4 | 20261123060707, 20261123064233, 20261123074920 |
+| 27–29 | Reserve M5 and workspace | 20261124081849, 20261124091352, 20261124181708 |
+| 30 | Website canonical product admission | 20261125035248 |
+
+The clean-install suites run after all thirty migrations. To exercise populated M4 and M5 upgrades, the separate upgrade rehearsal binds the historical schedule approval function to the exact Website registry-reader definition before seeding operator records. It applies the complete canonical migration last, with checks on existing rows, function identities, ACLs, settings revisions and audit history. The seven admission tests use genuine OAuth sessions. Synthetic grants, reader policies and fixture clocks live in the disposable test projects.
+
+The public HTTP suite withdraws its operator clients, checks the empty registry and denied private read, then verifies public commitment, recovery and principal attribution. Browser jobs exercise Reserve at three viewport sizes on the combined ledger and run Website’s Account disconnection suite on its independent eighteen-version baseline. The standalone database, Auth and PostgREST tests retain their separate installation. The workflow specifies the pinned dependencies and commands for each rehearsal. [CI workflow](../../.github/workflows/ci.yml)
+
+The review decision covers resumption of Today development. The original No Preference latency, same-tenant write contention and manual assistive-technology gates remain open.

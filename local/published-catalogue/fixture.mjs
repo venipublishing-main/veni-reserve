@@ -37,7 +37,7 @@ export function install() {
   );
   assert.equal(
     sql(
-      "select to_regnamespace('reserve_sample') is null and to_regprocedure('reserve_internal.account_publish_entitlement(uuid)') is null",
+      "select to_regnamespace('reserve_sample') is null and to_regprocedure('reserve_internal.account_publish_entitlement(uuid)') is not null",
     ),
     "t",
     "Fresh disposable database required",
@@ -69,39 +69,30 @@ export function install() {
   writeFileSync(keyFile, status.PUBLISHABLE_KEY);
 }
 
-// Only the loopback fixture can substitute the seven-field Account decision. There is no grant table or setter RPC.
+// Exercise the installed Account adapter with synthetic decisions. Revocation
+// and reapproval retain separate decision rows and use the existing booking fence.
+export function withdrawDecision(target) {
+  uuid(target);
+  sql(`begin;
+    update reserve_internal.operator_booking_gates set generation=generation+1 where tenant_id='${target}';
+    update veni_account_entitlements.reserve_publish_grants set revoked_at=now()
+      where business_id='${target}' and revoked_at is null;
+    commit`);
+}
+
 export function decision(target, fields = {}) {
-  assert.equal(
-    sql("select to_regnamespace('reserve_sample') is not null"),
-    "t",
-  );
-  const values = {
-    business_id: target,
-    product: "reserve",
-    capability: "publish",
-    basis: "free_pilot",
-    valid_from: "2020-01-01T00:00:00Z",
-    expires_at: "2099-01-01T00:00:00Z",
-    revoked_at: null,
-    ...fields,
-  };
-  const literal = (v) =>
-    v === null ? "null" : "'" + String(v).replaceAll("'", "''") + "'";
-  const args = Object.entries(values).map(
-    ([k, v]) =>
-      literal(v) +
-      "::" +
-      ({
-        business_id: "uuid",
-        product: "text",
-        capability: "text",
-        basis: "text",
-      }[k] ?? "timestamptz"),
-  );
-  sql(`begin; update reserve_internal.operator_booking_gates g set generation=g.generation+1 where exists(select from reserve_sample.publication p where p.tenant_id=g.tenant_id);
-    create or replace function reserve_internal.account_publish_entitlement(target uuid)
-    returns table(business_id uuid,product text,capability text,basis text,valid_from timestamptz,expires_at timestamptz,revoked_at timestamptz)
-    language sql stable security invoker set search_path='' as $$select ${args.join(",")} where target='${uuid(target)}'::uuid$$;commit`);
+  uuid(target);
+  const {basis='free_pilot', valid_from='2020-01-01Z', expires_at='2099-01-01Z', revoked_at=null} = fields;
+  assert.ok(Object.keys(fields).every(k => ['basis','valid_from','expires_at','revoked_at'].includes(k)));
+  const literal = value => value === null ? 'null' : "'" + value.replaceAll("'", "''") + "'";
+  sql(`begin;
+    update reserve_internal.operator_booking_gates set generation=generation+1 where tenant_id='${target}';
+    insert into veni_account_entitlements.organizations values ('${target}') on conflict do nothing;
+    insert into veni_account_entitlements.reserve_businesses values ('${target}','${target}') on conflict do nothing;
+    update veni_account_entitlements.reserve_publish_grants set revoked_at=now() where business_id='${target}' and revoked_at is null;
+    insert into veni_account_entitlements.reserve_publish_grants values
+      (gen_random_uuid(),'${target}','${target}',${literal(basis)},${literal(valid_from)},${literal(expires_at)},${literal(revoked_at)});
+    commit`);
 }
 export function approve(target, publishedSlug = slug) {
   assert([slug, "parity-studio"].includes(publishedSlug));
@@ -118,6 +109,7 @@ export async function seed(published = true) {
   const user = await newUser(),
     client = await registerClient(),
     token = await authorize(client, user.token);
+  sql(`insert into reserve_internal.oauth_clients values ('${uuid(client.client_id)}')`);
   const { target } = await createBusiness(token, "Africa/Johannesburg");
   await ok(
     await rpc(token, "save_tenant_business_settings", {
@@ -258,11 +250,6 @@ export async function seed(published = true) {
   };
 }
 export async function configureHours(f, publishedSlug = slug) {
-  sql(
-    "create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select client='" +
-      uuid(f.client.client_id) +
-      "'::uuid$$",
-  );
   const write = (op, args) =>
     rpc(f.token, op, { target: f.target, ...args }).then(ok);
   await write("save_booking_defaults", { expected: 2, notice: 0, horizon: 90 });

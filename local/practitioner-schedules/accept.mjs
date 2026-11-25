@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readPractitionerDay } from '../../app/lib/practitioner-schedule.server.ts';
-import { authorize, createBusiness, newUser, ok, registerClient, request, rpc, signIn, sql, uuid } from './fixture.mjs';
+import { revokeSession, approveClient, withdrawClient, authorize, createBusiness, newUser, ok, registerClient, request, rpc, signIn, sql } from './fixture.mjs';
 
 const client = await registerClient();
 const owner = await newUser(), admin = await newUser(), staff = await newUser(), outsider = await newUser();
 const ownerToken = await authorize(client,owner.token);
+approveClient(client);
 const {target,practitioner,member} = await createBusiness(ownerToken);
 const key = {target,practitioner};
 const adminMember = randomUUID(), staffMember = randomUUID();
@@ -34,13 +35,13 @@ const rules = {earliest:0,interval:15,bufferBeforeMinutes:0,bufferAfterMinutes:0
   locationPeriods:[{opens:0,closes:1440}],occupied:[]};
 const day = (date,token=ownerToken) => readPractitionerDay(args=>read(token,args),{...key,on_date:date},rules);
 
+withdrawClient(client);
 await test('unprovisioned client denied for read and save',async () => {
   await denied(await read(ownerToken)); await denied(await save(ownerToken,0));
 });
 try {
   // Privileged fixture configuration exists only on this explicitly identified disposable project.
-  sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
-    language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+  approveClient(client);
   await test('missing revision is a closed week even with an open location',async () => {
     const schedule = await ok(await read(ownerToken));
     assert.deepEqual(schedule.week,empty); assert.equal(schedule.revision,0);
@@ -136,13 +137,12 @@ try {
     for(const token of [sibling,owner.token]) {await denied(await read(token)); await denied(await save(token,3));}
   });
   await test('revoked sessions and withdrawn OAuth consent deny existing tokens',async () => {
-    const logout = await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+adminToken}});
-    assert.ok(logout.ok); await denied(await read(adminToken)); await denied(await save(adminToken,3));
+    await revokeSession(adminToken); await denied(await read(adminToken)); await denied(await save(adminToken,3));
     const revoked = await request('/auth/v1/user/oauth/grants?client_id='+client.client_id,
       {method:'DELETE',headers:{Authorization:'Bearer '+owner.token}});
     assert.equal(revoked.status,204); await denied(await read(ownerToken)); await denied(await save(ownerToken,3));
     assert.equal(count(),3);
   });
 } finally {
-  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+  withdrawClient(client);
 }

@@ -1,4 +1,4 @@
-// Run against a disposable Website + Reserve stack after all nine migrations.
+// Run against a disposable Website + Reserve stack after the full integrated ledger.
 // All test credentials are generated here and stay on the local machine.
 import { URL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -52,7 +52,7 @@ try {
     body: JSON.stringify({ name: 'Disposable Reserve ' + randomUUID(), redirect_uris: [callback],
       client_type: 'confidential', token_endpoint_auth_method: 'client_secret_basic' }) }), 'register');
   assert.match(client.client_id,/^[a-f0-9-]{36}$/);
-  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select client='"+client.client_id+"'::uuid$$");
+  sql(`insert into reserve_internal.oauth_clients values ('${client.client_id}')`);
   const vars = { SUPABASE_URL: provider, SUPABASE_PUBLISHABLE_KEY: state.PUBLISHABLE_KEY,
     VENI_ACCOUNT_MODE: 'shared', VENI_OAUTH_CLIENT_ID: client.client_id,
     VENI_OAUTH_CLIENT_SECRET: client.client_secret, VENI_OAUTH_COOKIE_KEY: randomBytes(32).toString('base64url') };
@@ -96,9 +96,32 @@ try {
     return { id:user.user.id,websiteToken:user.access_token,cookies: session + '; ' + cookie(r, 'vr_setup_request'), key: info.request_key };
   }
   const a = await signIn(), b = await signIn();
+  if (process.argv.includes('--account-compat')) {
+    const accountRequest = async (actor, path, body) => ok(await auth('/rest/v1/' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { ...json, Authorization: 'Bearer ' + actor.websiteToken },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), path);
+    assert.deepEqual(await accountRequest(a, 'profiles?select=id'), [{ id: a.id }]);
+    const cards = await accountRequest(a, 'arcana_cards?select=id&status=eq.pilot');
+    assert.ok(cards.length);
+    const reading = await accountRequest(a, 'rpc/save_arcana_single_card_reading', {
+      p_card_id: cards[0].id, p_question: 'Synthetic question', p_note: 'Loopback acceptance',
+    });
+    assert.deepEqual(await accountRequest(a, 'arcana_readings?select=id'), [{ id: reading }]);
+    assert.deepEqual(await accountRequest(b, 'arcana_readings?select=id'), []);
+    globalThis.console.log('PASS Website profile and Arcana private journal after the Reserve upgrade');
+  }
   const call = (actor, path, method = 'GET', body) => local('/api/workspace/' + path, {
-    method, headers: { ...json, Cookie: actor.cookies, Origin: app },
+    method, headers: { ...json, Cookie: actor.cookies, Origin: app, "X-Reserve-Subject":actor.id },
     body: body === undefined ? undefined : JSON.stringify(body) });
+  for (const path of ['new-request','bootstrap','logout']) {
+    for(const [subject,status] of [[null,428],[b.id,403]]){
+      const response=await local('/api/workspace/'+path,{method:'POST',headers:{...json,Cookie:a.cookies,Origin:app,...(subject?{'X-Reserve-Subject':subject}:{})},body:'{}'});
+      assert.equal(response.status,status,path);
+      assert.deepEqual(response.headers.getSetCookie(),[]);
+    }
+  }
   const create = () => call(a, 'bootstrap', 'POST', { request_key: a.key });
   const tenant = await ok(await create(), 'create');
   assert.ok(tenant.tenant_id);
@@ -138,7 +161,7 @@ try {
   assert.equal((await call(a, 'session')).status, 200);
   globalThis.console.log('PASS shared Worker OAuth, verified sessions, tenant bootstrap/retry, settings and all private catalogues');
 } finally {
-  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+  if (client?.client_id) sql(`delete from reserve_internal.oauth_clients where client_id='${client.client_id}'`);
   server?.kill();
   if (ownsVars) unlinkSync('.dev.vars');
   if (client?.client_id) await auth(clientPath + '/' + client.client_id, { method: 'DELETE', headers: admin });

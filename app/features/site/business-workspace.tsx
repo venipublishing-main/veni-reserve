@@ -13,7 +13,7 @@ export function BusinessWorkspace({ local = false, children }: { local?: boolean
   const [selected, setSelected] = useState(""), [profile, setProfile] = useState(local ? { ...defaults, display_name: "Fictional local business" } : defaults), [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [loaded, setLoaded] = useState(false);
   async function api<T>(path: string, method = "GET", body?: unknown) {
-    const response = await fetch(`${apiBase}${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const response = await fetch(`${apiBase}${path}`, { method, headers: { "Content-Type": "application/json", ...(!local && session ? { "X-Reserve-Subject": session.user.id } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const value = await response.json();
     if (!response.ok) throw new Error(response.status === 401 ? "Sign in again." : response.status === 409 ? "Conflict: reload saved settings, or retry creation with the same request. Your unsaved input remains here." : "Request rejected or unavailable. Refresh membership/session; retry creation with the same request.");
     return value as T;
@@ -27,7 +27,7 @@ export function BusinessWorkspace({ local = false, children }: { local?: boolean
       setSession(null);
       setSelected("");
     } else {
-      const response = await fetch(apiBase + "/logout", { method: "POST" });
+      const response = await fetch(apiBase + "/logout", { method: "POST", headers: { "X-Reserve-Subject": session?.user.id ?? "" } });
       if (!response.ok) throw new Error("Sign-out failed. Try again.");
       window.location.assign("/");
     }

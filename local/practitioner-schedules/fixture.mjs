@@ -38,6 +38,26 @@ export async function ok(response) {
   assert.ok(!body.error,body.error);
   return body;
 }
+// Only this loopback fixture provisions or withdraws its own synthetic client.
+export function approveClient(client) {
+  sql(`insert into reserve_internal.oauth_clients(client_id) values ('${uuid(client.client_id)}') on conflict do nothing`);
+}
+
+export function withdrawClient(client) {
+  sql(`delete from reserve_internal.oauth_clients where client_id='${uuid(client.client_id)}'`);
+}
+// GoTrue v2.198.0 reserves account logout for direct sessions. Model provider
+// removal of one real session without withdrawing another session's consent.
+export async function revokeSession(token) {
+  const logout = await request('/auth/v1/logout?scope=local', {method:'POST',headers:{Authorization:'Bearer '+token}});
+  assert.equal(logout.status,403);
+  assert.equal((await logout.json()).error_code,'no_authorization');
+  const claims = JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
+  const id = uuid(claims.session_id);
+  assert.equal(sql(`delete from auth.sessions where id='${id}' and user_id='${uuid(claims.sub)}'
+    and oauth_client_id='${uuid(claims.client_id)}' returning id`), id);
+}
+
 export async function registerClient() {
   return ok(await post('/auth/v1/admin/oauth/clients',{name:'Synthetic Reserve '+randomUUID(),redirect_uris:[callback],
     client_type:'confidential',token_endpoint_auth_method:'client_secret_basic'},

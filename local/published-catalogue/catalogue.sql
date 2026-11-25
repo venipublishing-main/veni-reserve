@@ -27,19 +27,29 @@ revoke all on reserve_sample.publication from public,anon,authenticated,service_
 grant select on reserve_sample.publication to reserve_sample_catalogue_reader;
 create policy reader on reserve_sample.publication for select to reserve_sample_catalogue_reader using(true);
 
--- Matches PR #37 exactly. Never replace an installed Account adapter. The guarded fixture
--- supplies a synthetic decision only in this disposable database, independently of the page.
-create function reserve_internal.account_publish_entitlement(target uuid)
-returns table(business_id uuid,product text,capability text,basis text,valid_from timestamptz,expires_at timestamptz,revoked_at timestamptz)
-language sql stable security invoker set search_path='' as $$
-  select null::uuid,null::text,null::text,null::text,null::timestamptz,null::timestamptz,null::timestamptz where false
-$$;
-revoke all on function reserve_internal.account_publish_entitlement(uuid) from public,anon,authenticated,service_role;
+-- Local publication reader may evaluate the existing Account decision only for
+-- a synthetic business that has an explicit publication row.
+grant usage on schema veni_account_entitlements to reserve_sample_catalogue_reader;
+grant select on veni_account_entitlements.reserve_publish_grants to reserve_sample_catalogue_reader;
+create policy sample_published_decision on veni_account_entitlements.reserve_publish_grants
+  for select to reserve_sample_catalogue_reader using (
+    exists (select from reserve_sample.publication where tenant_id=business_id));
 grant execute on function reserve_internal.account_publish_entitlement(uuid) to reserve_sample_catalogue_reader;
 
 grant select(tenant_id),delete on reserve_sample.publication to reserve_sample_catalogue_invalidator;
 create policy invalidate_read on reserve_sample.publication for select to reserve_sample_catalogue_invalidator using(pg_trigger_depth()>0);
 create policy invalidate_write on reserve_sample.publication for delete to reserve_sample_catalogue_invalidator using(pg_trigger_depth()>0);
+-- Evaluate the reader contract also for values the canonical adapter cannot emit.
+create function reserve_sample.qualifies_for_publication(target uuid,business uuid,product text,capability text,
+  basis text,valid_from timestamptz,expires_at timestamptz,revoked_at timestamptz,decision_time timestamptz)
+returns boolean language sql immutable security invoker set search_path='' as $$
+  select coalesce(business=target and product='reserve' and capability='publish' and basis in ('subscription','free_pilot')
+    and revoked_at is null and isfinite(valid_from) and isfinite(expires_at)
+    and valid_from<=decision_time and decision_time<expires_at,false)
+$$;
+revoke all on function reserve_sample.qualifies_for_publication(uuid,uuid,text,text,text,timestamptz,timestamptz,timestamptz,timestamptz) from public,anon,authenticated,service_role;
+grant execute on function reserve_sample.qualifies_for_publication(uuid,uuid,text,text,text,timestamptz,timestamptz,timestamptz,timestamptz) to reserve_sample_catalogue_reader;
+
 create function reserve_sample.invalidate_publication() returns trigger language plpgsql security definer set search_path='' as $$
 begin
   if tg_table_name='tenants' then
@@ -111,9 +121,8 @@ begin
   if not found then return null; end if;
 
   decision_time:=clock_timestamp();
-  select max(e.expires_at) into entitlement_until from reserve_internal.account_publish_entitlement(pub.tenant_id) e where e.business_id=pub.tenant_id and e.product='reserve'
-    and e.capability='publish' and e.basis in ('subscription','free_pilot') and e.revoked_at is null and isfinite(e.valid_from) and isfinite(e.expires_at)
-    and e.valid_from<=decision_time and decision_time<e.expires_at;
+  select max(e.expires_at) into entitlement_until from reserve_internal.account_publish_entitlement(pub.tenant_id) e where reserve_sample.qualifies_for_publication(pub.tenant_id,e.business_id,e.product,e.capability,
+       e.basis,e.valid_from,e.expires_at,e.revoked_at,decision_time);
   if entitlement_until is null then return null; end if;
 
   -- Tenant-leading indexes bound this local catalogue envelope. An oversized publication is unavailable in full.
