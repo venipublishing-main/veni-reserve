@@ -186,6 +186,9 @@ jobs:
           stack="$RUNNER_TEMP/reserve-m32"
           node local/practitioner-schedules/prepare.mjs .tmp/website "$stack" --${{ matrix.mode }}
           pnpm exec supabase start --workdir "$stack" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
+      - name: Install Today candidate after verified canonical ledger
+        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Populate and rehearse historical upgrades through canonical admission
         if: matrix.mode == 'through-m42'
         run: node local/practitioner-schedules/populated-replay.mjs "$RUNNER_TEMP/reserve-m32"
@@ -244,11 +247,12 @@ jobs:
         run: |
           stack="$RUNNER_TEMP/reserve-m32"
           docker exec supabase_db_${{ matrix.project }} psql -XAtq -U postgres -c 'select version from supabase_migrations.schema_migrations order by version' > "$stack/installed"
-          diff -u "$stack/expected-versions" "$stack/installed"
+          cp "$stack/expected-versions" "$stack/expected-final"
+          if [[ "${{ matrix.mode }}" == complete || "${{ matrix.mode }}" == workspace ]]; then
+            echo 20261125063000 >> "$stack/expected-final"
+          fi
+          diff -u "$stack/expected-final" "$stack/installed"
           cat "$stack/installed"
-      - name: Install Today candidate after verified canonical ledger
-        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
-        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify agenda authorization, bounds, query plans and latency
         if: matrix.mode == 'complete'
         run: node local/workspace/agenda-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
