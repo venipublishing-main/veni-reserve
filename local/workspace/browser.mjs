@@ -44,6 +44,26 @@ export async function workspaceBrowser({
     txn(
       `delete from reserve.membership_roles where membership_id='${member}';insert into reserve.membership_roles(membership_id,role_id) values('${member}','${role(n)}')`,
     );
+  const refreshAuthority = async () => {
+    const verified = page.waitForResponse(
+      (r) => r.url().endsWith("/context") && r.request().method() === "GET",
+    );
+    await page.evaluate(() =>
+      globalThis.document.dispatchEvent(
+        new globalThis.Event("visibilitychange"),
+      ),
+    );
+    assert.equal((await verified).status(), 200);
+  };
+  async function refreshChoice(status) {
+    txn(
+      `update reserve.memberships set status='${status}' where id='${member}'`,
+    );
+    await refreshAuthority();
+    await select().waitFor({
+      state: status === "ACTIVE" ? "visible" : "detached",
+    });
+  }
   try {
     await authenticate(page, a);
     await heading("Business overview");
@@ -54,6 +74,8 @@ export async function workspaceBrowser({
     txn(
       `insert into reserve.memberships(id,tenant_id,user_id,status) values('${member}','${second}','${a.id}','ACTIVE');insert into reserve.membership_roles(membership_id,role_id) values('${member}','${role(3)}')`,
     );
+    await refreshAuthority();
+    await select().waitFor();
     await visit(app + "/app");
     await heading("Choose a business");
     await select().selectOption(first);
@@ -98,6 +120,31 @@ export async function workspaceBrowser({
     await visit(path(first, "settings"));
     const field = page.getByLabel("display name");
     await field.fill("Unsaved practice");
+    await refreshChoice("REVOKED");
+    assert.equal(await field.inputValue(), "Unsaved practice");
+    await refreshChoice("ACTIVE");
+    assert.equal(await field.inputValue(), "Unsaved practice");
+    const settingsPath = "tenants/" + second + "/settings";
+    const originalSettings = await (await call(b, settingsPath)).json();
+    const rename = async (name, revision) => {
+      const result = await call(b, settingsPath, "PUT", {
+        expected_revision: revision,
+        settings: { ...originalSettings.settings, display_name: name },
+      });
+      assert.equal(result.status, 200);
+      return (await result.json()).revision;
+    };
+    const renamedRevision = await rename(
+      "Renamed practice",
+      originalSettings.revision,
+    );
+    await refreshAuthority();
+    await select()
+      .getByRole("option", { name: "Renamed practice" })
+      .waitFor({ state: "attached" });
+    assert.equal(await field.inputValue(), "Unsaved practice");
+    await rename("Second practice", renamedRevision);
+    await refreshAuthority();
     await select().selectOption(second);
     await page.getByRole("alertdialog").waitFor();
     await page.getByRole("button", { name: "Continue editing" }).click();
@@ -116,6 +163,30 @@ export async function workspaceBrowser({
       (await call(a, "tenants/" + second + "/settings")).status,
       404,
     );
+    const otherTab = await ctx.newPage();
+    await authenticate(otherTab, b);
+    for (const endpoint of ["new-request", "logout"]) {
+      const stale = await page.request.post(
+        app + "/api/workspace/" + endpoint,
+        {
+          headers: { Origin: app, "X-Reserve-Subject": a.id },
+          maxRedirects: 0,
+        },
+      );
+      assert.equal(stale.status(), 403);
+      assert.ok(!stale.headers()["set-cookie"]);
+    }
+    assert.equal(
+      (
+        await otherTab.request.get(app + "/api/workspace/context", {
+          headers: { "X-Reserve-Subject": b.id },
+        })
+      ).status(),
+      200,
+    );
+    await otherTab.close();
+    await authenticate(page, a);
+
     await visit(path(first));
     await page.route(
       path(second),
@@ -175,6 +246,9 @@ export async function workspaceBrowser({
     );
     await page.getByRole("button", { name: "Save business settings" }).click();
     await committed;
+    await refreshChoice("REVOKED");
+    await refreshChoice("ACTIVE");
+    await page.getByText("Saving in this business…").waitFor();
     await select().selectOption(second);
     assert.equal(page.url(), path(first, "settings"));
     unlock();
@@ -200,6 +274,9 @@ export async function workspaceBrowser({
       { times: 1 },
     );
     await page.getByRole("button", { name: "Save business settings" }).click();
+    await heading("Save outcome unconfirmed");
+    await refreshChoice("REVOKED");
+    await refreshChoice("ACTIVE");
     await heading("Save outcome unconfirmed");
     await select().selectOption(second);
     assert.equal(page.url(), path(first, "settings"));
@@ -272,6 +349,9 @@ export async function workspaceBrowser({
     );
     console.log(
       "PASS lost write response and scoped revision readback, logout during delayed read, Account session expiry, consent withdrawal, database outage",
+    );
+    console.log(
+      "PASS verified selector removal and addition during dirty, pending and uncertain writes; second-tab identity preserved",
     );
     assert.deepEqual(errors, []);
     console.log(

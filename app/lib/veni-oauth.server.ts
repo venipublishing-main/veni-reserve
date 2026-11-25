@@ -241,5 +241,10 @@ export function createReserveOAuth(config: ReserveOAuthConfig, { fetcher = fetch
     const receiptName = (secure ? "__Host-" : "") + "vr_setup_request";
     return redirect("/", [cookie(SESSION, "", 0), cookie(TX, "", 0), cookie(receiptName, "", 0)]);
   }
-  return { begin, callback, currentSession, signOut };
+  // Browser sign-out must work during an Account outage. Open only the sealed,
+  // origin-bound cookie to identify which local session may be cleared.
+  async function browserSubject(request: Request) {
+    return (await sessionFromCookie(request))?.subject;
+  }
+  return { begin, callback, currentSession, browserSubject, signOut };
 }

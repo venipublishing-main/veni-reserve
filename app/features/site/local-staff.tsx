@@ -65,7 +65,7 @@ export function LocalStaff({tenantId,defaultCurrency,apiBase,eligibility=true}:P
       setMessage("Cannot load Staff and eligibility. Check the provider and permissions.");}});
     return ()=>{cancelled=true;};
     // Parent remounts for each selected Tenant.
-  },[tenantId]);
+  },[tenantId,eligibility]);
   function selectStaff(s:SavedStaff){
     setChosenStaff(s.staff_id);setStaffRevision(s.revision);setDraft(editableStaff(s));setMessage("");
   }

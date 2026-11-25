@@ -97,8 +97,15 @@ try {
   }
   const a = await signIn(), b = await signIn();
   const call = (actor, path, method = 'GET', body) => local('/api/workspace/' + path, {
-    method, headers: { ...json, Cookie: actor.cookies, Origin: app },
+    method, headers: { ...json, Cookie: actor.cookies, Origin: app, "X-Reserve-Subject":actor.id },
     body: body === undefined ? undefined : JSON.stringify(body) });
+  for (const path of ['new-request','bootstrap','logout']) {
+    for(const [subject,status] of [[null,428],[b.id,403]]){
+      const response=await local('/api/workspace/'+path,{method:'POST',headers:{...json,Cookie:a.cookies,Origin:app,...(subject?{'X-Reserve-Subject':subject}:{})},body:'{}'});
+      assert.equal(response.status,status,path);
+      assert.deepEqual(response.headers.getSetCookie(),[]);
+    }
+  }
   const create = () => call(a, 'bootstrap', 'POST', { request_key: a.key });
   const tenant = await ok(await create(), 'create');
   assert.ok(tenant.tenant_id);

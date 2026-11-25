@@ -44,3 +44,11 @@ Return appointment ID, revision, authorized local time display, Location, servic
 | B. Independent same-tenant writes | At width 10, 12/40 commits and 28/40 exhausted retries | Capture fence wait and serialization failures for disjoint, overlapping, move/cancel and resource-sharing requests. Trial narrower deterministic locking in a separate candidate. Repeat the 40-request workload and prove no double booking, stale eligibility, partial evidence or idempotency regression under competing configuration updates. |
 
 Both workstreams require independent correctness, isolation, security and performance acceptance against their original workloads. Hosted release and pilot activation remain pending.
+
+## M6.2 preliminary review
+
+The shared workspace now requires `X-Reserve-Subject` on authenticated HTTP mutations, including bootstrap, new-request and browser sign-out. A missing precondition returns 428 and a different subject returns 403. For ordinary operations the server first verifies the live Reserve session. For browser-only sign-out it verifies the subject of the sealed origin-bound cookie so Account availability cannot prevent a local sign-out. A rejection leaves the browser's session and bootstrap receipt intact. Reads retain the optional consistency check. Clients obtain their own subject from the verified workspace session. The standalone M2 harness and the existing database RPC contracts have their original interfaces.
+
+The periodic and visibility-triggered authority read replaces the entire authorized choice list, selected display fields, terminology and lifecycle from the server. Changing a name, adding or withdrawing a different business, or gaining a capability keeps the active editor mounted. Losing active authority retires the document. Each in-flight or uncertain write remains associated with its original business and subject.
+
+Today development is paused at the preliminary security review gate. Website and Account engineering must review how the shared workspace enforces product admission within configuration-write transactions. This preliminary patch adds no migration or agenda endpoint.

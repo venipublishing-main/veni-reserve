@@ -12,7 +12,7 @@ import { useWorkspaceDocument } from "./use-workspace-document";
 import "./workspace.css";
 
 export function WorkspaceShell({
-  context,
+  context: initialContext,
   subject,
   page,
 }: {
@@ -20,8 +20,9 @@ export function WorkspaceShell({
   subject: string;
   page: string;
 }) {
+  const [context, setContext] = useState(initialContext);
   const tenant = context.selected,
-    guard = useWorkspaceDocument(context, subject),
+    guard = useWorkspaceDocument(initialContext, subject, setContext),
     [drawer, setDrawer] = useState(false);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);

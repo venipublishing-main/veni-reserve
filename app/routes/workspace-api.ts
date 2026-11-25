@@ -1,7 +1,12 @@
 import { env } from "cloudflare:workers";
 import type { LoaderFunctionArgs } from "react-router";
 import { reserveAccount } from "../lib/reserve-account.server";
-import { privateHeaders, unavailable } from "../lib/product-access.server";
+import {
+  privateHeaders,
+  rejectAccountWrite,
+  unavailable,
+  workspaceSubjectError,
+} from "../lib/product-access.server";
 import {
   resolveWorkspace,
   workspaceRpc,
@@ -22,13 +27,22 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   )
     return error("origin_required", 403);
   const path = "/" + params["*"];
-  if (path === "/logout") return account.signOut(request);
+  const logout = path === "/logout";
   try {
+    if (logout) {
+      const fault = workspaceSubjectError(
+        request,
+        await account.browserSubject(request),
+      );
+      return fault
+        ? rejectAccountWrite(request, error(fault.error, fault.status))
+        : account.signOut(request);
+    }
     const session = await account.currentSession(request, true);
     if (!session) return error("unauthenticated", 401);
-    const expected = request.headers.get("X-Reserve-Subject");
-    if (expected && expected !== session.id)
-      return error("session_changed", 403);
+    const fault = workspaceSubjectError(request, session.id);
+    if (fault)
+      return rejectAccountWrite(request, error(fault.error, fault.status));
     const secure = url.protocol === "https:";
     const name = secure ? "__Host-vr_setup_request" : "vr_setup_request";
     const receipts = (request.headers.get("Cookie") ?? "")

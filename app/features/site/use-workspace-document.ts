@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { type WorkspaceContext } from "../../lib/workspace-context";
+import {
+  requiresWorkspaceReload,
+  type WorkspaceContext,
+} from "../../lib/workspace-context";
 
 // Each scoped navigation obtains a fresh server-rendered document. The old
 // document is retired synchronously, before a late read can update its editor.
 export function useWorkspaceDocument(
   context: WorkspaceContext,
   subject: string,
+  updateContext: (value: WorkspaceContext) => void,
 ) {
   const tenant = context.selected?.id,
     root = "/api/workspace",
     prefix = root + "/tenants/" + tenant + "/";
   const journal = "reserve.workspace.pending." + subject + "." + tenant;
+  const verifiedContext = useRef(context);
   const life = useRef({
     retired: false,
     controller: new AbortController(),
@@ -213,13 +218,15 @@ export function useWorkspaceDocument(
         const next = (await r.json()) as WorkspaceContext;
         if (
           !state.retired &&
-          (next.selected?.id !== context.selected?.id ||
-            next.selected?.status !== context.selected?.status ||
-            JSON.stringify(next.selected?.capabilities) !==
-              JSON.stringify(context.selected?.capabilities))
+          requiresWorkspaceReload(verifiedContext.current, next)
         ) {
           // Identity, lifecycle and permissions take priority over browser state.
           retire(window.location.href, true);
+        } else if (!state.retired) {
+          // Replace every display field and choice from this verified read. Keep
+          // the current editor and its write journal mounted in the same scope.
+          verifiedContext.current = next;
+          updateContext(next);
         }
       } catch {
         if (!state.retired) retire(window.location.href, true);
@@ -266,7 +273,14 @@ export function useWorkspaceDocument(
   }
   async function signOut() {
     try {
-      const r = await fetch(root + "/logout", { method: "POST" });
+      const r = await fetch(root + "/logout", {
+        method: "POST",
+        headers: { "X-Reserve-Subject": subject },
+      });
+      if (r.status === 401 || r.status === 403) {
+        retire("/app", true);
+        return;
+      }
       if (r.ok) {
         localStorage.setItem("reserve.workspace.signout", crypto.randomUUID());
         retire("/", true);
