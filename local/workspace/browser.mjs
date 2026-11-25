@@ -1,3 +1,4 @@
+import {agendaBrowser} from "./agenda-browser.mjs";
 import assert from "node:assert/strict";
 import process from "node:process";
 import console from "node:console";
@@ -82,6 +83,7 @@ export async function workspaceBrowser({
     await heading("Choose a business");
     await select().selectOption(first);
     await page.waitForURL(path(first));
+    await agendaBrowser({page,sql,a,first,second,path,out});
     for (const [name, viewport] of [
       ["desktop", { width: 1280, height: 860 }],
       ["tablet", { width: 768, height: 1024 }],
@@ -167,6 +169,9 @@ export async function workspaceBrowser({
     );
     const otherTab = await ctx.newPage();
     await authenticate(otherTab, b);
+    const staleAgenda = await page.request.get(app+"/api/workspace/tenants/"+first+"/agenda",{headers:{"X-Reserve-Subject":a.id}});
+    assert.equal(staleAgenda.status(),403);
+    assert.equal((await staleAgenda.json()).items,undefined);
     for (const endpoint of ["new-request", "logout"]) {
       const stale = await page.request.post(
         app + "/api/workspace/" + endpoint,

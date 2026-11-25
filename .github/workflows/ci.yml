@@ -197,9 +197,6 @@ jobs:
         run: |
           npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
           .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
-      - name: Verify responsive workspace, Reserve and Arcana sessions
-        if: matrix.mode == 'workspace'
-        run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
       - uses: actions/checkout@v4
         if: matrix.mode == 'disconnect'
         with:
@@ -249,6 +246,22 @@ jobs:
           docker exec supabase_db_${{ matrix.project }} psql -XAtq -U postgres -c 'select version from supabase_migrations.schema_migrations order by version' > "$stack/installed"
           diff -u "$stack/expected-versions" "$stack/installed"
           cat "$stack/installed"
+      - name: Install Today candidate after verified canonical ledger
+        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Verify agenda authorization, bounds, query plans and latency
+        if: matrix.mode == 'complete'
+        run: node local/workspace/agenda-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Verify responsive workspace, Reserve and Arcana sessions
+        if: matrix.mode == 'workspace'
+        run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
+      - name: Retain synthetic Today screenshots
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: today-dashboard
+          path: .tmp/workspace-edge/today-*.png
+          if-no-files-found: error
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()

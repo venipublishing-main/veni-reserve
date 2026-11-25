@@ -11,6 +11,7 @@ import {
   resolveWorkspace,
   workspaceRpc,
 } from "../lib/workspace-context.server";
+import { agendaQuery, projectAgenda } from "../lib/today-agenda";
 import { tenantIdPattern } from "../lib/workspace-context";
 import { tenantWorkspace } from "../lib/tenant-workspace.server";
 
@@ -74,6 +75,27 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
+    if (scoped && parts.length === 4 && parts[3] === "agenda") {
+      if (request.method !== "GET") return error("method_unavailable", 405);
+      const query = agendaQuery(url.searchParams);
+      if (!query) return error("invalid_query", 400);
+      const response = await workspaceRpc(env, session.token, "today_agenda", {
+        target: parts[2],
+        ...query,
+      });
+      if (!response.ok) return error("dependency_unavailable", 503);
+      const value = await response.json();
+      const code =
+        value && typeof value === "object" && "error" in value
+          ? value.error
+          : null;
+      if (code === "access_denied") return error("access_denied", 403);
+      if (code === "staff_link_required" || code === "location_unavailable")
+        return error(code, 422);
+      if (code === "invalid_query") return error("invalid_query", 400);
+      if (code) return error("dependency_unavailable", 503);
+      return Response.json(projectAgenda(value), { headers: privateHeaders });
+    }
     if (request.body) {
       if (
         request.headers.get("Content-Type")?.split(";")[0].trim() !==

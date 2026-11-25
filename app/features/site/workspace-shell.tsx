@@ -9,6 +9,7 @@ import {
 import { WorkspaceRequest } from "./workspace-request";
 import { Bootstrap, WorkspaceEditor } from "./workspace-editors";
 import { useWorkspaceDocument } from "./use-workspace-document";
+import { TodayAgenda } from "./today-agenda";
 import "./workspace.css";
 
 export function WorkspaceShell({
@@ -169,7 +170,7 @@ export function WorkspaceShell({
           </nav>
           <main id="workspace-main" tabIndex={-1}>
             <h1>{title}</h1>
-            {tenant && (
+            {tenant && (page !== "today" || restricted) && (
               <p className="ws-context">
                 {tenant.status} · {tenant.timezone ?? "Timezone unconfigured"}
               </p>
@@ -244,6 +245,11 @@ export function WorkspaceShell({
                   This business is {tenant.status.toLowerCase()}. Configuration
                   and operations are restricted.
                 </p>
+              ) : tenant && page === "today" ? (
+                <TodayAgenda
+                  key={subject + tenant.id + tenant.timezone}
+                  tenant={tenant}
+                />
               ) : tenant && page !== "overview" ? (
                 <WorkspaceEditor tenant={tenant} page={page} />
               ) : (

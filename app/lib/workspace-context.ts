@@ -29,7 +29,6 @@ export const destinations: Destination[] = [
     label: "Today",
     group: "Operate",
     any: ["appointments.read_all", "appointments.read_own"],
-    staged: true,
   },
   {
     id: "calendar",
