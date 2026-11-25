@@ -10,7 +10,7 @@ import { canonicalAppointmentOccupancy } from '../../app/lib/appointment-occupan
 import { unconnectedConstraints } from '../../app/lib/location-constraints.server.ts';
 import { revalidateAvailability } from '../../app/lib/revalidate-availability.server.ts';
 import { withBusiness } from './acceptance-fixture.mjs';
-import { authorize, catalogueRecord, createBusiness, createPractitioner, fixtureClock, newUser, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { revokeSession, authorize, catalogueRecord, createBusiness, createPractitioner, fixtureClock, newUser, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const schema='reserve_internal.', minute=60000;
 const tables=['appointments','booking_participants','appointment_history','operator_booking_requests','appointment_outbox'];
@@ -269,7 +269,7 @@ await withBusiness(async({target,token,client,owner,locations,services,addPerson
     const fn='reserve_internal.create_operator_appointment(uuid,uuid,uuid,bigint,text,uuid,uuid,uuid)';
     assert.equal(sql(`select has_function_privilege('anon','${fn}','execute') or has_function_privilege('service_role','${fn}','execute')`),'f');
     const fresh=await authorize(client,owner.token);
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+fresh}})).ok);
+    await revokeSession(fresh);
     await refused(q,'unauthorized',fresh);
     assert.equal((await request('/auth/v1/user/oauth/grants?client_id='+client.client_id,
       {method:'DELETE',headers:{Authorization:'Bearer '+owner.token}})).status,204);

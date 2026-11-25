@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readNoPreferenceDay } from '../../app/lib/no-preference.server.ts';
-import { authorize, fixtureClock, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { revokeSession, approveClient, withdrawClient, authorize, fixtureClock, catalogueRecord, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient();
 const owner = await newUser();
 const token = await authorize(client,owner.token);
+approveClient(client);
 const {target} = await createBusiness(token,'UTC');
 const catalogue = (...args) => catalogueRecord(token,target,...args);
 const service = catalogue('service','service',{name:'Synthetic session',description:null,category:null,duration_minutes:30,
@@ -54,11 +55,11 @@ async function assignRole(role) {
 const a = await person('Alpha',10), b = await person('Beta',20);
 const serviceLocation = link('SERVICE_LOCATION',null,service.id,location.id);
 try {
+  withdrawClient(client);
   await test('empty client registry denies aggregate access before discovery',async()=>{
     await denied(await raw(key));
   });
-  sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
-    language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+  approveClient(client);
   fixtureClock('2026-03-01T00:00:00Z');
   await ok(await rpc(token,'save_booking_defaults',{target,expected:1,notice:0,horizon:3650}));
 
@@ -200,7 +201,7 @@ try {
     sql(`begin isolation level serializable; update reserve.memberships set status='REVOKED' where id='${reception.membership}'; commit;`);
     await denied(await raw(key,reception.credential));
     const second=await authorize(client,owner.token);
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+second}})).ok);
+    await revokeSession(second);
     await denied(await raw(key,second)); await ok(await raw(key));
     let resolutions=0;
     const observe=async()=>{resolutions++; throw new Error('Unexpected lookup');};
@@ -214,5 +215,5 @@ try {
   });
 } finally {
   fixtureClock();
-  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+  withdrawClient(client);
 }

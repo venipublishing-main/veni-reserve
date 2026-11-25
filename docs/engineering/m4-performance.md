@@ -46,7 +46,7 @@ The separate M4.4 compact run used Linux 7.0.0-1014-aws, a four-CPU Intel Xeon 6
 
 ## Reproduce
 
-Use the pinned Website checkout at `aac1382f41dfb1e7bb8bf11d5ee1f74a6700d274`, the repo's pinned Node/pnpm/Supabase tooling and an unused disposable stack directory. The [CI workflow](../../.github/workflows/ci.yml) gives the exact install, configuration, local startup, data-preserving upgrade and teardown commands. The integration suites change the disposable approved-client predicate and clock and must run sequentially within the same stack.
+Use the pinned Website checkout at `6678951395e3fec86b5eaf8103df342cbd1ee57d`, the repo's pinned Node/pnpm/Supabase tooling and an unused disposable stack directory. The [CI workflow](../../.github/workflows/ci.yml) gives the exact install, configuration, local startup, data-preserving upgrade and teardown commands. The integration suites provision and withdraw synthetic clients in the Website registry and set the fixture clock and must run sequentially within the same stack.
 
 ```sh
 node local/practitioner-schedules/engine-acceptance.mjs "$stack"

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { changeOperatorAppointment } from '../../app/lib/operator-appointment.server.ts';
 import { submitOperatorBooking } from '../../app/lib/operator-booking.server.ts';
 import { withBusiness } from './acceptance-fixture.mjs';
-import { authorize, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { revokeSession, authorize, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const schema='reserve_internal.';
 const minute=60_000;
@@ -229,7 +229,7 @@ await withBusiness(async ({target,token,client,owner,locations,services,addPerso
       from unnest(array['anon','authenticated','service_role']) r cross join unnest(array['appointments','appointment_history','appointment_mutation_receipts','appointment_outbox']) t`),'f');
     assert.equal(sql(`select has_function_privilege('authenticated','reserve_internal.change_appointment(uuid,uuid,integer,uuid,text,uuid,uuid,bigint,text,uuid,text)','EXECUTE')`),'f');
     const fresh=await authorize(client,owner.token);
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+fresh}})).ok);
+    await revokeSession(fresh);
     await refused(cancel(id,rev),'unauthorized',fresh);
     const committed=confirm(id,rev,'DECLINED'); await saved(committed);
     assert.equal((await request('/auth/v1/user/oauth/grants?client_id='+client.client_id,{method:'DELETE',headers:{Authorization:'Bearer '+owner.token}})).status,204);

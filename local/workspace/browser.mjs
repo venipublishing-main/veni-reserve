@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import process from "node:process";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -18,7 +19,8 @@ export async function workspaceBrowser({
   const { chromium } = createRequire(resolve(".tmp/edge/package.json"))(
     "playwright-core",
   );
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const channel = process.platform === "win32" ? "msedge" : "chromium";
+  const browser = await chromium.launch({ channel, headless: true });
   const out = resolve(".tmp/workspace-edge");
   mkdirSync(out, { recursive: true });
   const ctx = await browser.newContext({
@@ -345,7 +347,7 @@ export async function workspaceBrowser({
     );
     assert.equal(
       (await page.request.get(app + "/api/workspace/context")).status(),
-      403,
+      401, // Website #35 withdraws the Reserve session identity with consent.
     );
     console.log(
       "PASS lost write response and scoped revision readback, logout during delayed read, Account session expiry, consent withdrawal, database outage",
@@ -355,7 +357,7 @@ export async function workspaceBrowser({
     );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Edge",
+      "PASS", channel,
       browser.version(),
       "two real sign-ins, scoped roles, dirty/pending switches, delayed reads, history, revocation, logout and zero page errors",
     );

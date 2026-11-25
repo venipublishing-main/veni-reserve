@@ -205,9 +205,8 @@ export async function raceChanges({
   const revoke = await prepare(await proposal(18));
   try {
     const change = `update reserve_internal.operator_booking_gates set generation=generation+1 where tenant_id='${f.target}';
-     create or replace function reserve_internal.account_publish_entitlement(target uuid)
-     returns table(business_id uuid,product text,capability text,basis text,valid_from timestamptz,expires_at timestamptz,revoked_at timestamptz)
-     language sql stable security invoker set search_path='' as $$select target,'reserve'::text,'publish'::text,'free_pilot'::text,'2020-01-01'::timestamptz,'2099-01-01'::timestamptz,now()$$`;
+     update veni_account_entitlements.reserve_publish_grants set revoked_at=now()
+       where business_id='${f.target}' and revoked_at is null`;
     assert.equal(
       (await held(change, () => submit(revoke, "Account race"))).reason,
       "authority_unavailable",

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readAvailabilityDay } from '../../app/lib/practitioner-schedule.server.ts';
-import { authorize, createBusiness, createPractitioner, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { revokeSession, approveClient, withdrawClient, authorize, createBusiness, createPractitioner, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient();
 const owner = await newUser(), ownerToken = await authorize(client,owner.token);
+approveClient(client);
 const {target,practitioner,member} = await createBusiness(ownerToken,'Africa/Johannesburg');
 const second = await createPractitioner(ownerToken,target,'Second practitioner');
 const outsider = await newUser(), outsiderToken = await authorize(client,outsider.token);
@@ -39,11 +40,11 @@ const cancel = (args,expected=1) => save({...args,expected,opens:null,closes:nul
 const denied = async result => { assert.equal(result.status,403); assert.equal((await result.json()).code,'42501'); };
 const authorizedClient = uuid(client.client_id);
 try {
+  withdrawClient(client);
   await test('empty approved-client predicate denies exception writes and combined reads',async()=>{
     await denied(await raw(ownerToken)); await denied(await save(entry()));
   });
-  sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
-    language sql stable security invoker set search_path='' as $$select client='${authorizedClient}'::uuid$$`);
+  approveClient(client);
   const week = Array.from({length:7},()=>[{opens:0,closes:1440}]);
   week[1]=[{opens:540,closes:720}];
   for (const person of [practitioner,second]) await ok(await rpc(ownerToken,'save_practitioner_schedule',
@@ -147,12 +148,12 @@ try {
       assert.throws(()=>sql('begin; '+op+'; rollback;'));
   });
   await test('revoked sessions and consent deny both new operations',async()=>{
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+admin.token}})).ok);
+    await revokeSession(admin.token);
     await denied(await raw(admin.token)); await denied(await save(entry(),admin.token));
     assert.equal((await request('/auth/v1/user/oauth/grants?client_id='+authorizedClient,
       {method:'DELETE',headers:{Authorization:'Bearer '+owner.token}})).status,204);
     await denied(await raw(ownerToken)); await denied(await save(entry()));
   });
 } finally {
-  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+  withdrawClient(client);
 }

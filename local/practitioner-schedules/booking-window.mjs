@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { readServiceDay } from '../../app/lib/practitioner-schedule.server.ts';
 import { readNoPreferenceDay } from '../../app/lib/no-preference.server.ts';
-import { authorize, catalogueRecord, createBusiness, fixtureClock, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { revokeSession, approveClient, withdrawClient, authorize, catalogueRecord, createBusiness, fixtureClock, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const client = await registerClient(), owner = await newUser();
 const token = await authorize(client, owner.token);
+approveClient(client);
 const { target, practitioner, member } = await createBusiness(token, 'Asia/Tokyo');
 const catalogue = (...args) => catalogueRecord(token, target, ...args);
 const service = catalogue('service', 'service', { name:'Synthetic consultation', description:null, category:null,
@@ -46,11 +47,11 @@ async function denied(response) {
 }
 const stamp='2026-03-08T03:00:00Z'; // Saturday 22:00 in New York; Sunday noon in Tokyo.
 try {
+  withdrawClient(client);
   await test('an empty client registry denies administrative and scheduling operations',async()=>{
     await denied(await defaults()); await denied(await write(1,30,1)); await denied(await raw());
   });
-  sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
-    language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+  approveClient(client);
   const week=Array.from({length:7},()=>[{opens:0,closes:1440}]);
   await ok(await rpc(token,'save_practitioner_schedule',{target,practitioner,expected:0,week}));
   await test('existing profiles start unconfigured and the operational clock is real database time',async()=>{
@@ -153,13 +154,12 @@ try {
     }
     sql(`begin isolation level serializable; update reserve.memberships set status='REVOKED' where id='${admin.membership}'; commit;`);
     await denied(await write(6,0,2,admin.credential)); await denied(await raw(key,admin.credential));
-    sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+    withdrawClient(client);
     await denied(await write(6,0,2)); await denied(await raw()); await denied(await defaults());
-    sql(`create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean
-      language sql stable security invoker set search_path='' as $$select client='${uuid(client.client_id)}'::uuid$$`);
+    approveClient(client);
     assert.equal((await ok(await defaults())).revision,6);
     const second=await authorize(client,owner.token);
-    assert.ok((await request('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+second}})).ok);
+    await revokeSession(second);
     await denied(await write(6,0,2,second)); await denied(await raw(key,second));
     assert.equal((await request('/auth/v1/user/oauth/grants?client_id='+client.client_id,
       {method:'DELETE',headers:{Authorization:'Bearer '+owner.token}})).status,204);
@@ -169,5 +169,5 @@ try {
   });
 } finally {
   fixtureClock();
-  sql("create or replace function reserve_internal.schedule_client_approved(client uuid) returns boolean language sql stable security invoker set search_path='' as $$select false$$");
+  withdrawClient(client);
 }
