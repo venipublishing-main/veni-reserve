@@ -70,6 +70,13 @@ try {
       `delete from reserve.membership_roles where membership_id='${id}';insert into reserve.membership_roles values('${id}','${r}')`,
     );
   }
+  const foreignLocation = randomUUID();
+  txn(
+    `insert into reserve_internal.locations(id,tenant_id,name,kind,revision) values('${foreignLocation}','${foreign.target}','Foreign location','PHYSICAL',1)`,
+  );
+  assert.deepEqual(await read(token, { location: foreignLocation }), {
+    error: "location_unavailable",
+  });
   const firstPage = await read();
   assert.equal(firstPage.first, first);
   assert.equal(firstPage.until, until);
@@ -264,7 +271,30 @@ try {
       ["SCHEDULED", "CHECKED_IN"].includes(r.status),
     ),
   );
-  assert.deepEqual((await read(token, { section: "upcoming" })).items, []);
+  const futureDay = new Date(Date.now() + 28 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const futureStart = Date.parse(futureDay + "T17:00:00Z");
+  f.visits(futureStart, 3, 3600000, 30);
+  txn(
+    `update reserve_internal.appointments set status='CANCELLED',revision=2 where tenant_id='${target}' and staff_id='${f.staff}' and start_ms=${futureStart}`,
+  );
+  const upcoming = await read(token, {
+    section: "upcoming",
+    local_day: futureDay,
+  });
+  assert.equal(upcoming.items.length, 5);
+  assert.ok(
+    upcoming.items.every(
+      (r) => r.status === "SCHEDULED" && r.start >= futureStart,
+    ),
+  );
+  const attention = await read(token, {
+    section: "attention",
+    local_day: futureDay,
+  });
+  assert.equal(attention.items.length, 1);
+  assert.equal(attention.items[0].confirmation, "DECLINED");
 
   // Measure the actual RPC with its RLS, then inspect the bounded ordered index path separately.
   const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url"));

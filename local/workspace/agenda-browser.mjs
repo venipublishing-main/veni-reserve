@@ -5,6 +5,9 @@ import { seedAgenda } from "./agenda-fixture.mjs";
 
 export async function agendaBrowser({
   page,
+  b,
+  call,
+  setRole,
   sql,
   a,
   first,
@@ -116,6 +119,47 @@ export async function agendaBrowser({
     release();
   }
   assert.equal(await list.count(), 0);
+  const secondAgenda = seedAgenda(sql, second, b.id, start, 2);
+  setRole(4);
+  await page.goto(path(second, "today"));
+  const restricted = page.getByText(/Agenda access is restricted/);
+  await restricted.waitFor();
+  const assignment = {
+    staff: secondAgenda.staff,
+    member_user: a.id,
+    revoke_link: false,
+    expected_link: null,
+  };
+  const resource = "tenants/" + second + "/staff-link";
+  assert.equal((await call(a, resource, "PUT", assignment)).status, 403);
+  const created = await call(b, resource, "PUT", assignment);
+  assert.equal(created.status, 200);
+  const { link } = await created.json();
+  await page.getByRole("button", { name: "Refresh agenda" }).click();
+  await list.first().waitFor();
+  assert.equal(await list.count(), 2);
+  assert.ok(
+    (await list.allInnerTexts()).every(
+      (text) => text.includes("Alex Vale") && text.includes("Robin"),
+    ),
+  );
+  assert.equal(
+    (
+      await call(b, resource, "PUT", {
+        ...assignment,
+        revoke_link: true,
+        expected_link: link,
+      })
+    ).status,
+    200,
+  );
+  await page.getByRole("button", { name: "Refresh agenda" }).click();
+  await restricted.waitFor();
+  assert.equal(await list.count(), 0);
+  setRole(3);
+  console.log(
+    "PASS practitioner document after denied self-assignment, verified manager grant and revocation",
+  );
   await page.goto(path(first));
   console.log(
     "PASS Today desktop/tablet/mobile, keyboard, location, attention, upcoming, dependency recovery and delayed tenant switch",

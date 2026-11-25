@@ -83,7 +83,7 @@ export async function workspaceBrowser({
     await heading("Choose a business");
     await select().selectOption(first);
     await page.waitForURL(path(first));
-    await agendaBrowser({page,sql,a,first,second,path,out});
+    await agendaBrowser({page,sql,a,b,first,second,path,out,call,setRole});
     for (const [name, viewport] of [
       ["desktop", { width: 1280, height: 860 }],
       ["tablet", { width: 768, height: 1024 }],

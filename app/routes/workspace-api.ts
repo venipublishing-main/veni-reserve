@@ -124,6 +124,61 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         body: buffer.subarray(0, length),
       });
     }
+    if (scoped && parts.length === 4 && parts[3] === "staff-link") {
+      if (request.method !== "PUT") return error("method_unavailable", 405);
+      const body = await request.json().catch(() => null);
+      if (
+        !body ||
+        typeof body !== "object" ||
+        Array.isArray(body) ||
+        !("staff" in body) ||
+        typeof body.staff !== "string" ||
+        !tenantIdPattern.test(body.staff) ||
+        !("member_user" in body) ||
+        typeof body.member_user !== "string" ||
+        !tenantIdPattern.test(body.member_user) ||
+        !("revoke_link" in body) ||
+        typeof body.revoke_link !== "boolean" ||
+        !("expected_link" in body) ||
+        (body.revoke_link
+          ? typeof body.expected_link !== "string" ||
+            !tenantIdPattern.test(body.expected_link)
+          : body.expected_link !== null) ||
+        Object.keys(body).length !== 4
+      )
+        return error("invalid_link", 400);
+      const response = await workspaceRpc(
+        env,
+        session.token,
+        "set_staff_user_link",
+        {
+          target: parts[2],
+          staff: body.staff,
+          member_user: body.member_user,
+          revoke_link: body.revoke_link,
+          expected_link: body.expected_link,
+        },
+      );
+      if (!response.ok) return error("dependency_unavailable", 503);
+      const result = (await response.json()) as {
+        link?: string;
+        revoked?: boolean;
+        error?: string;
+      };
+      if (result.error === "access_denied") return error("access_denied", 403);
+      if (result.error === "link_conflict") return error("link_conflict", 409);
+      if (result.error === "invalid_link") return error("invalid_link", 422);
+      if (
+        !result.link ||
+        !tenantIdPattern.test(result.link) ||
+        result.revoked !== body.revoke_link
+      )
+        return error("dependency_unavailable", 503);
+      return Response.json(
+        { link: result.link, revoked: result.revoked },
+        { headers: privateHeaders },
+      );
+    }
     return await tenantWorkspace(
       request,
       path,
