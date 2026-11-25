@@ -31,8 +31,20 @@ const base = readFileSync(join(stack, "expected-versions"), "utf8")
   .split(/\r?\n/);
 assert.equal(base.length, 30);
 assert.equal(base.at(-1), "20261125035248");
-assert.deepEqual(versions(), base);
-const file = "20261125063000_reserve_today_agenda.sql";
+const stages = [
+  "20261125063000_reserve_today_agenda.sql",
+  "20261125124957_reserve_staff_link_lifecycle.sql",
+  "20261125130104_reserve_operational_calendar.sql",
+];
+const stage = process.argv[3] ?? stages[0];
+const index = stages.indexOf(stage);
+assert.ok(index >= 0, "Unknown workspace migration");
+const previous = [
+  ...base,
+  ...stages.slice(0, index).map((f) => f.split("_")[0]),
+];
+assert.deepEqual(versions(), previous);
+const file = stages[index];
 copyFileSync(
   join("integration/veni-publishing/supabase/migrations", file),
   join(stack, "supabase/migrations", file),
@@ -49,4 +61,4 @@ execFileSync(
   ],
   { stdio: "inherit" },
 );
-assert.deepEqual(versions(), [...base, file.split("_")[0]]);
+assert.deepEqual(versions(), [...previous, file.split("_")[0]]);

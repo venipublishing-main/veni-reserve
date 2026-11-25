@@ -11,6 +11,7 @@ import {
   resolveWorkspace,
   workspaceRpc,
 } from "../lib/workspace-context.server";
+import { calendarQuery, projectCalendar } from "../lib/operational-calendar";
 import { agendaQuery, projectAgenda } from "../lib/today-agenda";
 import { tenantIdPattern } from "../lib/workspace-context";
 import { tenantWorkspace } from "../lib/tenant-workspace.server";
@@ -75,14 +76,26 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
-    if (scoped && parts.length === 4 && parts[3] === "agenda") {
+    if (
+      scoped &&
+      parts.length === 4 &&
+      ["agenda", "calendar"].includes(parts[3])
+    ) {
+      const calendar = parts[3] === "calendar";
       if (request.method !== "GET") return error("method_unavailable", 405);
-      const query = agendaQuery(url.searchParams);
+      const query = calendar
+        ? calendarQuery(url.searchParams)
+        : agendaQuery(url.searchParams);
       if (!query) return error("invalid_query", 400);
-      const response = await workspaceRpc(env, session.token, "today_agenda", {
-        target: parts[2],
-        ...query,
-      });
+      const response = await workspaceRpc(
+        env,
+        session.token,
+        calendar ? "calendar_page" : "today_agenda",
+        {
+          target: parts[2],
+          ...query,
+        },
+      );
       if (!response.ok) return error("dependency_unavailable", 503);
       const value = await response.json();
       const code =
@@ -90,11 +103,21 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
           ? value.error
           : null;
       if (code === "access_denied") return error("access_denied", 403);
-      if (code === "staff_link_required" || code === "location_unavailable")
+      if (code === "cursor_expired") return error(code, 409);
+      if (
+        code === "staff_link_required" ||
+        code === "location_unavailable" ||
+        code === "filter_unavailable"
+      )
         return error(code, 422);
       if (code === "invalid_query") return error("invalid_query", 400);
       if (code) return error("dependency_unavailable", 503);
-      return Response.json(projectAgenda(value), { headers: privateHeaders });
+      return Response.json(
+        "span" in query
+          ? projectCalendar(value, query.span)
+          : projectAgenda(value),
+        { headers: privateHeaders },
+      );
     }
     if (request.body) {
       if (
@@ -125,6 +148,43 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       });
     }
     if (scoped && parts.length === 4 && parts[3] === "staff-link") {
+      if (request.method === "GET") {
+        const q = url.searchParams,
+          staff = q.get("staff"),
+          member = q.get("member_user"),
+          key = q.get("creation_key");
+        if (
+          !staff ||
+          !member ||
+          !tenantIdPattern.test(staff) ||
+          !tenantIdPattern.test(member) ||
+          (key !== null && !tenantIdPattern.test(key)) ||
+          [...q.keys()].some(
+            (k) =>
+              !["staff", "member_user", "creation_key"].includes(k) ||
+              q.getAll(k).length !== 1,
+          )
+        )
+          return error("invalid_link", 400);
+        const response = await workspaceRpc(
+          env,
+          session.token,
+          "read_staff_link",
+          { target: parts[2], staff, member_user: member, creation_key: key },
+        );
+        if (!response.ok) return error("dependency_unavailable", 503);
+        const value = (await response.json()) as {
+          link?: string | null;
+          error?: string;
+        };
+        if (value.error === "access_denied") return error("access_denied", 403);
+        if (
+          value.link !== null &&
+          (!value.link || !tenantIdPattern.test(value.link))
+        )
+          return error("dependency_unavailable", 503);
+        return Response.json({ link: value.link }, { headers: privateHeaders });
+      }
       if (request.method !== "PUT") return error("method_unavailable", 405);
       const body = await request.json().catch(() => null);
       if (
@@ -144,19 +204,28 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
           ? typeof body.expected_link !== "string" ||
             !tenantIdPattern.test(body.expected_link)
           : body.expected_link !== null) ||
-        Object.keys(body).length !== 4
+        ("creation_key" in body
+          ? body.revoke_link ||
+            typeof body.creation_key !== "string" ||
+            !tenantIdPattern.test(body.creation_key) ||
+            Object.keys(body).length !== 5
+          : Object.keys(body).length !== 4)
       )
         return error("invalid_link", 400);
       const response = await workspaceRpc(
         env,
         session.token,
-        "set_staff_user_link",
+        "creation_key" in body ? "establish_staff_link" : "set_staff_user_link",
         {
           target: parts[2],
           staff: body.staff,
           member_user: body.member_user,
-          revoke_link: body.revoke_link,
-          expected_link: body.expected_link,
+          ...("creation_key" in body
+            ? { creation_key: body.creation_key }
+            : {
+                revoke_link: body.revoke_link,
+                expected_link: body.expected_link,
+              }),
         },
       );
       if (!response.ok) return error("dependency_unavailable", 503);
@@ -171,11 +240,13 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       if (
         !result.link ||
         !tenantIdPattern.test(result.link) ||
-        result.revoked !== body.revoke_link
+        ("creation_key" in body
+          ? result.revoked !== undefined
+          : result.revoked !== body.revoke_link)
       )
         return error("dependency_unavailable", 503);
       return Response.json(
-        { link: result.link, revoked: result.revoked },
+        { link: result.link, revoked: body.revoke_link },
         { headers: privateHeaders },
       );
     }
