@@ -258,6 +258,11 @@ try {
   );
   assert.equal(history.at(-1).actor_user_id, owner.id);
   assert.ok(Date.parse(history.at(-1).occurred_at));
+  if (noShow) {
+    assert.equal(history.at(-1).occurred_at, current.updated_at);
+    assert.equal(outbox[0].created_at, current.updated_at);
+    assert.equal(receipts[0].actor_user_id, owner.id);
+  }
   assert.equal(receipts.length, 1);
   if (cancel) assert.equal(receipts[0].reason, decision.reason);
   assert.equal(receipts[0].request_key, decision.request_key);

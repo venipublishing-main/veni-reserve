@@ -122,7 +122,7 @@ export async function completionCapacity({
         assert.equal((await preview()).ok, false);
         assert.ok(!(await publicDay()).starts.includes(start));
         await release();
-      }),
+      }, start + 900000),
     );
   }
   await release();
@@ -161,10 +161,11 @@ export async function completionCapacity({
       start = p.start;
       assert.equal((await preview()).ok, false);
       assert.ok(!(await publicDay()).starts.includes(start));
-      assert.equal((await operator(f, start)).ok, false);
+      assert.equal((await operator(f, start)).reason, "booking_window");
       assert.equal(
-        (await submit(await prepare(p), "no retrospective public booking")).ok,
-        false,
+        (await submit(await prepare(p), "no retrospective public booking"))
+          .reason,
+        "stale_time",
       );
       start = future;
       p = { ...p, start };

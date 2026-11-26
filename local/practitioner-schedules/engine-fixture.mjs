@@ -88,8 +88,10 @@ export function audit(target) {
   return data;
 }
 
-export async function fixedCommitClock(run) {
+export async function fixedCommitClock(run, instant = null) {
   const set=expression=>sql("create or replace function reserve_internal.operator_commit_time() returns timestamptz language sql volatile security invoker set search_path='' as $$select "+expression+"$$");
-  set('reserve_internal.booking_evaluation_time()');
+  // Public and operator fixture roles can read their canonical commit clock.
+  const expression=instant===null ? 'reserve_internal.booking_evaluation_time()' : "'"+new Date(instant).toISOString()+"'::timestamptz";
+  set(expression);
   try { await run(); } finally { set('clock_timestamp()'); }
 }

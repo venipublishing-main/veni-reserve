@@ -56,6 +56,7 @@ try {
   ];
   await createBusiness(own);
   await createBusiness(peer);
+  const fixtures = [];
   const handles = [],
     workers = [worker, assistant];
   const day = "2026-11-24";
@@ -67,6 +68,7 @@ try {
       Date.parse(day + "T16:00:00Z"),
       2,
     );
+    fixtures.push(f);
     for (const [i, user] of workers.entries()) {
       const membership = randomUUID(),
         staff = i === 0 ? f.staff : f.otherStaff;
@@ -344,14 +346,16 @@ try {
     "PASS populated v41 cancellation: records, owners, grants, policies and memberships verified; two changed definitions and two new functions",
   );
   const target = active.args.target;
-  const seed = seedAgenda(sql, target, manager.id, Date.now() + 864000000, 1);
+  const seed = fixtures[0],
+    future = Date.now() + 864000000;
+  seed.visits(future, 1, 3600000, 30);
   txn(
     `insert into reserve_internal.operator_booking_gates(tenant_id) values('${target}') on conflict do nothing`,
   );
   const historicalInput = {
     target,
     booking: sql(
-      `select id from reserve_internal.appointments where staff_id='${seed.staff}'`,
+      `select id from reserve_internal.appointments where staff_id='${seed.staff}' and start_ms=${future}`,
     ),
     expected: 1,
     request_key: randomUUID(),

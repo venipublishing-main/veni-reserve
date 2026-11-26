@@ -1,4 +1,3 @@
-import { seedAgenda } from "./agenda-fixture.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -56,16 +55,12 @@ async function terminalBrowser(
         new Date(ms).toISOString() +
         "'::timestamptz$$",
     );
-  const today = Number(
-    sql(
-      "select extract(epoch from (((statement_timestamp() at time zone 'Africa/Johannesburg')::date+time '05:30') at time zone 'Africa/Johannesburg'))*1000",
-    ),
-  );
-  let id;
+  const id = pick(first);
   if (noShow) {
-    const seed = seedAgenda(sql, first, a.id, today, 1);
-    id = sql(
-      `select id from reserve_internal.appointments where staff_id='${seed.staff}'`,
+    const today = Number(
+      sql(
+        `select start_ms from reserve_internal.appointments where id='${id}'`,
+      ),
     );
     clock(today + 899999);
     await open(first, id);
@@ -78,7 +73,7 @@ async function terminalBrowser(
       .filter({ has: page.locator('a[href*="' + id + '"]') })
       .getByText("Potential no-show")
       .waitFor();
-  } else id = pick(first);
+  }
   const revision = (id) =>
     Number(
       sql(
@@ -218,7 +213,7 @@ async function terminalBrowser(
       ? "appointments.update_all"
       : "appointments.cancel_all",
     otherCap = noShow ? "appointments.cancel_all" : "appointments.update_all";
-  txn(`insert into reserve.roles(id,tenant_id,kind,code,display_name) values('${role}','${second}','CUSTOM','${operation}','Cancellation desk');
+  txn(`insert into reserve.roles(id,tenant_id,kind,code,display_name) values('${role}','${second}','CUSTOM','${noShow ? "no_show" : "cancellation"}','Appointment desk');
     insert into reserve.role_permissions select '${role}',p from unnest(array['tenant.read','appointments.read_all','${required}']) p;
     delete from reserve.membership_roles where membership_id='${member}';
     insert into reserve.membership_roles values('${member}','${role}')`);
@@ -288,7 +283,9 @@ async function terminalBrowser(
   setRole(3);
   await page.goto(path(first));
   console.log(
-    (noShow ? "PASS no-show browser" : "PASS cancellation browser") +
-      ": explicit reason and dismissal across three viewports, lost request and reply, identity, operation-specific recovery, operator and public visits, cancelled reads in Today and Calendar",
+    (noShow
+      ? "PASS no-show timing, indicator and review"
+      : "PASS cancellation reason and review") +
+      ", dismissal across three viewports, lost request and reply, identity, scoped recovery, operator and public visits, terminal status in Today and Calendar",
   );
 }

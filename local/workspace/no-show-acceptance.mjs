@@ -55,10 +55,30 @@ export async function verifyNoShow({
     original = evidence(pending);
   const detail = () =>
     rpc(token, "appointment_detail", { target, booking: pending }).then(ok);
+  async function indicator(id) {
+    const visit = row(id);
+    const local_day = sql(
+      `select (to_timestamp(${visit.start_ms} / 1000.0) at time zone timezone)::date from reserve_internal.tenant_business_settings where tenant_id='${target}'`,
+    );
+    const page = await ok(
+      await rpc(token, "today_agenda", {
+        target,
+        local_day,
+        location: visit.location_id,
+        section: "agenda",
+        after_start: Number(visit.start_ms),
+        after_id: "00000000-0000-0000-0000-000000000000",
+      }),
+    );
+    const item = page.items.find((item) => item.id === id);
+    assert.ok(item);
+    return item.potentialNoShow === true;
+  }
   const legacy = "transition_operator_appointment";
   await withFixtureClock(at - 1, async () => {
     assert.equal((await invoke(token, input)).body.message, "too_early");
     assert.equal((await detail()).noShowEligible, false);
+    assert.equal(await indicator(pending), false);
   });
   const times = [];
   await withFixtureClock(at + 900000 - 1, async () => {
@@ -97,6 +117,7 @@ export async function verifyNoShow({
   );
   await withFixtureClock(at + 900000, async () => {
     assert.equal((await detail()).noShowEligible, true);
+    assert.equal(await indicator(pending), true);
     await verifyUncommittedRelease({
       noShow: true,
       pending,
@@ -109,6 +130,7 @@ export async function verifyNoShow({
     });
     assert.equal((await invoke(token, input)).body.target_status, "NO_SHOW");
     assert.equal((await detail()).noShowEligible, undefined);
+    assert.equal(await indicator(pending), false);
   });
   for (const mode of [false, true]) {
     assert.equal(
@@ -129,6 +151,7 @@ export async function verifyNoShow({
     }
   }
   const chain = scheduled();
+  assert.equal(await indicator(chain), true);
   for (const [i, fn] of [
     "check_in_appointment",
     "start_service_appointment",
@@ -136,6 +159,7 @@ export async function verifyNoShow({
   ].entries()) {
     const prev = args(chain, i + 1);
     assert.equal((await invoke(token, prev, false, fn)).status, 200);
+    assert.equal(await indicator(chain), false);
     for (const mode of [false, true]) {
       assert.equal(
         (await invoke(token, prev, mode)).body.message,
@@ -146,6 +170,18 @@ export async function verifyNoShow({
     privateRefusal(legacy, prev, "'NO_SHOW'", "idempotency_conflict");
   }
   const max = await ok(await save(1440, config.revision));
+  const next = scheduled(),
+    instant = Number(row(next).start_ms);
+  await withFixtureClock(instant + 900000, async () => {
+    const updated = await ok(
+      await rpc(token, "appointment_detail", { target, booking: next }),
+    );
+    assert.deepEqual(
+      [updated.noShowGrace, updated.noShowEligible],
+      [1440, false],
+    );
+    assert.equal((await invoke(token, args(next))).body.message, "too_early");
+  });
   assert.equal((await save(0, config.revision)).status, 409);
   const zero = await ok(await save(0, max.revision));
   assert.deepEqual(await settings(), zero);
@@ -155,8 +191,6 @@ export async function verifyNoShow({
     ),
     "0",
   );
-  const next = scheduled(),
-    instant = Number(row(next).start_ms);
   for (const offset of [-1, 0])
     await withFixtureClock(instant + offset, async () => {
       assert.equal(
@@ -196,6 +230,7 @@ export async function verifyNoShow({
     ]);
     assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
     assert.equal(row(booking).revision, 2);
+    assert.equal(await indicator(booking), false);
   }
   console.log(
     "PASS no-show real session, policy edits and audit, exact and zero grace, DST, explicit decision, uncommitted capacity, prior and cross-target receipts, mixed races",

@@ -196,7 +196,7 @@ export function checkAuthority(before, stage) {
       ]),
     }[stage];
   if (stage === 41 || stage === 42) {
-    // Only the bodies of these two existing functions may change.
+    // Pin changed bodies per version and require the existing owners to match.
     before = { ...before, functions: [...before.functions] };
     for (const name of stage === 41
       ? ["cancel_operator_appointment", "workspace_context"]
