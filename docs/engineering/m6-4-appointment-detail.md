@@ -55,7 +55,7 @@ Twenty warm loopback PostgREST requests per case, after two warmups, against a s
 | Own, initial | 1,550 | 173.69 | 226.73 |
 | Own, history continuation | 1,540 | 273.48 | 304.59 |
 
-The authenticated continuation executed in 87.80 ms with 4,206 shared buffer hits. An isolated ordered history scan used the history primary key, read eleven rows in 0.10 ms and hit three buffers. The full RPC includes permission evaluation. Each CI run prints its own timings and plans.
+The authenticated continuation executed in 87.80 ms with 4,206 shared buffer hits. An isolated ordered history scan used the history primary key, read eleven rows in 0.10 ms and hit three buffers. The full RPC includes permission evaluation. A second clean local replay, concurrent with browser and validation workloads, measured p95 of 96.01/285.77 ms for all-scope initial/continuation and 423.51/642.14 ms for own-scope. The small clean dataset selected a sequential scan with a bounded sort. CI prints its own timings and plans.
 
 ### Browser evidence
 
