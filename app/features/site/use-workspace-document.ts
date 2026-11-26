@@ -1,3 +1,4 @@
+import { confirmationResource } from "../../lib/appointment-confirmation";
 import { useEffect, useRef, useState } from "react";
 import {
   requiresWorkspaceReload,
@@ -89,6 +90,9 @@ export function useWorkspaceDocument(
       throw Error("Inactive workspace");
     if (write && (state.writing || state.uncertain))
       throw Error("Save already pending");
+    // Appointment commands reconcile their subject-bound operation key against an M4 receipt.
+    const configurationWrite =
+      scoped && !confirmationResource.test(path.slice(prefix.length));
     const collection = scoped
       ? prefix + path.slice(prefix.length).split("/")[0]
       : "";
@@ -98,7 +102,7 @@ export function useWorkspaceDocument(
     if (write) {
       state.writing = true;
       setPending(true);
-      if (scoped) marker(collection);
+      if (configurationWrite) marker(collection);
     }
     try {
       const headers = new Headers(init.headers);
@@ -111,13 +115,13 @@ export function useWorkspaceDocument(
       });
       if (state.retired) throw Error("Inactive workspace");
       if ([401, 403, 404].includes(res.status)) {
-        if (write && scoped) marker("");
+        if (write && configurationWrite) marker("");
         retire(window.location.href, true);
         throw Error("Workspace access changed");
       }
       if (write && res.status < 500) {
         if (res.ok && scoped) await res.clone().json();
-        if (scoped) marker("");
+        if (configurationWrite) marker("");
         if (res.ok && form) {
           forms.current.delete(form);
           setDirty(forms.current.size > 0);

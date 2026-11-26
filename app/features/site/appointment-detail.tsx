@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AppointmentConfirmation } from "./appointment-confirmation";
 import { useLocation } from "react-router";
 import {
   actions,
@@ -20,9 +21,11 @@ type Page =
 type Cursor = { after: number; revision: number };
 export function AppointmentDetail({
   tenant,
+  subject,
   id,
 }: {
   tenant: WorkspaceTenant;
+  subject: string;
   id: string;
 }) {
   const request = useWorkspaceRequest(),
@@ -134,15 +137,25 @@ export function AppointmentDetail({
         </p>
       )}
       {d && (
+        <div className="detail-header">
+          <p>Booking reference · {d.reference}</p>
+          <h2>{d.service}</h2>
+          <p>
+            {states[d.status]} · Confirmation · {confirmations[d.confirmation]}
+          </p>
+        </div>
+      )}
+      <AppointmentConfirmation
+        key={subject + tenant.id + id}
+        subject={subject}
+        tenant={tenant.id}
+        booking={id}
+        capabilities={tenant.capabilities}
+        detail={d}
+        refresh={refresh}
+      />
+      {d && (
         <>
-          <div className="detail-header">
-            <p>Booking reference · {d.reference}</p>
-            <h2>{d.service}</h2>
-            <p>
-              {states[d.status]} · Confirmation ·{" "}
-              {confirmations[d.confirmation]}
-            </p>
-          </div>
           <h3>Recorded booking terms</h3>
           <p>
             Revision {d.revision} · {sources[d.source]}

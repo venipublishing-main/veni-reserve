@@ -612,6 +612,22 @@ if(process.argv.includes("--appointment-detail")){
   assert.deepEqual(Object.keys(detail).sort(),"reference revision timezone start end service practitioner location duration before after status confirmation source participant history more".split(" ").sort());
   console.log("PASS authenticated detail for canonical public booking, primary participant and minimum event projection");
 }
+if(process.argv.includes("--workspace-confirmation")){
+  const [booking,rev,state]=sql(`select a.id,a.revision,a.confirmation from reserve_internal.appointments a
+    join reserve_internal.public_booking_receipts r on (r.tenant_id,r.appointment_id)=(a.tenant_id,a.id)
+    where a.tenant_id='${f.target}' and a.status='SCHEDULED' order by a.id limit 1`).split("|");
+  assert.ok(booking);let expected=Number(rev);
+  const key=()=>sql("select gen_random_uuid()");
+  if(state!=="PENDING"){
+    const setup=await rpc(f.token,"confirm_operator_appointment",{target:f.target,booking,expected,request_key:key(),new_confirmation:"PENDING"});
+    assert.ok(setup.ok);expected++;
+  }
+  const decision={target:f.target,booking,expected,request_key:key()};
+  const result=await rpc(f.token,"confirm_pending_appointment",{...decision,receipt_only:false});assert.ok(result.ok,await result.clone().text());
+  assert.deepEqual(await (await rpc(f.token,"confirm_pending_appointment",{...decision,receipt_only:true})).json(),await result.json());
+  assert.equal(sql(`select booking_source,action_source,status,confirmation,origin_principal_id is not null from reserve_internal.appointments where id='${booking}'`),"PUBLIC_BOOKING|ADMIN|SCHEDULED|CONFIRMED|t");
+  console.log("PASS workspace confirmation and historical receipt for a committed public M5 booking");
+}
 await (await import("./commit-lifecycle-http.mjs")).submissionLifecycle(configured, ids);
 if (process.argv.includes("--edge"))
   await (await import("./commit-browser.mjs")).commitBrowser(configured, ids);

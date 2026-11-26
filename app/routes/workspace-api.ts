@@ -1,3 +1,4 @@
+import { confirmFromWorkspace } from "../lib/workspace-confirmation.server";
 import { env } from "cloudflare:workers";
 import type { LoaderFunctionArgs } from "react-router";
 import { reserveAccount } from "../lib/reserve-account.server";
@@ -168,6 +169,23 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         headers: request.headers,
         body: buffer.subarray(0, length),
       });
+    }
+    if (
+      scoped &&
+      parts[3] === "appointments" &&
+      parts[5] === "confirmation" &&
+      (parts.length === 6 || (parts.length === 7 && parts[6] === "receipt"))
+    ) {
+      if (!tenantIdPattern.test(parts[4]) || url.search)
+        return error("invalid_decision", 400);
+      return await confirmFromWorkspace(
+        request,
+        parts[2],
+        parts[4],
+        parts.length === 7,
+        (args) =>
+          workspaceRpc(env, session.token, "confirm_pending_appointment", args),
+      );
     }
     if (scoped && parts.length === 4 && parts[3] === "staff-link") {
       if (request.method === "GET") {
