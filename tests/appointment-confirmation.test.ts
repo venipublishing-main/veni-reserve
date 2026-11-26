@@ -3,6 +3,7 @@ import {
   decisionFrom,
   mayConfirm,
   mayCheckIn,
+  mayStartService,
 } from "../app/lib/appointment-decision";
 import { mutateFromWorkspace as mutate } from "../app/lib/workspace-appointment-decision.server";
 import type { Detail } from "../app/lib/appointment-detail";
@@ -206,4 +207,50 @@ describe("Workspace confirmation", () => {
     ).toBe(405);
     expect(call).toHaveBeenCalledTimes(1);
   });
+  it.each(["NOT_REQUIRED", "PENDING", "CONFIRMED", "DECLINED"] as const)(
+    "starts only a checked-in appointment with %s confirmation",
+    (confirmation) => {
+      for (const status of [
+        "SCHEDULED",
+        "CHECKED_IN",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "CANCELLED",
+        "NO_SHOW",
+      ] as const) {
+        const detail = { status, confirmation } as Detail;
+        expect(mayStartService(caps, detail)).toBe(status === "CHECKED_IN");
+        for (const cap of caps)
+          expect(
+            mayStartService(
+              caps.filter((x) => x !== cap),
+              detail,
+            ),
+          ).toBe(false);
+      }
+    },
+  );
+  it.each([true, false])(
+    "requires the exact status on start and keeps legacy check-in receipts distinct (%s)",
+    async (lookup) => {
+      const legacy = { ...receipt, operation: "status_changed" };
+      const started = { ...legacy, target_status: "IN_PROGRESS" };
+      for (const [operation, body, expected] of [
+        ["start-service", legacy, 503],
+        ["check-in", started, 503],
+        ["start-service", started, 200],
+        ["start-service", { ...started, target_status: "CHECKED_IN" }, 503],
+      ] as const) {
+        const res = await mutate(
+          request(),
+          target,
+          booking,
+          lookup,
+          async () => Response.json(body),
+          operation,
+        );
+        expect(res.status).toBe(expected);
+      }
+    },
+  );
 });

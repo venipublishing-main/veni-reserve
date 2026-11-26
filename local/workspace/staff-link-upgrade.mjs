@@ -309,6 +309,20 @@ try {
   console.log(
     "PASS populated v38 preserved operational data and existing function ACLs; exact check-in grant delta",
   );
+  const data38 = snapshot([
+    ...allTables,
+    "reserve_internal.staff_link_decisions",
+  ]);
+  const catalog38 = authority();
+  install("20261126075021_reserve_workspace_start_service.sql");
+  assert.equal(
+    snapshot([...allTables, "reserve_internal.staff_link_decisions"]),
+    data38,
+  );
+  checkAuthority(catalog38, 39);
+  console.log(
+    "PASS populated v39: unchanged operational records and existing routines, exact two function owners and grants, unchanged policies and role memberships",
+  );
 } finally {
   withdrawClient(client);
 }

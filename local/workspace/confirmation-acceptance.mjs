@@ -1,3 +1,4 @@
+import { verifyStartService } from "./start-service-acceptance.mjs";
 import assert from "node:assert/strict";
 import process from "node:process";
 import console from "node:console";
@@ -18,14 +19,28 @@ import {
 } from "../practitioner-schedules/fixture.mjs";
 import { seedAgenda } from "./agenda-fixture.mjs";
 import { prepareDecision } from "./staff-decision-fixture.mjs";
+const startService = process.argv.includes("--start-service");
 const checkIn = process.argv.includes("--check-in");
-const command = checkIn
-  ? "check_in_appointment"
-  : "confirm_pending_appointment";
-const delegate = checkIn
+const lifecycle = startService || checkIn;
+const command = startService
+  ? "start_service_appointment"
+  : checkIn
+    ? "check_in_appointment"
+    : "confirm_pending_appointment";
+const delegate = lifecycle
   ? "transition_operator_appointment"
   : "confirm_operator_appointment";
-const intended = checkIn ? "CHECKED_IN" : "CONFIRMED";
+const intended = startService
+  ? "IN_PROGRESS"
+  : checkIn
+    ? "CHECKED_IN"
+    : "CONFIRMED";
+const display = startService
+  ? "Start service"
+  : checkIn
+    ? "Check-in"
+    : "Confirmation";
+const initial = startService ? 2 : 1;
 const owner = await newUser(),
   user = await newUser(),
   client = await registerClient();
@@ -46,7 +61,11 @@ try {
   const appoint = sql(
     `select id from reserve_internal.appointments where tenant_id='${target}' and staff_id='${f.staff}' and confirmation='PENDING' order by start_ms`,
   ).split(/\r?\n/);
-  const args = (booking = appoint[0], expected = 1) => ({
+  if (startService)
+    txn(
+      `update reserve_internal.appointments set status='CHECKED_IN',revision=2 where tenant_id='${target}' and staff_id='${f.staff}'`,
+    );
+  const args = (booking = appoint[0], expected = initial) => ({
     target,
     booking,
     expected,
@@ -88,7 +107,7 @@ try {
   caps("appointments.read_all", "appointments.update_all");
   const legacy = {
     ...decision,
-    [checkIn ? "new_status" : "new_confirmation"]: intended,
+    [lifecycle ? "new_status" : "new_confirmation"]: intended,
   };
   assert.equal((await rpc(peer, delegate, legacy)).status, 403);
   assert.equal((await invoke(peer, decision)).status, 403);
@@ -174,39 +193,48 @@ try {
   );
   assert.deepEqual(current, {
     ...before[0],
-    ...(checkIn ? { status: "CHECKED_IN" } : { confirmation: "CONFIRMED" }),
-    revision: 2,
+    ...(lifecycle ? { status: intended } : { confirmation: "CONFIRMED" }),
+    revision: initial + 1,
     updated_at: current.updated_at,
     action_source: "ADMIN",
     actor_user_id: owner.id,
   });
   assert.deepEqual(participant, before[4]);
-  assert.equal(history.length, 2);
-  assert.deepEqual(history[1].actions, [checkIn ? "status" : "confirmation"]);
-  assert.equal(history[1].actor_user_id, owner.id);
+  assert.equal(history.length, initial + 1);
+  assert.deepEqual(history.at(-1).actions, [
+    lifecycle ? "status" : "confirmation",
+  ]);
+  assert.equal(history.at(-1).actor_user_id, owner.id);
+  assert.ok(Date.parse(history.at(-1).occurred_at));
   assert.equal(receipts.length, 1);
   assert.equal(receipts[0].request_key, decision.request_key);
   assert.equal(outbox.length, 1);
   assert.equal(
     outbox[0].event_type,
-    checkIn ? "appointment.status_changed" : "appointment.confirmation_changed",
+    lifecycle
+      ? "appointment.status_changed"
+      : "appointment.confirmation_changed",
   );
   assert.equal(outbox[0].processing_state, "PENDING");
   assert.deepEqual((await invoke(token, decision, true)).body, one.body);
   for (const lookup of [false, true])
     assert.equal(
-      (await invoke(token, { ...decision, expected: 2 }, lookup)).body.message,
+      (await invoke(token, { ...decision, expected: initial + 1 }, lookup)).body
+        .message,
       "idempotency_conflict",
     );
   assert.equal(
-    (await invoke(token, args(decision.booking, 2))).body.message,
+    (await invoke(token, args(decision.booking, initial + 1))).body.message,
     "invalid_state",
   );
   txn(
-    `update reserve_internal.appointments set status='${checkIn ? "IN_PROGRESS" : "COMPLETED"}',revision=3 where id='${decision.booking}'`,
+    `update reserve_internal.appointments set status='${checkIn ? "IN_PROGRESS" : "COMPLETED"}',revision=revision+1 where id='${decision.booking}'`,
   );
-  assert.equal((await invoke(token, decision, true)).body.revision, 2);
-  assert.equal(row(decision.booking).revision, 3);
+  assert.equal(
+    (await invoke(token, decision, true)).body.revision,
+    initial + 1,
+  );
+  assert.equal(row(decision.booking).revision, initial + 2);
   let peerReceipt;
   for (const n of [2, 3]) {
     assign("10000000-0000-4000-8000-00000000000" + n);
@@ -242,7 +270,7 @@ try {
   for (const [kind, observed] of Object.entries(times)) {
     const ms = observed.slice(2).sort((a, b) => a - b);
     console.log(
-      checkIn ? "Check-in benchmark" : "Confirmation benchmark",
+      display + " benchmark",
       JSON.stringify({
         kind,
         warmups: 2,
@@ -274,10 +302,10 @@ try {
     ["CHECKED_IN", "status='CHECKED_IN'"],
     ["IN_PROGRESS", "status='CHECKED_IN'"],
   ];
-  if (checkIn) cases.push(["NO_SHOW", "status='NO_SHOW'"]);
+  if (lifecycle) cases.push(["NO_SHOW", "status='NO_SHOW'"]);
   for (const [i, [kind, set]] of cases.entries()) {
     const id = otherBookings[i],
-      old = args(id);
+      old = args(id, 1);
     txn(
       `update reserve_internal.appointments set ${set},revision=revision+1 where id='${id}'`,
     );
@@ -289,13 +317,14 @@ try {
     const now = row(id),
       current = await invoke(token, args(id, now.revision));
     if (
+      (startService && now.status !== "CHECKED_IN") ||
       ["CANCELLED", "COMPLETED"].includes(kind) ||
       (checkIn && ["CHECKED_IN", "IN_PROGRESS", "NO_SHOW"].includes(kind))
     )
       assert.equal(current.body.message, "invalid_state");
     else {
       assert.equal(current.status, 200);
-      assert.equal(row(id).status, checkIn ? "CHECKED_IN" : now.status);
+      assert.equal(row(id).status, lifecycle ? intended : now.status);
     }
   }
   if (checkIn) {
@@ -389,6 +418,17 @@ try {
     });
     assert.equal((await wrongIntent.json()).message, "idempotency_conflict");
   }
+  if (startService)
+    await verifyStartService({
+      target,
+      token,
+      peer,
+      invoke,
+      args,
+      txn,
+      row,
+      evidence,
+    });
   assert.ok(peerReceipt);
   caps("tenant.read", "appointments.read_all");
   assert.equal((await invoke(peer, peerReceipt, true)).status, 403);
@@ -417,7 +457,8 @@ try {
   for (const lookup of [true, false])
     assert.equal((await invoke(token, decision, lookup)).status, 403);
   console.log(
-    (checkIn ? "PASS check-in" : "PASS confirmation") +
+    "PASS " +
+      display.toLowerCase() +
       " transaction, direct public/private authority, five roles, unchanged occupancy and terms, competing decisions, exact receipt recovery and atomic rollback at three write boundaries",
   );
 } finally {

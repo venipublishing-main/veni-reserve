@@ -6,14 +6,35 @@ export const commands = {
     event: "confirmation_changed",
     rpc: "confirm_pending_appointment",
     label: "Confirmation",
+    action: "Mark confirmed",
+    recorded: "Confirmation recorded",
+    lookup: "Check confirmation receipt",
+    allowed: mayConfirm,
   },
   "check-in": {
     event: "status_changed",
     rpc: "check_in_appointment",
     label: "Check-in",
+    action: "Check in",
+    recorded: "Check-in recorded",
+    lookup: "Review check-in receipt",
+    allowed: mayCheckIn,
+  },
+  "start-service": {
+    event: "status_changed",
+    rpc: "start_service_appointment",
+    label: "Service start",
+    action: "Start service",
+    recorded: "Service started",
+    lookup: "Review service start receipt",
+    allowed: mayStartService,
   },
 } as const;
 export type Operation = keyof typeof commands;
+export const operations = Object.keys(commands) as Operation[];
+export function isOperation(value: string): value is Operation {
+  return Object.hasOwn(commands, value);
+}
 export type AppointmentDecision = { expected: number; request_key: string };
 export function decisionFrom(value: unknown): AppointmentDecision | null {
   if (
@@ -49,6 +70,9 @@ export function mayConfirm(capabilities: string[], detail: Detail) {
 export function mayCheckIn(capabilities: string[], detail: Detail) {
   return mutationAuthority(capabilities) && detail.status === "SCHEDULED";
 }
+export function mayStartService(capabilities: string[], detail: Detail) {
+  return mutationAuthority(capabilities) && detail.status === "CHECKED_IN";
+}
 export function receiptMatches(
   value: unknown,
   booking: string,
@@ -62,9 +86,12 @@ export function receiptMatches(
     value.appointment_id === booking &&
     "operation" in value &&
     value.operation === commands[operation].event &&
+    (operation === "start-service"
+      ? "target_status" in value && value.target_status === "IN_PROGRESS"
+      : !("target_status" in value)) &&
     "revision" in value &&
     value.revision === expected + 1
   );
 }
 export const mutationResource =
-  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in)(?:\/receipt)?$/i;
+  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service)(?:\/receipt)?$/i;
