@@ -222,12 +222,8 @@ export async function detailBrowser({
   await open(t, id);
   await ready();
   await detail.getByText("Appointment history").waitFor();
-  const principal = randomUUID(),
-    publicId = randomUUID();
-  txn(`insert into reserve_internal.public_booking_principals(tenant_id,id) values('${t}','${principal}');
-    insert into reserve_internal.appointments(id,tenant_id,booking_ref,staff_id,service_id,location_id,status,confirmation,booking_source,action_source,origin_principal_id,revision,service_name,staff_name,location_name,practitioner_timezone,location_timezone,duration_minutes,buffer_before_minutes,buffer_after_minutes,notice_minutes,horizon_days,grid_minutes,start_ms)
-    select '${publicId}',tenant_id,upper(substr(gen_random_uuid()::text,1,22)),staff_id,service_id,location_id,'SCHEDULED','PENDING','PUBLIC_BOOKING','PUBLIC_BOOKING','${principal}',1,service_name,staff_name,location_name,practitioner_timezone,location_timezone,duration_minutes,buffer_before_minutes,buffer_after_minutes,notice_minutes,horizon_days,grid_minutes,start_ms+864000000 from reserve_internal.appointments where id='${id}';
-    update reserve_internal.services set name='New catalogue label',duration_minutes=45,revision=revision+1 where tenant_id='${t}'`);
+  const publicId=seedPublicVisit(txn,t,id);
+  txn(`    update reserve_internal.services set name='New catalogue label',duration_minutes=45,revision=revision+1 where tenant_id='${t}'`);
   await open(t, publicId);
   await ready();
   await detail.getByText(/Public booking/).waitFor();
@@ -249,4 +245,13 @@ export async function detailBrowser({
   console.log(
     "PASS detail four entry paths, stable refresh and return, three viewports, delayed navigation, live dependency recovery, five roles, reassignment and withdrawal, foreign references, public origin, changed catalogue and paginated history",
   );
+}
+
+export function seedPublicVisit(txn,t,id) {
+  const principal = randomUUID(),
+    publicId = randomUUID();
+  txn(`insert into reserve_internal.public_booking_principals(tenant_id,id) values('${t}','${principal}');
+    insert into reserve_internal.appointments(id,tenant_id,booking_ref,staff_id,service_id,location_id,status,confirmation,booking_source,action_source,origin_principal_id,revision,service_name,staff_name,location_name,practitioner_timezone,location_timezone,duration_minutes,buffer_before_minutes,buffer_after_minutes,notice_minutes,horizon_days,grid_minutes,start_ms)
+    select '${publicId}',tenant_id,upper(substr(gen_random_uuid()::text,1,22)),staff_id,service_id,location_id,'SCHEDULED','PENDING','PUBLIC_BOOKING','PUBLIC_BOOKING','${principal}',1,service_name,staff_name,location_name,practitioner_timezone,location_timezone,duration_minutes,buffer_before_minutes,buffer_after_minutes,notice_minutes,horizon_days,grid_minutes,start_ms+864000000 from reserve_internal.appointments where id='${id}'`);
+  return publicId;
 }

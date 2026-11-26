@@ -1,3 +1,4 @@
+import { verifyCancellation } from "./cancellation-acceptance.mjs";
 import { verifyCompletion } from "./completion-acceptance.mjs";
 import { verifyStartService } from "./start-service-acceptance.mjs";
 import assert from "node:assert/strict";
@@ -20,20 +21,28 @@ import {
 } from "../practitioner-schedules/fixture.mjs";
 import { seedAgenda } from "./agenda-fixture.mjs";
 import { prepareDecision } from "./staff-decision-fixture.mjs";
+const cancel = process.argv.includes("--cancel");
+const permission = cancel
+  ? "appointments.cancel_all"
+  : "appointments.update_all";
 const complete = process.argv.includes("--complete-service");
 const startService = process.argv.includes("--start-service");
 const checkIn = process.argv.includes("--check-in");
-const lifecycle = complete || startService || checkIn;
-const [command, intended, display, initial] = complete
-  ? ["complete_service_appointment", "COMPLETED", "Completion", 3]
-  : startService
-    ? ["start_service_appointment", "IN_PROGRESS", "Start service", 2]
-    : checkIn
-      ? ["check_in_appointment", "CHECKED_IN", "Check-in", 1]
-      : ["confirm_pending_appointment", "CONFIRMED", "Confirmation", 1];
-const delegate = lifecycle
-  ? "transition_operator_appointment"
-  : "confirm_operator_appointment";
+const lifecycle = cancel || complete || startService || checkIn;
+const [command, intended, display, initial] = cancel
+  ? ["cancel_scheduled_appointment", "CANCELLED", "Cancellation", 1]
+  : complete
+    ? ["complete_service_appointment", "COMPLETED", "Completion", 3]
+    : startService
+      ? ["start_service_appointment", "IN_PROGRESS", "Start service", 2]
+      : checkIn
+        ? ["check_in_appointment", "CHECKED_IN", "Check-in", 1]
+        : ["confirm_pending_appointment", "CONFIRMED", "Confirmation", 1];
+const delegate = cancel
+  ? "cancel_operator_appointment"
+  : lifecycle
+    ? "transition_operator_appointment"
+    : "confirm_operator_appointment";
 const owner = await newUser(),
   user = await newUser(),
   client = await registerClient();
@@ -66,6 +75,7 @@ try {
     target,
     booking,
     expected,
+    ...(cancel ? { reason: "CUSTOMER_REQUEST" } : {}),
     request_key: randomUUID(),
   });
   const decision = args();
@@ -101,18 +111,26 @@ try {
       `delete from reserve.role_permissions where role_id='${role}';insert into reserve.role_permissions values ${codes.map((c) => `('${role}','${c}')`).join(",")}`,
     );
   assign(role);
-  caps("appointments.read_all", "appointments.update_all");
-  const legacy = {
-    ...decision,
-    [lifecycle ? "new_status" : "new_confirmation"]: intended,
-  };
+  caps("appointments.read_all", permission);
+  const legacy = cancel
+    ? decision
+    : {
+        ...decision,
+        [lifecycle ? "new_status" : "new_confirmation"]: intended,
+      };
   assert.equal((await rpc(peer, delegate, legacy)).status, 403);
   assert.equal((await invoke(peer, decision)).status, 403);
   const claims = JSON.stringify(
     JSON.parse(Buffer.from(peer.split(".")[1], "base64url")),
   ).replaceAll("'", "''");
   for (const suffix of [delegate, command]) {
-    const last = suffix === delegate ? "'" + intended + "'" : "false";
+    const last = cancel
+      ? suffix === delegate
+        ? "'CUSTOMER_REQUEST'"
+        : "'CUSTOMER_REQUEST',false"
+      : suffix === delegate
+        ? "'" + intended + "'"
+        : "false";
     // Catch only the documented denial. Unexpected success or any other SQL error fails the test.
     sql(`begin isolation level serializable;set local role authenticated;set local request.jwt.claims='${claims}';
    do $$begin perform reserve_internal.${suffix}('${target}','${decision.booking}',1,'${decision.request_key}',${last});raise exception 'Expected denial';exception when sqlstate 'PT403' then null;end$$;rollback`);
@@ -125,11 +143,16 @@ try {
   );
   for (const capability of [
     "appointments.read_all",
-    "appointments.update_all",
+    permission,
     "appointments.read_own",
   ]) {
     caps("tenant.read", capability);
     assert.equal((await invoke(peer, decision)).status, 403);
+  }
+  if (cancel) {
+    caps("tenant.read", "appointments.read_all", "appointments.update_all");
+    assert.equal((await invoke(peer, decision)).status, 403);
+    assert.equal((await rpc(peer, delegate, legacy)).status, 403);
   }
   const link = await prepareDecision(token, {
     target,
@@ -173,7 +196,7 @@ try {
       ).json()
     ).count;
   }
-  if (complete) assert.equal(await activeCapacity(), 1);
+  if (complete || cancel) assert.equal(await activeCapacity(), 1);
   for (const table of [
     "appointment_history",
     "appointment_mutation_receipts",
@@ -184,7 +207,7 @@ try {
     try {
       assert.equal((await invoke(token, decision)).status, 503);
       assert.deepEqual(JSON.parse(evidence(decision.booking)), before);
-      if (complete) assert.equal(await activeCapacity(), 1);
+      if (complete || cancel) assert.equal(await activeCapacity(), 1);
       assert.deepEqual((await invoke(token, decision, true)).body, {
         recorded: false,
       });
@@ -212,21 +235,25 @@ try {
     actor_user_id: owner.id,
   });
   assert.deepEqual(participant, before[4]);
-  if (complete) assert.equal(await activeCapacity(), 0);
+  if (complete || cancel) assert.equal(await activeCapacity(), 0);
   assert.equal(history.length, initial + 1);
-  assert.deepEqual(history.at(-1).actions, [
-    lifecycle ? "status" : "confirmation",
-  ]);
+  assert.deepEqual(
+    history.at(-1).actions,
+    cancel ? ["status", "cancelled"] : [lifecycle ? "status" : "confirmation"],
+  );
   assert.equal(history.at(-1).actor_user_id, owner.id);
   assert.ok(Date.parse(history.at(-1).occurred_at));
   assert.equal(receipts.length, 1);
+  if (cancel) assert.equal(receipts[0].reason, decision.reason);
   assert.equal(receipts[0].request_key, decision.request_key);
   assert.equal(outbox.length, 1);
   assert.equal(
     outbox[0].event_type,
-    lifecycle
-      ? "appointment.status_changed"
-      : "appointment.confirmation_changed",
+    cancel
+      ? "appointment.cancelled"
+      : lifecycle
+        ? "appointment.status_changed"
+        : "appointment.confirmation_changed",
   );
   assert.equal(outbox[0].processing_state, "PENDING");
   assert.deepEqual((await invoke(token, decision, true)).body, one.body);
@@ -240,7 +267,7 @@ try {
     (await invoke(token, args(decision.booking, initial + 1))).body.message,
     "invalid_state",
   );
-  if (!complete)
+  if (!complete && !cancel)
     txn(
       `update reserve_internal.appointments set status='${checkIn ? "IN_PROGRESS" : "COMPLETED"}',revision=revision+1 where id='${decision.booking}'`,
     );
@@ -248,7 +275,10 @@ try {
     (await invoke(token, decision, true)).body.revision,
     initial + 1,
   );
-  assert.equal(row(decision.booking).revision, initial + (complete ? 1 : 2));
+  assert.equal(
+    row(decision.booking).revision,
+    initial + (complete || cancel ? 1 : 2),
+  );
   let peerReceipt;
   for (const n of [2, 3]) {
     assign("10000000-0000-4000-8000-00000000000" + n);
@@ -260,7 +290,7 @@ try {
     });
   }
   assign(role);
-  caps("tenant.read", "appointments.read_all", "appointments.update_all");
+  caps("tenant.read", "appointments.read_all", permission);
   const competing = args(appoint[1]),
     rivals = await Promise.all([
       invoke(token, competing),
@@ -331,6 +361,7 @@ try {
     const now = row(id),
       current = await invoke(token, args(id, now.revision));
     if (
+      (cancel && now.status !== "SCHEDULED") ||
       (complete && now.status !== "IN_PROGRESS") ||
       (startService && now.status !== "CHECKED_IN") ||
       ["CANCELLED", "COMPLETED"].includes(kind) ||
@@ -433,6 +464,21 @@ try {
     });
     assert.equal((await wrongIntent.json()).message, "idempotency_conflict");
   }
+  if (cancel)
+    await verifyCancellation({
+      target,
+      token,
+      peer,
+      invoke,
+      args,
+      row,
+      evidence,
+      txn,
+      decision,
+      caps,
+      delegate,
+      peerReceipt,
+    });
   if (startService)
     await verifyStartService({
       target,
@@ -458,7 +504,7 @@ try {
   assert.ok(peerReceipt);
   caps("tenant.read", "appointments.read_all");
   assert.equal((await invoke(peer, peerReceipt, true)).status, 403);
-  caps("tenant.read", "appointments.read_all", "appointments.update_all");
+  caps("tenant.read", "appointments.read_all", permission);
   txn(`update reserve.memberships set status='REVOKED' where id='${member}'`);
   for (const lookup of [true, false])
     assert.equal((await invoke(peer, peerReceipt, lookup)).status, 403);

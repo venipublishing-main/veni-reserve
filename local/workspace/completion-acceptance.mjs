@@ -31,44 +31,15 @@ export async function verifyCompletion({
   const pending = scheduled();
   await advance(pending);
   const input = args(pending, 3);
-  const active = row(pending);
-  const history = evidence(pending);
-  const client = new pg.Client({
-    host: "127.0.0.1",
-    port: 59422,
-    user: "postgres",
-    password: "postgres",
-    database: "postgres",
+  await verifyUncommittedRelease({
+    pending,
+    input,
+    target,
+    token,
+    invoke,
+    row,
+    evidence,
   });
-  await client.connect();
-  try {
-    await client.query("begin isolation level serializable");
-    await client.query("set local role authenticated");
-    await client.query("select set_config('request.jwt.claims',$1,true)", [
-      Buffer.from(token.split(".")[1], "base64url").toString("utf8"),
-    ]);
-    await client.query(
-      "select public.reserve_complete_service_appointment($1,$2,$3,$4,false)",
-      [target, pending, input.expected, input.request_key],
-    );
-    const occupancy = await ok(
-      await rpc(token, "read_appointment_occupancy", {
-        target,
-        practitioner: active.staff_id,
-        from_ms: Number(active.start_ms),
-        until_ms: Number(active.start_ms) + 1,
-      }),
-    );
-    assert.equal(occupancy.count, 1);
-    assert.deepEqual((await invoke(token, input, true)).body, {
-      recorded: false,
-    });
-    assert.equal(evidence(pending), history);
-    await client.query("rollback");
-  } finally {
-    await client.end();
-  }
-  assert.equal(evidence(pending), history);
   const id = scheduled(),
     chain = [];
   txn(
@@ -163,4 +134,59 @@ export async function verifyCompletion({
     ]);
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
   assert.equal(row(mixed).revision, revision + 1);
+}
+
+export async function verifyUncommittedRelease({
+  pending,
+  input,
+  target,
+  token,
+  invoke,
+  row,
+  evidence,
+}) {
+  const active = row(pending);
+  const history = evidence(pending);
+  const client = new pg.Client({
+    host: "127.0.0.1",
+    port: 59422,
+    user: "postgres",
+    password: "postgres",
+    database: "postgres",
+  });
+  await client.connect();
+  try {
+    await client.query("begin isolation level serializable");
+    await client.query("set local role authenticated");
+    await client.query("select set_config('request.jwt.claims',$1,true)", [
+      Buffer.from(token.split(".")[1], "base64url").toString("utf8"),
+    ]);
+    if (input.reason)
+      await client.query(
+        "select public.reserve_cancel_scheduled_appointment($1,$2,$3,$4,$5,false)",
+        [target, pending, input.expected, input.request_key, input.reason],
+      );
+    else
+      await client.query(
+        "select public.reserve_complete_service_appointment($1,$2,$3,$4,false)",
+        [target, pending, input.expected, input.request_key],
+      );
+    const occupancy = await ok(
+      await rpc(token, "read_appointment_occupancy", {
+        target,
+        practitioner: active.staff_id,
+        from_ms: Number(active.start_ms),
+        until_ms: Number(active.start_ms) + 1,
+      }),
+    );
+    assert.equal(occupancy.count, 1);
+    assert.deepEqual((await invoke(token, input, true)).body, {
+      recorded: false,
+    });
+    assert.equal(evidence(pending), history);
+    await client.query("rollback");
+  } finally {
+    await client.end();
+  }
+  assert.equal(evidence(pending), history);
 }

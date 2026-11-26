@@ -17,6 +17,7 @@ export async function completionCapacity({
   submit,
   operator,
   identity,
+  cancel = false,
 }) {
   const { target, token } = f,
     { service, location, staff, date, start } = p;
@@ -76,14 +77,16 @@ export async function completionCapacity({
     await act("confirm_operator_appointment", rev++, {
       new_confirmation: "PENDING",
     });
-  for (const op of [
-    "confirm_pending_appointment",
-    "check_in_appointment",
-    "start_service_appointment",
-  ])
+  for (const op of cancel
+    ? ["confirm_pending_appointment"]
+    : [
+        "confirm_pending_appointment",
+        "check_in_appointment",
+        "start_service_appointment",
+      ])
     events.push(await act(op, rev++, { receipt_only: false }));
   const started = row();
-  assert.equal(started.status, "IN_PROGRESS");
+  assert.equal(started.status, cancel ? "SCHEDULED" : "IN_PROGRESS");
   assert.equal((await preview()).ok, false);
   assert.ok(!(await publicDay()).starts.includes(start));
   assert.equal((await operator(f, start)).ok, false);
@@ -92,12 +95,19 @@ export async function completionCapacity({
     false,
   );
   events.push(
-    await act("complete_service_appointment", rev++, { receipt_only: false }),
+    await act(
+      cancel ? "cancel_scheduled_appointment" : "complete_service_appointment",
+      rev++,
+      {
+        receipt_only: false,
+        ...(cancel ? { reason: "CUSTOMER_REQUEST" } : {}),
+      },
+    ),
   );
   const completed = row();
   assert.deepEqual(completed, {
     ...started,
-    status: "COMPLETED",
+    status: cancel ? "CANCELLED" : "COMPLETED",
     revision: rev,
     updated_at: completed.updated_at,
   });
@@ -117,7 +127,7 @@ export async function completionCapacity({
   samples.splice(0, 2);
   samples.sort((a, b) => a - b);
   console.log(
-    "Released-slot M3 benchmark",
+    cancel ? "Cancelled-slot M3 benchmark" : "Released-slot M3 benchmark",
     JSON.stringify({
       warmups: 2,
       samples: samples.length,
@@ -235,26 +245,65 @@ export async function completionCapacity({
   const next = await operator(f, start);
   assert.equal(next.ok, true, JSON.stringify(next));
   const opId = next.receipt.appointment_id;
-  for (const [idx, name] of [
-    "check_in_appointment",
-    "start_service_appointment",
-    "complete_service_appointment",
-  ].entries())
+  if (cancel)
     await ok(
-      await rpc(token, name, {
+      await rpc(token, "cancel_scheduled_appointment", {
         target,
         booking: opId,
-        expected: idx + 1,
+        expected: 1,
         request_key: randomUUID(),
+        reason: "BUSINESS_REQUEST",
         receipt_only: false,
       }),
     );
+  else
+    for (const [idx, name] of [
+      "check_in_appointment",
+      "start_service_appointment",
+      "complete_service_appointment",
+    ].entries())
+      await ok(
+        await rpc(token, name, {
+          target,
+          booking: opId,
+          expected: idx + 1,
+          request_key: randomUUID(),
+          receipt_only: false,
+        }),
+      );
   const replacement = identity(
     await submit(await prepare(p), "public booking on released interval"),
   );
   assert.notEqual(replacement, id);
   assert.equal((await preview()).ok, false);
-  console.log(
-    "PASS public booking through confirmation, check-in, start and completion; released interval revalidated by M3, M4 and M5 under notice, horizon, hours, exceptions and required external/location/resource sources",
-  );
+  if (cancel) {
+    await ok(
+      await rpc(token, "cancel_scheduled_appointment", {
+        target,
+        booking: replacement,
+        expected: 1,
+        request_key: randomUUID(),
+        reason: "OTHER",
+        receipt_only: false,
+      }),
+    );
+    const ticket = await prepare(p);
+    const contenders = await Promise.all([
+      operator(f, start),
+      submit(ticket, "released-slot contention"),
+    ]);
+    assert.equal(contenders.filter((r) => r.ok).length, 1);
+    assert.equal(
+      sql(
+        `select count(*) from reserve_internal.appointments where tenant_id='${target}' and staff_id='${staff}' and start_ms=${start} and reserve_internal.consumes_capacity(status)`,
+      ),
+      "1",
+    );
+    console.log(
+      "PASS public and operator cancellation release, original terms, booking constraints, rebooking and mixed contention",
+    );
+  } else
+    console.log(
+      "PASS public booking through confirmation, check-in, start and completion; released interval revalidated by M3, M4 and M5 under notice, horizon, hours, exceptions and required external/location/resource sources",
+    );
 }

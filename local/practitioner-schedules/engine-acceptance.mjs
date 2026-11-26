@@ -201,6 +201,7 @@ await fixedCommitClock(()=>withEngine(async e=>{
     caps('appointments.read_all','appointments.update_all','availability.read_all');
     committed(await as(move(id,1,at(21))));denied(await as(cancel(id,2)),'unauthorized');
     caps('appointments.read_all','appointments.cancel_all');denied(await as(confirm(id,2,'DECLINED')),'unauthorized');
+    caps('tenant.read','appointments.read_all','appointments.cancel_all');
     const cmd=cancel(id,2);
     await withFence(`select generation from reserve_internal.operator_booking_gates where tenant_id='${target}' for update`,
       async(wait,release)=>{

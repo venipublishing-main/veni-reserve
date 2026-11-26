@@ -1,6 +1,19 @@
 import { tenantIdPattern } from "./workspace-context";
 import type { Detail } from "./appointment-detail";
 
+export const cancellationReasons = {
+  CUSTOMER_REQUEST: "Customer request",
+  BUSINESS_REQUEST: "Business request",
+  DUPLICATE: "Duplicate booking",
+  OTHER: "Other reason",
+} as const;
+export type CancellationReason = keyof typeof cancellationReasons;
+export function isCancellationReason(
+  value: unknown,
+): value is CancellationReason {
+  return typeof value === "string" && Object.hasOwn(cancellationReasons, value);
+}
+
 export const commands = {
   confirmation: {
     event: "confirmation_changed",
@@ -41,18 +54,35 @@ export const commands = {
     lookup: "Review completion receipt",
     allowed: mayCompleteService,
   },
+  cancel: {
+    event: "cancelled",
+    rpc: "cancel_scheduled_appointment",
+    label: "Cancellation",
+    action: "Cancel appointment",
+    recorded: "Appointment cancelled",
+    lookup: "Review cancellation receipt",
+    allowed: (caps: string[], detail: Detail) =>
+      mutationAuthority(caps, "cancel") && detail.status === "SCHEDULED",
+  },
 } as const;
 export type Operation = keyof typeof commands;
 export const operations = Object.keys(commands) as Operation[];
 export function isOperation(value: string): value is Operation {
   return Object.hasOwn(commands, value);
 }
-export type AppointmentDecision = { expected: number; request_key: string };
-export function decisionFrom(value: unknown): AppointmentDecision | null {
+export type AppointmentDecision = {
+  expected: number;
+  request_key: string;
+  reason?: CancellationReason;
+};
+export function decisionFrom(
+  value: unknown,
+  operation: Operation = "confirmation",
+): AppointmentDecision | null {
   if (
     !value ||
     typeof value !== "object" ||
-    Object.keys(value).length !== 2 ||
+    Object.keys(value).length !== (operation === "cancel" ? 3 : 2) ||
     !("expected" in value) ||
     typeof value.expected !== "number" ||
     !Number.isInteger(value.expected) ||
@@ -63,13 +93,23 @@ export function decisionFrom(value: unknown): AppointmentDecision | null {
     !tenantIdPattern.test(value.request_key)
   )
     return null;
-  return { expected: value.expected, request_key: value.request_key };
+  const decision = { expected: value.expected, request_key: value.request_key };
+  if (operation === "cancel")
+    return "reason" in value && isCancellationReason(value.reason)
+      ? { ...decision, reason: value.reason }
+      : null;
+  return decision;
 }
-export function mutationAuthority(capabilities: string[]) {
+export function mutationAuthority(
+  capabilities: string[],
+  operation: Operation = "confirmation",
+) {
   return [
     "tenant.read",
     "appointments.read_all",
-    "appointments.update_all",
+    operation === "cancel"
+      ? "appointments.cancel_all"
+      : "appointments.update_all",
   ].every((code) => capabilities.includes(code));
 }
 export function mayConfirm(capabilities: string[], detail: Detail) {
@@ -93,6 +133,7 @@ export function receiptMatches(
   booking: string,
   expected: number,
   operation: Operation,
+  reason?: CancellationReason,
 ) {
   return (
     !!value &&
@@ -101,6 +142,10 @@ export function receiptMatches(
     value.appointment_id === booking &&
     "operation" in value &&
     value.operation === commands[operation].event &&
+    (operation !== "cancel" ||
+      (isCancellationReason(reason) &&
+        "reason" in value &&
+        value.reason === reason)) &&
     (operation === "start-service" || operation === "complete-service"
       ? "target_status" in value &&
         value.target_status === commands[operation].target
@@ -110,4 +155,4 @@ export function receiptMatches(
   );
 }
 export const mutationResource =
-  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service|complete-service)(?:\/receipt)?$/i;
+  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service|complete-service|cancel)(?:\/receipt)?$/i;

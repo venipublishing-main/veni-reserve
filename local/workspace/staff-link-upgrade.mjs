@@ -333,6 +333,16 @@ try {
   console.log(
     "PASS populated v40: all existing records, functions, grants, policies and memberships preserved; exact completion authority delta",
   );
+  const catalog40 = authority();
+  install("20261126091757_reserve_workspace_cancellation.sql");
+  assert.equal(
+    snapshot([...allTables, "reserve_internal.staff_link_decisions"]),
+    data38,
+  );
+  checkAuthority(catalog40, 41);
+  console.log(
+    "PASS populated v41 cancellation: records, owners, grants, policies and memberships verified; two changed definitions and two new functions",
+  );
 } finally {
   withdrawClient(client);
 }
