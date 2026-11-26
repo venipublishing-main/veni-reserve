@@ -1,6 +1,6 @@
 # M6.4 preliminary security review
 
-Appointment detail is held for independent review. The accepted M6.3 base is `5236583f6425fe55b2e6b17909d8566830d56347`. The Website dependency is `6678951395e3fec86b5eaf8103df342cbd1ee57d`.
+This document records the preliminary review at version 34. The [resumption record](m6-4-appointment-detail.md) covers versions 35 and 36, the final Staff-link correction and Appointment detail. The accepted M6.3 base is `5236583f6425fe55b2e6b17909d8566830d56347`. The Website dependency is `6678951395e3fec86b5eaf8103df342cbd1ee57d`.
 
 ## Findings and correction
 
@@ -31,4 +31,4 @@ The contention test observes a real PostgreSQL lock wait on two independent conn
 
 ## Independent review
 
-The next decision is acceptance of this Staff-link remediation before resuming the read-only Appointment detail slice. Its field-disclosure matrix, operational history, browser journeys and performance measurements remain pending. The original No Preference latency, same-tenant booking contention, manual assistive-technology assessment, production Account integration, hosted migration adoption and VVB activation gates remain separate. The preceding engineering record retains the Windows timeouts, 57 standalone informational advisor findings and the corrected Calendar custom-role reload behavior. [M6.3 engineering record](m6-operational-calendar.md)
+Independent review accepted this preliminary remediation subject to the withdrawal-first lifecycle check. The resumption record contains its correction, field-disclosure matrix, operational history, browser journeys and performance measurements. The original No Preference latency, same-tenant booking contention, manual assistive-technology assessment, production Account integration, hosted migration adoption and VVB activation gates remain separate. The preceding engineering record retains the Windows timeouts, 57 standalone informational advisor findings and the corrected Calendar custom-role reload behavior. [M6.3 engineering record](m6-operational-calendar.md)

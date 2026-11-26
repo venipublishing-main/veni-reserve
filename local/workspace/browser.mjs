@@ -1,3 +1,4 @@
+import {detailBrowser} from "./detail-browser.mjs";
 import {calendarBrowser} from "./calendar-browser.mjs";
 import {agendaBrowser} from "./agenda-browser.mjs";
 import assert from "node:assert/strict";
@@ -86,6 +87,7 @@ export async function workspaceBrowser({
     await page.waitForURL(path(first));
     await agendaBrowser({page,sql,a,b,first,second,path,out,call,setRole});
     await calendarBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
+    await detailBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
     for (const [name, viewport] of [
       ["desktop", { width: 1280, height: 860 }],
       ["tablet", { width: 768, height: 1024 }],

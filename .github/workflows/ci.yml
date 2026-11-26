@@ -193,6 +193,8 @@ jobs:
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261125124957_reserve_staff_link_lifecycle.sql
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261125130104_reserve_operational_calendar.sql
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261125180459_reserve_require_staff_creation_key.sql
+          node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261126044556_reserve_staff_decision_lifecycle.sql
+          node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261126044836_reserve_appointment_detail.sql
       - name: Populate and rehearse historical upgrades through canonical admission
         if: matrix.mode == 'through-m42'
         run: node local/practitioner-schedules/populated-replay.mjs "$RUNNER_TEMP/reserve-m32"
@@ -240,7 +242,7 @@ jobs:
         run: node local/practitioner-schedules/engine-performance.mjs "$RUNNER_TEMP/reserve-m32" --compact
       - name: Verify published catalogue authority, privacy and dependent selections
         if: matrix.mode == 'complete'
-        run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+        run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32" --appointment-detail
       - name: Compare customer times with the M3 preview, M4 predicate and real operator commits
         if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32" --published
@@ -257,13 +259,15 @@ jobs:
             echo 20261125124957 >> "$stack/expected-final"
             echo 20261125130104 >> "$stack/expected-final"
             echo 20261125180459 >> "$stack/expected-final"
+            echo 20261126044556 >> "$stack/expected-final"
+            echo 20261126044836 >> "$stack/expected-final"
           fi
           diff -u "$stack/expected-final" "$stack/installed"
           cat "$stack/installed"
       - name: Rehearse Today against populated canonical admission and compare authority
         if: matrix.mode == 'through-m42'
         run: node local/workspace/agenda-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
-      - name: Rehearse Staff reverification and Calendar on populated versions 31 through 34
+      - name: Rehearse Staff reverification, Calendar and detail on populated versions 31 through 36
         if: matrix.mode == 'through-m42'
         run: node local/workspace/staff-link-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify assignment recovery, withdrawal and retained history
@@ -275,6 +279,9 @@ jobs:
       - name: Exercise Calendar projection, scopes, plans and latency
         if: matrix.mode == 'complete'
         run: node local/workspace/calendar-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Verify appointment detail disclosure, history and query performance
+        if: matrix.mode == 'complete'
+        run: node local/workspace/detail-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify responsive workspace, Reserve and Arcana sessions
         if: matrix.mode == 'workspace'
         run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
@@ -284,6 +291,13 @@ jobs:
         with:
           name: today-dashboard
           path: .tmp/workspace-edge/today-*.png
+          if-no-files-found: error
+      - name: Retain responsive Appointment detail evidence
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: appointment-detail
+          path: .tmp/workspace-edge/detail-*.png
           if-no-files-found: error
       - name: Retain responsive operational Calendar evidence
         if: matrix.mode == 'workspace'

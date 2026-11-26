@@ -1,3 +1,4 @@
+import { prepareBrowserDecision } from "./staff-decision-fixture.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
@@ -133,7 +134,7 @@ export async function calendarBrowser({
     `select id from reserve_internal.staff_members where tenant_id='${second}' and name='Alex Vale'`,
   );
   const resource = "tenants/" + second + "/staff-link",
-    key = randomUUID();
+    key = await prepareBrowserDecision(call, b, resource, staff, a.id);
   const body = {
     staff,
     member_user: a.id,

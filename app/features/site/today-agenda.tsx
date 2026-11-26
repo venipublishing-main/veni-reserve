@@ -1,3 +1,4 @@
+import { detailPath } from "../../lib/appointment-detail";
 import { useEffect, useRef, useState } from "react";
 import {
   agendaSections,
@@ -201,7 +202,11 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
                   </span>
                 </div>
                 <div>
-                  <strong>{a.service}</strong>
+                  <strong>
+                    <a href={detailPath(tenant.id, a.id, "from=today")}>
+                      {a.service}
+                    </a>
+                  </strong>
                   <p>
                     {a.staff} · {a.location}
                   </p>

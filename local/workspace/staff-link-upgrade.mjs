@@ -1,3 +1,4 @@
+import { prepareDecision } from "./staff-decision-fixture.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { execFileSync } from "node:child_process";
@@ -143,10 +144,11 @@ try {
     assert.equal((await read(h, h.staffToken)).error, "staff_link_required");
     assert.equal((await read(h, token)).items.length, 4);
   }
+  const committedKey = randomUUID();
   const { link: replacement } = await ok(
     await rpc(token, "establish_staff_link", {
       ...active.args,
-      creation_key: randomUUID(),
+      creation_key: committedKey,
     }),
   );
   assert.notEqual(replacement, active.link);
@@ -187,6 +189,64 @@ try {
   );
   console.log(
     "PASS v34 refuses unkeyed creation; legacy exact-ID revocation cannot affect replacements",
+  );
+  install("20261126044556_reserve_staff_decision_lifecycle.sql");
+  assert.equal(snapshot(allTables), rows32);
+  assert.deepEqual(
+    await ok(
+      await rpc(token, "establish_staff_link", {
+        ...active.args,
+        creation_key: committedKey,
+      }),
+    ),
+    { link: replacement },
+  );
+  const pending = [];
+  for (const h of handles.slice(1))
+    pending.push(await prepareDecision(token, h.args));
+  suspend(paused, "SUSPENDED");
+  assert.equal(
+    (await (await rpc(token, "establish_staff_link", pending[0])).json()).error,
+    "link_conflict",
+  );
+  suspend(paused, "ACTIVE");
+  suspend(other, "REVOKED");
+  suspend(other, "ACTIVE");
+  assert.equal(
+    (await (await rpc(token, "establish_staff_link", pending[1])).json()).error,
+    "link_conflict",
+  );
+  // Retiring this member in the other business cannot invalidate a different
+  // practitioner decision or an independent business's pending decision.
+  for (const args of [pending[0], pending[2]])
+    assert.ok((await ok(await rpc(token, "establish_staff_link", args))).link);
+  const beforeDetail = snapshot([
+    ...allTables,
+    "reserve_internal.staff_link_decisions",
+  ]);
+  install("20261126044836_reserve_appointment_detail.sql");
+  assert.equal(
+    snapshot([...allTables, "reserve_internal.staff_link_decisions"]),
+    beforeDetail,
+  );
+  const booking = sql(
+    `select id from reserve_internal.appointments where tenant_id='${active.args.target}' and staff_id='${active.args.staff}' limit 1`,
+  );
+  const d = await ok(
+    await rpc(own, "appointment_detail", {
+      target: active.args.target,
+      booking,
+    }),
+  );
+  assert.equal(d.practitioner, "Alex Vale");
+  assert.equal(
+    sql(
+      "select has_function_privilege('anon','public.reserve_appointment_detail(uuid,uuid,integer,integer)','execute'),has_function_privilege('service_role','reserve_internal.appointment_detail(uuid,uuid,integer,integer)','execute'),has_function_privilege('authenticated','reserve_internal.appointment_detail(uuid,uuid,integer,integer)','execute')",
+    ),
+    "f|f|t",
+  );
+  console.log(
+    "PASS populated 35–36 preserve existing appointments and history; decisions survive temporary suspension and independent practitioner withdrawals",
   );
 } finally {
   withdrawClient(client);

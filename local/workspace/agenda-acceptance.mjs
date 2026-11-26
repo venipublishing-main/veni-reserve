@@ -43,20 +43,19 @@ try {
     until = first + 23 * 3600000;
   const read = (t = token, patch = {}) =>
     result(t, "today_agenda", { target, local_day: day, ...patch });
-  const link = (t, user, staff, options = {}) =>
-    options.revoke_link
-      ? result(t, "set_staff_user_link", {
-          target,
-          staff,
-          member_user: user,
-          ...options,
-        })
+  const link = async (t, user, staff, options = {}) => {
+    const args = { target, staff, member_user: user };
+    if (options.revoke_link)
+      return result(t, "set_staff_user_link", { ...args, ...options });
+    const decision = { ...args, decision_key: randomUUID() };
+    const prepared = await result(t, "prepare_staff_link", decision);
+    return prepared.error
+      ? prepared
       : result(t, "establish_staff_link", {
-          target,
-          staff,
-          member_user: user,
-          creation_key: randomUUID(),
+          ...args,
+          creation_key: prepared.creation_key,
         });
+  };
   assert.deepEqual(await read(), { error: "access_denied" });
   const f = seedAgenda(sql, target, owner.id, first + 3600000, 96, 600000);
   f.visits(first - 7200000, 1, 60000, 120); // Ends exactly at the first midnight.

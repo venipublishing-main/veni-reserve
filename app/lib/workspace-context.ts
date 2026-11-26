@@ -142,6 +142,18 @@ export function workspaceRoute(path: string) {
             ? "customization"
             : "overview",
     };
+  const appointment =
+    /^\/app\/tenants\/([^/]+)\/appointments\/([^/]+)\/?$/.exec(path);
+  if (
+    appointment &&
+    tenantIdPattern.test(appointment[1]) &&
+    tenantIdPattern.test(appointment[2])
+  )
+    return {
+      target: appointment[1],
+      page: "detail",
+      appointment: appointment[2],
+    };
   const match = /^\/app\/tenants\/([^/]+)(?:\/([a-z]+))?\/?$/.exec(path);
   if (!match || !tenantIdPattern.test(match[1])) return null;
   const page = match[2] ?? "overview";
@@ -157,6 +169,14 @@ export function tenantName(t: TenantChoice) {
 }
 export function accessStatus(t: WorkspaceTenant, page: string) {
   if (page === "overview") return 200;
+  if (page === "detail")
+    return t.status === "ACTIVE" &&
+      t.capabilities.includes("tenant.read") &&
+      t.capabilities.some(
+        (c) => c === "appointments.read_all" || c === "appointments.read_own",
+      )
+      ? 200
+      : 403;
   const d = destinations.find((d) => d.id === page);
   if (!d) return 404;
   if (!permitted(t, d)) return 403;

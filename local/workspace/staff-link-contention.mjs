@@ -1,3 +1,4 @@
+import { prepareDecision } from "./staff-decision-fixture.mjs";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
@@ -112,8 +113,13 @@ export async function verifyLinkContention({ token, own, args, member }) {
     ["reserve_internal.staff_members", staff, "ARCHIVED", "staff_archived"],
   ]) {
     for (const creationFirst of [true, false]) {
-      const key = randomUUID(),
-        withdraw = `update ${table} set status='${terminal}' where id='${id}'`;
+      const decision = { ...args, decision_key: randomUUID() };
+      const { creation_key: key } = await prepareDecision(
+        token,
+        args,
+        decision.decision_key,
+      );
+      const withdraw = `update ${table} set status='${terminal}' where id='${id}'`;
       const establish = `set local role authenticated;set local request.jwt.claims='${claims}';select public.reserve_establish_staff_link('${target}','${staff}','${member_user}','${key}')`;
       const race = await compete(
         ...(creationFirst ? [establish, withdraw] : [withdraw, establish]),
@@ -150,7 +156,15 @@ export async function verifyLinkContention({ token, own, args, member }) {
         expected_link: null,
       });
       assert.deepEqual(await old.json(), { error: "creation_key_required" });
-      if (creationFirst) assert.equal((await create()).error, "link_conflict");
+      assert.equal((await create()).error, "link_conflict");
+      assert.equal(
+        (await (await rpc(token, "prepare_staff_link", decision)).json()).error,
+        "link_conflict",
+      );
+      const privateRetry = sql(
+        `begin;set local role authenticated;set local request.jwt.claims='${claims}';select reserve_internal.staff_link_record('${target}','${staff}','${member_user}','${key}',true);rollback`,
+      );
+      assert.deepEqual(JSON.parse(privateRetry), { error: "link_conflict" });
       assert.equal(
         (await (await rpc(own, "today_agenda", { target })).json()).error,
         "staff_link_required",
@@ -166,11 +180,9 @@ export async function verifyLinkContention({ token, own, args, member }) {
       );
     }
   }
+  const decision = await prepareDecision(token, args);
   const grant = await (
-    await rpc(token, "establish_staff_link", {
-      ...args,
-      creation_key: randomUUID(),
-    })
+    await rpc(token, "establish_staff_link", decision)
   ).json();
   assert.ok(grant.link);
   const subject = JSON.stringify(

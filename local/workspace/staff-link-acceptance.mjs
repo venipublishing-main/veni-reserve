@@ -1,3 +1,4 @@
+import { prepareDecision } from "./staff-decision-fixture.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
@@ -24,7 +25,7 @@ try {
   const { target } = await createBusiness(token);
   const foreign = await createBusiness(own);
   const member = randomUUID(),
-    key = randomUUID();
+    decisionKey = randomUUID();
   const { staff, otherStaff } = seedAgenda(
     sql,
     target,
@@ -55,13 +56,20 @@ try {
     txn(
       `update reserve_internal.staff_members set status='${status}' where id='${staff}'`,
     );
-  assert.deepEqual(await get(key), { link: null });
+  assert.deepEqual(await get(decisionKey), { link: null });
   assert.deepEqual(await call("read_staff_link", {}, own), {
     error: "access_denied",
   });
   assert.deepEqual(await call("read_staff_link", { target: foreign.target }), {
     error: "access_denied",
   });
+  assert.equal((await create(decisionKey)).error, "link_conflict");
+  const { creation_key: key } = await prepareDecision(token, args, decisionKey);
+  assert.deepEqual(
+    await call("prepare_staff_link", { decision_key: decisionKey }),
+    { creation_key: key },
+  );
+  assert.equal((await create(decisionKey)).error, "link_conflict");
   await create(key); // Discard the response as a disconnected manager would.
   const receipt = await get(key);
   assert.ok(receipt.link);
@@ -84,10 +92,10 @@ try {
   assert.deepEqual(await get(key), { link: null });
   assert.equal((await day()).error, "staff_link_required");
   assert.equal((await create(key)).error, "link_conflict");
-  const attempts = await Promise.all([
-    create(randomUUID()),
-    create(randomUUID()),
-  ]);
+  const keys = [];
+  for (let i = 0; i < 2; i++)
+    keys.push((await prepareDecision(token, args)).creation_key);
+  const attempts = await Promise.all(keys.map(create));
   const next = attempts.find((a) => a.link);
   assert.ok(next?.link && next.link !== receipt.link);
   assert.equal(attempts.filter((a) => a.error === "link_conflict").length, 1);
@@ -95,10 +103,11 @@ try {
   person("ARCHIVED");
   person("ACTIVE");
   assert.equal((await day()).error, "staff_link_required");
-  const replacement = await call("establish_staff_link", {
+  const reassignment = await prepareDecision(token, {
+    ...args,
     staff: otherStaff,
-    creation_key: randomUUID(),
   });
+  const replacement = await call("establish_staff_link", reassignment);
   assert.ok(replacement.link);
   const end = () =>
     call("set_staff_user_link", {
