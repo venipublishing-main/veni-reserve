@@ -38,7 +38,10 @@ export function AppointmentDecisions({
     [missing, setMissing] = useState(false),
     [notice, setNotice] = useState("");
   const [reviewRevision, setReviewRevision] = useState<number | null>(null);
-  const [cancelRevision, setCancelRevision] = useState<number | null>(null);
+  const [review, setReview] = useState<{
+    operation: "cancel" | "no-show";
+    revision: number;
+  } | null>(null);
   const [reason, setReason] = useState<CancellationReason | "">("");
   const locked = useRef(false),
     alive = useRef(false);
@@ -92,9 +95,9 @@ export function AppointmentDecisions({
     mutationAuthority(capabilities) ||
     mutationAuthority(capabilities, "cancel");
   function beginReview(operation: Operation, revision: number) {
-    if (operation === "cancel") {
+    if (operation === "cancel" || operation === "no-show") {
       setReason("");
-      setCancelRevision(revision);
+      setReview({ operation, revision });
     } else if (operation === "complete-service") {
       setReviewRevision(revision);
     } else {
@@ -113,11 +116,14 @@ export function AppointmentDecisions({
       return;
     if (
       mode === "new" &&
-      operation === "cancel" &&
-      (!reason || !detail || detail.revision !== cancelRevision)
+      (operation === "cancel" || operation === "no-show") &&
+      ((operation === "cancel" && !reason) ||
+        !detail ||
+        review?.operation !== operation ||
+        detail.revision !== review.revision)
     )
       return;
-    setCancelRevision(null);
+    setReview(null);
     if (
       mode === "new" &&
       operation === "complete-service" &&
@@ -237,16 +243,21 @@ export function AppointmentDecisions({
         (response.status === 409 && body.error === "idempotency_conflict") ||
         (!lookup &&
           ((response.status === 409 &&
-            ["revision_conflict", "invalid_state", "no_change"].includes(
-              body.error ?? "",
-            )) ||
+            [
+              "revision_conflict",
+              "invalid_state",
+              "no_change",
+              "too_early",
+            ].includes(body.error ?? "")) ||
             (response.status === 422 &&
               body.error === "appointment_unavailable")))
       ) {
         setNotice(
-          body.error === "invalid_state"
-            ? label + " is unavailable in the current appointment state."
-            : label +
+          body.error === "too_early"
+            ? "The arrival grace period has not elapsed. Review the updated appointment."
+            : body.error === "invalid_state"
+              ? label + " is unavailable in the current appointment state."
+              : label +
                 " could not be applied to the reviewed revision. Read the current appointment.",
         );
       } else {
@@ -305,15 +316,19 @@ export function AppointmentDecisions({
         </>
       ) : (
         detail &&
-        (cancelRevision === detail.revision &&
-        commands.cancel.allowed(capabilities, detail) ? (
+        (review?.revision === detail.revision &&
+        commands[review.operation].allowed(capabilities, detail) ? (
           <fieldset
             className="cancellation-review"
             onFocus={(event) =>
               event.target.scrollIntoView({ block: "nearest" })
             }
           >
-            <legend>Cancel this appointment?</legend>
+            <legend>
+              {review.operation === "cancel"
+                ? "Cancel this appointment?"
+                : "Mark this appointment as a no-show?"}
+            </legend>
             <p>
               {detail.service} · {detail.practitioner} · {detail.location}
             </p>
@@ -326,38 +341,57 @@ export function AppointmentDecisions({
               }).format(detail.start)}{" "}
               ({detail.timezone})
             </p>
-            <p>
-              Cancellation records the appointment as cancelled and releases its
-              active booking capacity.
-            </p>
-            <label>
-              Cancellation reason{" "}
-              <select
-                value={reason}
-                onChange={(e) =>
-                  setReason(
-                    isCancellationReason(e.target.value) ? e.target.value : "",
-                  )
-                }
-              >
-                <option value="">Select a reason</option>
-                {Object.entries(cancellationReasons).map(([code, label]) => (
-                  <option key={code} value={code}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="button" onClick={() => setCancelRevision(null)}>
+            {review.operation === "cancel" ? (
+              <>
+                <p>
+                  Cancellation records the appointment as cancelled and releases
+                  its active booking capacity.
+                </p>
+                <label>
+                  Cancellation reason{" "}
+                  <select
+                    value={reason}
+                    onChange={(e) =>
+                      setReason(
+                        isCancellationReason(e.target.value)
+                          ? e.target.value
+                          : "",
+                      )
+                    }
+                  >
+                    <option value="">Select a reason</option>
+                    {Object.entries(cancellationReasons).map(
+                      ([code, label]) => (
+                        <option key={code} value={code}>
+                          {label}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+              </>
+            ) : (
+              <p>
+                The {detail.noShowGrace}-minute arrival grace period has
+                elapsed. Confirming records a no-show and releases active
+                booking capacity. The appointment and its confirmation remain on
+                record.
+              </p>
+            )}
+            <button type="button" onClick={() => setReview(null)}>
               Keep appointment
             </button>
             <button
               type="button"
               className="cancel-appointment"
-              disabled={!reason || !loaded || !!busy}
-              onClick={() => void submit("cancel", "new")}
+              disabled={
+                (review.operation === "cancel" && !reason) || !loaded || !!busy
+              }
+              onClick={() => void submit(review.operation, "new")}
             >
-              Confirm cancellation
+              {review.operation === "cancel"
+                ? "Confirm cancellation"
+                : "Confirm no-show"}
             </button>
           </fieldset>
         ) : reviewRevision === detail.revision &&
@@ -398,6 +432,23 @@ export function AppointmentDecisions({
             ))
         ))
       )}
+      {!pending &&
+        !review &&
+        detail?.status === "SCHEDULED" &&
+        detail.noShowEligible === false &&
+        detail.noShowGrace !== undefined &&
+        mutationAuthority(capabilities) && (
+          <p>
+            Mark no-show becomes available after the {detail.noShowGrace}-minute
+            arrival grace period ends at{" "}
+            {new Intl.DateTimeFormat(undefined, {
+              dateStyle: "medium",
+              timeStyle: "short",
+              timeZone: detail.timezone,
+            }).format(detail.start + detail.noShowGrace * 60000)}{" "}
+            ({detail.timezone}).
+          </p>
+        )}
       <p role="status" aria-live="polite">
         {busy || notice}
       </p>

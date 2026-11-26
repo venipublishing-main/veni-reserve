@@ -20,7 +20,7 @@ const commands = {
   confirmation_changed: "confirm_operator_appointment",
 } as const;
 
-const failures = ["invalid_input", "unauthorized", "subject_unavailable", "invalid_state", "no_change",
+const failures = ["invalid_input", "unauthorized", "subject_unavailable", "invalid_state", "too_early", "no_change",
   "revision_conflict", "idempotency_conflict", "ineligible", "booking_window", "unavailable_start", "capacity_conflict",
   "policy_unavailable", "required_source_unavailable", "unsupported_operation", "transaction_unavailable"] as const;
 

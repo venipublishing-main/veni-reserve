@@ -1,28 +1,47 @@
+import { seedAgenda } from "./agenda-fixture.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { seedPublicVisit } from "./detail-browser.mjs";
 import console from "node:console";
 
-export async function cancellationBrowser({
-  page,
-  sql,
-  first,
-  second,
-  path,
-  out,
-  setRole,
-  member,
-  a,
-  b,
-  call,
-  authenticate,
-}) {
+export const cancellationBrowser = (options) => terminalBrowser(options, false);
+export async function noShowBrowser(options) {
+  const previous = options.sql(
+    "select pg_get_functiondef('reserve_internal.booking_evaluation_time()'::regprocedure)",
+  );
+  try {
+    await terminalBrowser(options, true);
+  } finally {
+    options.sql(previous);
+  }
+}
+async function terminalBrowser(
+  {
+    page,
+    sql,
+    first,
+    second,
+    path,
+    out,
+    setRole,
+    member,
+    a,
+    b,
+    call,
+    authenticate,
+  },
+  noShow,
+) {
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const cancel = button("Cancel appointment"),
-    confirm = button("Confirm cancellation"),
+  const operation = noShow ? "no-show" : "cancel";
+  const actionName = noShow ? "Mark no-show" : "Cancel appointment";
+  const cancel = button(actionName),
+    confirm = button(noShow ? "Confirm no-show" : "Confirm cancellation"),
     reason = page.getByLabel("Cancellation reason"),
-    lookup = button("Review cancellation receipt");
+    lookup = button(
+      noShow ? "Review no-show receipt" : "Review cancellation receipt",
+    );
   const open = async (t, id) => {
     await page.goto(path(t, "appointments/" + id));
     await page.getByText("Recorded booking terms").waitFor();
@@ -31,7 +50,35 @@ export async function cancellationBrowser({
     sql(
       `select id from reserve_internal.appointments where tenant_id='${t}' and status='SCHEDULED' order by start_ms,id limit 1`,
     );
-  const id = pick(first);
+  const clock = (ms) =>
+    sql(
+      "create or replace function reserve_internal.booking_evaluation_time() returns timestamptz language sql stable security invoker set search_path='' as $$select '" +
+        new Date(ms).toISOString() +
+        "'::timestamptz$$",
+    );
+  const today = Number(
+    sql(
+      "select extract(epoch from (((statement_timestamp() at time zone 'Africa/Johannesburg')::date+time '05:30') at time zone 'Africa/Johannesburg'))*1000",
+    ),
+  );
+  let id;
+  if (noShow) {
+    const seed = seedAgenda(sql, first, a.id, today, 1);
+    id = sql(
+      `select id from reserve_internal.appointments where staff_id='${seed.staff}'`,
+    );
+    clock(today + 899999);
+    await open(first, id);
+    await page.getByText(/Mark no-show becomes available/).waitFor();
+    assert.equal(await cancel.count(), 0);
+    clock(today + 900000);
+    await page.goto(path(first, "today"));
+    await page
+      .locator(".agenda-list li")
+      .filter({ has: page.locator('a[href*="' + id + '"]') })
+      .getByText("Potential no-show")
+      .waitFor();
+  } else id = pick(first);
   const revision = (id) =>
     Number(
       sql(
@@ -48,11 +95,15 @@ export async function cancellationBrowser({
     await page.setViewportSize({ width, height });
     await cancel.focus();
     await cancel.press("Enter");
-    assert.equal(await reason.inputValue(), "");
-    assert.ok(await confirm.isDisabled());
-    await reason.selectOption("CUSTOMER_REQUEST");
-    await reason.focus();
-    await page.keyboard.press("Tab");
+    if (!noShow) {
+      assert.equal(await reason.inputValue(), "");
+      assert.ok(await confirm.isDisabled());
+      await reason.selectOption("CUSTOMER_REQUEST");
+      await reason.focus();
+      await page.keyboard.press("Tab");
+    } else {
+      await button("Keep appointment").focus();
+    }
     await page.keyboard.press("Tab");
     assert.ok(
       await confirm.evaluate((el) => {
@@ -77,13 +128,13 @@ export async function cancellationBrowser({
       ),
     );
     await page.screenshot({
-      path: join(out, "cancel-" + name + ".png"),
+      path: join(out, operation + "-" + name + ".png"),
       fullPage: false,
     });
     await button("Keep appointment").click();
     assert.equal(revision(id), reviewed);
   }
-  const endpoint = "**/appointments/" + id + "/cancel";
+  const endpoint = "**/appointments/" + id + "/" + operation;
   let input;
   await page.route(
     endpoint,
@@ -94,7 +145,7 @@ export async function cancellationBrowser({
     { times: 1 },
   );
   await cancel.click();
-  await reason.selectOption("BUSINESS_REQUEST");
+  if (!noShow) await reason.selectOption("BUSINESS_REQUEST");
   await confirm.click();
   await page.getByText(/outcome unverified/).waitFor();
   await page.reload();
@@ -108,7 +159,9 @@ export async function cancellationBrowser({
     },
     { times: 1 },
   );
-  await button("Retry original cancellation").click();
+  await button(
+    noShow ? "Retry original no-show" : "Retry original cancellation",
+  ).click();
   await page.getByText(/outcome unverified/).waitFor();
   assert.equal(revision(id), reviewed + 1);
   await authenticate(page, b);
@@ -119,7 +172,10 @@ export async function cancellationBrowser({
   await lookup.click();
   await page
     .getByText(
-      "Cancellation receipt verified at revision " + (reviewed + 1) + ".",
+      (noShow ? "No-show" : "Cancellation") +
+        " receipt verified at revision " +
+        (reviewed + 1) +
+        ".",
     )
     .waitFor();
   await page
@@ -131,6 +187,7 @@ export async function cancellationBrowser({
     "Start service",
     "Complete service",
     "Cancel appointment",
+    "Mark no-show",
   ])
     assert.equal(await button(name).count(), 0);
   for (const [surface, selector] of [
@@ -142,22 +199,38 @@ export async function cancellationBrowser({
       .locator(selector)
       .filter({ has: page.locator('a[href*="' + id + '"]') });
     await visit.waitFor();
-    assert.match(await visit.innerText(), /Cancelled/i);
+    assert.match(await visit.innerText(), noShow ? /No-show/i : /Cancelled/i);
+    assert.doesNotMatch(await visit.innerText(), /Potential no-show/i);
   }
 
   const role = randomUUID();
   const txn = (s) => sql("begin isolation level serializable;" + s + ";commit");
   const other = seedPublicVisit(txn, second, pick(second));
-  txn(`insert into reserve.roles(id,tenant_id,kind,code,display_name) values('${role}','${second}','CUSTOM','cancellation','Cancellation desk');
-    insert into reserve.role_permissions select '${role}',p from unnest(array['tenant.read','appointments.read_all','appointments.cancel_all']) p;
+  if (noShow)
+    clock(
+      Number(
+        sql(
+          `select start_ms from reserve_internal.appointments where id='${other}'`,
+        ),
+      ) + 900000,
+    );
+  const required = noShow
+      ? "appointments.update_all"
+      : "appointments.cancel_all",
+    otherCap = noShow ? "appointments.cancel_all" : "appointments.update_all";
+  txn(`insert into reserve.roles(id,tenant_id,kind,code,display_name) values('${role}','${second}','CUSTOM','${operation}','Cancellation desk');
+    insert into reserve.role_permissions select '${role}',p from unnest(array['tenant.read','appointments.read_all','${required}']) p;
     delete from reserve.membership_roles where membership_id='${member}';
     insert into reserve.membership_roles values('${member}','${role}')`);
   await open(second, other);
   await page.getByText(/Public booking/).waitFor();
   await cancel.waitFor();
-  assert.equal(await button("Check in").count(), 0);
+  assert.equal(
+    await button(noShow ? "Cancel appointment" : "Check in").count(),
+    0,
+  );
   await page.route(
-    "**/appointments/" + other + "/cancel",
+    "**/appointments/" + other + "/" + operation,
     async (r) => {
       input = r.request().postDataJSON();
       assert.equal((await r.fetch()).status(), 200);
@@ -166,20 +239,32 @@ export async function cancellationBrowser({
     { times: 1 },
   );
   await cancel.click();
-  await reason.selectOption("OTHER");
+  if (!noShow) await reason.selectOption("OTHER");
   await confirm.click();
   await page.getByText(/outcome unverified/).waitFor();
   txn(
-    `delete from reserve.role_permissions where role_id='${role}' and permission_code='appointments.cancel_all';insert into reserve.role_permissions values('${role}','appointments.update_all')`,
+    `delete from reserve.role_permissions where role_id='${role}' and permission_code='${required}';insert into reserve.role_permissions values('${role}','${otherCap}')`,
   );
   await page.reload();
-  await page.getByText(/outstanding cancellation decision/).waitFor();
+  await page
+    .getByText(
+      noShow
+        ? /outstanding no-show decision/
+        : /outstanding cancellation decision/,
+    )
+    .waitFor();
   for (const suffix of ["", "/receipt"])
     assert.equal(
       (
         await call(
           a,
-          "tenants/" + second + "/appointments/" + other + "/cancel" + suffix,
+          "tenants/" +
+            second +
+            "/appointments/" +
+            other +
+            "/" +
+            operation +
+            suffix,
           "POST",
           input,
         )
@@ -187,19 +272,23 @@ export async function cancellationBrowser({
       403,
     );
   await open(second, pick(second));
-  await button("Check in").waitFor();
+  await button(noShow ? "Cancel appointment" : "Check in").waitFor();
   assert.equal(await cancel.count(), 0);
   setRole(2);
   await open(second, other);
   await lookup.click();
   await page
     .getByText(
-      "Cancellation receipt verified at revision " + (input.expected + 1) + ".",
+      (noShow ? "No-show" : "Cancellation") +
+        " receipt verified at revision " +
+        (input.expected + 1) +
+        ".",
     )
     .waitFor();
   setRole(3);
   await page.goto(path(first));
   console.log(
-    "PASS cancellation browser: explicit reason and dismissal across three viewports, lost request and reply, identity, operation-specific recovery, operator and public visits, cancelled reads in Today and Calendar",
+    (noShow ? "PASS no-show browser" : "PASS cancellation browser") +
+      ": explicit reason and dismissal across three viewports, lost request and reply, identity, operation-specific recovery, operator and public visits, cancelled reads in Today and Calendar",
   );
 }

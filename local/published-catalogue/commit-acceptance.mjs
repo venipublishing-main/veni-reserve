@@ -536,6 +536,7 @@ export async function commitAcceptance(f, foreign, ids, verifyCompletion=false) 
       const inputs={f,slug,reader,prepare,submit,operator,identity};
       await completionCapacity({...inputs,p:await proposal(28)});
       await completionCapacity({...inputs,p:await proposal(35),cancel:true});
+      await completionCapacity({...inputs,p:await proposal(42),noShow:true});
     }
     console.log("Public commitment samples", JSON.stringify(metrics));
   } finally {

@@ -1,3 +1,4 @@
+import {withFixtureClock} from "../practitioner-schedules/fixture.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { readFileSync } from "node:fs";
@@ -255,12 +256,15 @@ export async function journeyAcceptance(f, ids) {
       [first, ["CHECKED_IN", "IN_PROGRESS", "COMPLETED"]],
       [second, ["NO_SHOW"]],
     ]) {
-      for (const [i, status] of states.entries())
-        committed(
+      for (const [i, status] of states.entries()) {
+        const change=async()=>committed(
           await mutate(f, "status_changed", b.proof.appointment.id, i + 1, {
             new_status: status,
           }),
         );
+        if(status==="NO_SHOW") await withFixtureClock(Number(b.proof.appointment.start_ms)+900000,change);
+        else await change();
+      }
       const record = await ok(
         await rpc(f.token, "operator_appointment", {
           target: f.target,

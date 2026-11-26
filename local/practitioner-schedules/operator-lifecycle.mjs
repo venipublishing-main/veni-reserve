@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { changeOperatorAppointment } from '../../app/lib/operator-appointment.server.ts';
 import { submitOperatorBooking } from '../../app/lib/operator-booking.server.ts';
 import { withBusiness } from './acceptance-fixture.mjs';
-import { revokeSession, authorize, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
+import { withFixtureClock, revokeSession, authorize, createBusiness, newUser, ok, registerClient, request, rpc, sql, uuid } from './fixture.mjs';
 
 const schema='reserve_internal.';
 const minute=60_000;
@@ -139,7 +139,13 @@ await withBusiness(async ({target,token,client,owner,locations,services,addPerso
     await saved(transition(id,7,'COMPLETED'));await book(at(13));
     await refused(confirm(id,8,'DECLINED'),'invalid_state');
     for(const [day,status] of [[14,'NO_SHOW'],[15,'COMPLETED']]) {
-      const next=await book(at(day));await saved(transition(next,1,status));await book(at(day));
+      const next=await book(at(day));
+      if(status==='NO_SHOW') await withFixtureClock(at(day)+15*minute,async()=>{
+        await saved(transition(next,1,status));
+        assert.equal((await project(next)).status,status);
+        await book(at(day,10));
+      });
+      else {await saved(transition(next,1,status));await book(at(day));}
       await refused(transition(next,2,'CHECKED_IN'),'invalid_state');
     }
   });

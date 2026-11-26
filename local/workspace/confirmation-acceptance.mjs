@@ -1,3 +1,4 @@
+import { verifyNoShow } from "./no-show-acceptance.mjs";
 import { verifyCancellation } from "./cancellation-acceptance.mjs";
 import { verifyCompletion } from "./completion-acceptance.mjs";
 import { verifyStartService } from "./start-service-acceptance.mjs";
@@ -21,6 +22,7 @@ import {
 } from "../practitioner-schedules/fixture.mjs";
 import { seedAgenda } from "./agenda-fixture.mjs";
 import { prepareDecision } from "./staff-decision-fixture.mjs";
+const noShow = process.argv.includes("--no-show");
 const cancel = process.argv.includes("--cancel");
 const permission = cancel
   ? "appointments.cancel_all"
@@ -28,16 +30,18 @@ const permission = cancel
 const complete = process.argv.includes("--complete-service");
 const startService = process.argv.includes("--start-service");
 const checkIn = process.argv.includes("--check-in");
-const lifecycle = cancel || complete || startService || checkIn;
-const [command, intended, display, initial] = cancel
-  ? ["cancel_scheduled_appointment", "CANCELLED", "Cancellation", 1]
-  : complete
-    ? ["complete_service_appointment", "COMPLETED", "Completion", 3]
-    : startService
-      ? ["start_service_appointment", "IN_PROGRESS", "Start service", 2]
-      : checkIn
-        ? ["check_in_appointment", "CHECKED_IN", "Check-in", 1]
-        : ["confirm_pending_appointment", "CONFIRMED", "Confirmation", 1];
+const lifecycle = noShow || cancel || complete || startService || checkIn;
+const [command, intended, display, initial] = noShow
+  ? ["mark_no_show", "NO_SHOW", "No-show", 1]
+  : cancel
+    ? ["cancel_scheduled_appointment", "CANCELLED", "Cancellation", 1]
+    : complete
+      ? ["complete_service_appointment", "COMPLETED", "Completion", 3]
+      : startService
+        ? ["start_service_appointment", "IN_PROGRESS", "Start service", 2]
+        : checkIn
+          ? ["check_in_appointment", "CHECKED_IN", "Check-in", 1]
+          : ["confirm_pending_appointment", "CONFIRMED", "Confirmation", 1];
 const delegate = cancel
   ? "cancel_operator_appointment"
   : lifecycle
@@ -53,7 +57,13 @@ try {
   const { target } = await createBusiness(token),
     foreign = (await createBusiness(peer)).target;
   const txn = (s) => sql("begin isolation level serializable;" + s + ";commit");
-  const f = seedAgenda(sql, target, owner.id, Date.now(), 108);
+  const f = seedAgenda(
+    sql,
+    target,
+    owner.id,
+    Date.now() - (noShow ? 30 * 86400000 : 0),
+    108,
+  );
   seedAgenda(sql, foreign, user.id, Date.now(), 1);
   const member = randomUUID(),
     role = randomUUID();
@@ -149,6 +159,11 @@ try {
     caps("tenant.read", capability);
     assert.equal((await invoke(peer, decision)).status, 403);
   }
+  if (noShow) {
+    caps("tenant.read", "appointments.read_all", "appointments.cancel_all");
+    assert.equal((await invoke(peer, decision)).status, 403);
+    assert.equal((await rpc(peer, delegate, legacy)).status, 403);
+  }
   if (cancel) {
     caps("tenant.read", "appointments.read_all", "appointments.update_all");
     assert.equal((await invoke(peer, decision)).status, 403);
@@ -196,7 +211,7 @@ try {
       ).json()
     ).count;
   }
-  if (complete || cancel) assert.equal(await activeCapacity(), 1);
+  if (complete || cancel || noShow) assert.equal(await activeCapacity(), 1);
   for (const table of [
     "appointment_history",
     "appointment_mutation_receipts",
@@ -207,7 +222,7 @@ try {
     try {
       assert.equal((await invoke(token, decision)).status, 503);
       assert.deepEqual(JSON.parse(evidence(decision.booking)), before);
-      if (complete || cancel) assert.equal(await activeCapacity(), 1);
+      if (complete || cancel || noShow) assert.equal(await activeCapacity(), 1);
       assert.deepEqual((await invoke(token, decision, true)).body, {
         recorded: false,
       });
@@ -235,7 +250,7 @@ try {
     actor_user_id: owner.id,
   });
   assert.deepEqual(participant, before[4]);
-  if (complete || cancel) assert.equal(await activeCapacity(), 0);
+  if (complete || cancel || noShow) assert.equal(await activeCapacity(), 0);
   assert.equal(history.length, initial + 1);
   assert.deepEqual(
     history.at(-1).actions,
@@ -267,7 +282,7 @@ try {
     (await invoke(token, args(decision.booking, initial + 1))).body.message,
     "invalid_state",
   );
-  if (!complete && !cancel)
+  if (!complete && !cancel && !noShow)
     txn(
       `update reserve_internal.appointments set status='${checkIn ? "IN_PROGRESS" : "COMPLETED"}',revision=revision+1 where id='${decision.booking}'`,
     );
@@ -277,7 +292,7 @@ try {
   );
   assert.equal(
     row(decision.booking).revision,
-    initial + (complete || cancel ? 1 : 2),
+    initial + (complete || cancel || noShow ? 1 : 2),
   );
   let peerReceipt;
   for (const n of [2, 3]) {
@@ -361,7 +376,7 @@ try {
     const now = row(id),
       current = await invoke(token, args(id, now.revision));
     if (
-      (cancel && now.status !== "SCHEDULED") ||
+      ((cancel || noShow) && now.status !== "SCHEDULED") ||
       (complete && now.status !== "IN_PROGRESS") ||
       (startService && now.status !== "CHECKED_IN") ||
       ["CANCELLED", "COMPLETED"].includes(kind) ||
@@ -373,7 +388,7 @@ try {
       assert.equal(row(id).status, lifecycle ? intended : now.status);
     }
   }
-  if (checkIn) {
+  if (checkIn || noShow) {
     for (const confirmation of [
       "DECLINED",
       "CONFIRMED",
@@ -417,6 +432,8 @@ try {
       [journal.length, receipts.length, events.length],
       [2, 1, 1],
     );
+  }
+  if (checkIn) {
     for (const firstCommand of [
       "check_in_appointment",
       "confirm_pending_appointment",
@@ -464,6 +481,17 @@ try {
     });
     assert.equal((await wrongIntent.json()).message, "idempotency_conflict");
   }
+  if (noShow)
+    await verifyNoShow({
+      target,
+      token,
+      peer,
+      invoke,
+      args,
+      row,
+      evidence,
+      decision,
+    });
   if (cancel)
     await verifyCancellation({
       target,

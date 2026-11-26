@@ -137,6 +137,7 @@ export async function verifyCompletion({
 }
 
 export async function verifyUncommittedRelease({
+  noShow = false,
   pending,
   input,
   target,
@@ -168,7 +169,7 @@ export async function verifyUncommittedRelease({
       );
     else
       await client.query(
-        "select public.reserve_complete_service_appointment($1,$2,$3,$4,false)",
+        noShow ? "select public.reserve_mark_no_show($1,$2,$3,$4,false)" : "select public.reserve_complete_service_appointment($1,$2,$3,$4,false)",
         [target, pending, input.expected, input.request_key],
       );
     const occupancy = await ok(

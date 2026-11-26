@@ -200,6 +200,7 @@ jobs:
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261126075021_reserve_workspace_start_service.sql
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261126083319_reserve_workspace_complete_service.sql
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261126091757_reserve_workspace_cancellation.sql
+          node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261126101047_reserve_workspace_no_show.sql
       - name: Populate and rehearse historical upgrades through canonical admission
         if: matrix.mode == 'through-m42'
         run: node local/practitioner-schedules/populated-replay.mjs "$RUNNER_TEMP/reserve-m32"
@@ -271,6 +272,7 @@ jobs:
             echo 20261126075021 >> "$stack/expected-final"
             echo 20261126083319 >> "$stack/expected-final"
             echo 20261126091757 >> "$stack/expected-final"
+            echo 20261126101047 >> "$stack/expected-final"
           fi
           diff -u "$stack/expected-final" "$stack/installed"
           cat "$stack/installed"
@@ -307,6 +309,9 @@ jobs:
       - name: Verify cancellation authority, reason, atomicity, races and latency
         if: matrix.mode == 'complete'
         run: node local/workspace/confirmation-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --cancel
+      - name: Verify no-show timing, authority, evidence, capacity and latency
+        if: matrix.mode == 'complete'
+        run: node local/workspace/confirmation-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --no-show
       - name: Verify responsive workspace, Reserve and Arcana sessions
         if: matrix.mode == 'workspace'
         run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
@@ -351,6 +356,13 @@ jobs:
         with:
           name: appointment-cancellation
           path: .tmp/workspace-edge/cancel-*.png
+          if-no-files-found: error
+      - name: Retain responsive no-show review evidence
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: appointment-no-show
+          path: .tmp/workspace-edge/no-show-*.png
           if-no-files-found: error
       - name: Retain responsive Appointment detail evidence
         if: matrix.mode == 'workspace'

@@ -120,6 +120,7 @@ try {
       "status",
       "confirmation",
       "customer",
+      ...(sql(`select reserve_internal.no_show_due(${all[0].start},15)`) === "t" ? ["potentialNoShow"] : []),
     ].sort(),
   );
   assert.ok(
