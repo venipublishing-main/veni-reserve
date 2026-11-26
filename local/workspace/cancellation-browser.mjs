@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import {seedPublicVisit} from "./detail-browser.mjs";
+import { seedPublicVisit } from "./detail-browser.mjs";
 import console from "node:console";
 
 export async function cancellationBrowser({
@@ -51,7 +51,21 @@ export async function cancellationBrowser({
     assert.equal(await reason.inputValue(), "");
     assert.ok(await confirm.isDisabled());
     await reason.selectOption("CUSTOMER_REQUEST");
-    await confirm.focus();
+    await reason.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    assert.ok(
+      await confirm.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(
+          globalThis.document.elementFromPoint(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          ),
+        );
+      }),
+      "Keyboard focus must be visible above the mobile navigation",
+    );
     assert.ok(
       await confirm.evaluate((el) => el === globalThis.document.activeElement),
     );
@@ -64,7 +78,7 @@ export async function cancellationBrowser({
     );
     await page.screenshot({
       path: join(out, "cancel-" + name + ".png"),
-      fullPage: true,
+      fullPage: false,
     });
     await button("Keep appointment").click();
     assert.equal(revision(id), reviewed);
@@ -133,7 +147,7 @@ export async function cancellationBrowser({
 
   const role = randomUUID();
   const txn = (s) => sql("begin isolation level serializable;" + s + ";commit");
-  const other=seedPublicVisit(txn,second,pick(second));
+  const other = seedPublicVisit(txn, second, pick(second));
   txn(`insert into reserve.roles(id,tenant_id,kind,code,display_name) values('${role}','${second}','CUSTOM','cancellation','Cancellation desk');
     insert into reserve.role_permissions select '${role}',p from unnest(array['tenant.read','appointments.read_all','appointments.cancel_all']) p;
     delete from reserve.membership_roles where membership_id='${member}';

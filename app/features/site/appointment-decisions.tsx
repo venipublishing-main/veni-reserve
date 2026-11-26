@@ -148,7 +148,7 @@ export function AppointmentDecisions({
           expected: detail.revision,
           request_key: crypto.randomUUID(),
         };
-        // Store only the operation key and revision. Each concurrent tab owns
+        // Retain the reviewed revision and any required reason. Each tab owns
         // its own key, so uncertainty in one tab cannot overwrite another.
         try {
           localStorage.setItem(
@@ -307,7 +307,12 @@ export function AppointmentDecisions({
         detail &&
         (cancelRevision === detail.revision &&
         commands.cancel.allowed(capabilities, detail) ? (
-          <fieldset>
+          <fieldset
+            className="cancellation-review"
+            onFocus={(event) =>
+              event.target.scrollIntoView({ block: "nearest" })
+            }
+          >
             <legend>Cancel this appointment?</legend>
             <p>
               {detail.service} · {detail.practitioner} · {detail.location}
