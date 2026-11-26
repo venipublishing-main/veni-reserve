@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  commands,
+  cancellationReasons,
   decisionFrom,
   mayConfirm,
   mayCheckIn,
@@ -303,4 +305,110 @@ describe("Workspace confirmation", () => {
       }
     },
   );
+});
+
+describe("Workspace cancellation", () => {
+  it.each(Object.keys(cancellationReasons))(
+    "preserves the exact %s decision on both paths",
+    async (reason) => {
+      for (const lookup of [false, true]) {
+        const input = { ...decision, reason };
+        const send = vi
+          .fn()
+          .mockResolvedValue(
+            Response.json({ ...receipt, operation: "cancelled", reason }),
+          );
+        expect(
+          (
+            await mutate(
+              request(input),
+              target,
+              booking,
+              lookup,
+              send,
+              "cancel",
+            )
+          ).status,
+        ).toBe(200);
+        expect(send).toHaveBeenCalledExactlyOnceWith({
+          target,
+          booking,
+          ...input,
+          receipt_only: lookup,
+        });
+        for (const wrong of [undefined, "wrong"]) {
+          const call = async () =>
+            Response.json({
+              ...receipt,
+              operation: "cancelled",
+              reason: wrong,
+            });
+          expect(
+            (
+              await mutate(
+                request(input),
+                target,
+                booking,
+                lookup,
+                call,
+                "cancel",
+              )
+            ).status,
+          ).toBe(503);
+        }
+      }
+    },
+  );
+  it.each([
+    {},
+    { reason: "" },
+    { reason: "free text" },
+    { reason: "OTHER", note: "extra" },
+  ])(
+    "rejects invalid cancellation without a database call %j",
+    async (fields) => {
+      const call = vi.fn();
+      expect(
+        (
+          await mutate(
+            request({ ...decision, ...fields }),
+            target,
+            booking,
+            true,
+            call,
+            "cancel",
+          )
+        ).status,
+      ).toBe(400);
+      expect(call).not.toHaveBeenCalled();
+    },
+  );
+  it("uses cancellation authority independently of update authority", () => {
+    const allowed = [
+      "tenant.read",
+      "appointments.read_all",
+      "appointments.cancel_all",
+    ];
+    for (const status of [
+      "SCHEDULED",
+      "CHECKED_IN",
+      "IN_PROGRESS",
+      "COMPLETED",
+      "NO_SHOW",
+      "CANCELLED",
+    ] as const) {
+      const detail = { status } as Detail;
+      expect(commands.cancel.allowed(allowed, detail)).toBe(
+        status === "SCHEDULED",
+      );
+      expect(commands.cancel.allowed(caps, detail)).toBe(false);
+      for (const cap of allowed)
+        expect(
+          commands.cancel.allowed(
+            allowed.filter((x) => x !== cap),
+            detail,
+          ),
+        ).toBe(false);
+    }
+  });
 });

@@ -19,7 +19,10 @@ export async function mutateFromWorkspace(
     Response.json(value, { status, headers: privateHeaders });
   if (request.method !== "POST")
     return json({ error: "method_unavailable" }, 405);
-  const decision = decisionFrom(await request.json().catch(() => null));
+  const decision = decisionFrom(
+    await request.json().catch(() => null),
+    operation,
+  );
   if (!decision) return json({ error: "invalid_decision" }, 400);
   const args = { target, booking, ...decision };
   if (lookup) {
@@ -34,13 +37,14 @@ export async function mutateFromWorkspace(
       return json({ recorded: false });
     if (
       response.ok &&
-      receiptMatches(result, booking, args.expected, operation)
+      receiptMatches(result, booking, args.expected, operation, decision.reason)
     )
       return json({ revision: args.expected + 1 });
     if (response.status === 409 && result.message === "idempotency_conflict")
       return json({ error: "idempotency_conflict" }, 409);
     return json({ error: "dependency_unavailable" }, 503);
   }
+
   const outcome = await changeOperatorAppointment(
     async () => {
       const response = await call({ ...args, receipt_only: false });
@@ -54,23 +58,26 @@ export async function mutateFromWorkspace(
           booking,
           args.expected,
           operation,
+          decision.reason,
         )
       )
         throw Error("Unexpected appointment receipt");
       return response;
     },
-    operation !== "confirmation"
-      ? {
-          operation: "status_changed",
-          args: {
-            ...args,
-            new_status: commands[operation].target,
+    operation === "cancel"
+      ? { operation: "cancelled", args: { ...args, reason: decision.reason! } }
+      : operation !== "confirmation"
+        ? {
+            operation: "status_changed",
+            args: {
+              ...args,
+              new_status: commands[operation].target,
+            },
+          }
+        : {
+            operation: "confirmation_changed",
+            args: { ...args, new_confirmation: "CONFIRMED" },
           },
-        }
-      : {
-          operation: "confirmation_changed",
-          args: { ...args, new_confirmation: "CONFIRMED" },
-        },
   );
   if (outcome.ok) return json({ revision: outcome.receipt.revision });
   switch (outcome.reason) {

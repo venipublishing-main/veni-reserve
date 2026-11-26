@@ -423,3 +423,9 @@
 .ws-detail li {display:grid; gap:.1rem; padding:.65rem 0;border-bottom:1px solid #d6dfe3;}
 .ws-detail li span {font-size:.88rem;}
 .ws-agenda strong a,.cal-visit strong a {text-decoration:underline; text-underline-offset:.15em;}
+
+.appointment-decisions .cancel-appointment { color: #8a271f; border-color: #8a271f; }
+.appointment-decisions label { display: block; margin-block: .75rem; }
+@media (max-width: 600px) {
+  .cancellation-review :is(button, select) { scroll-margin-block-end: calc(5rem + env(safe-area-inset-bottom)); }
+}

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   commands,
+  cancellationReasons,
+  isCancellationReason,
+  type CancellationReason,
   operations,
   type Operation,
   mutationAuthority,
@@ -35,6 +38,8 @@ export function AppointmentDecisions({
     [missing, setMissing] = useState(false),
     [notice, setNotice] = useState("");
   const [reviewRevision, setReviewRevision] = useState<number | null>(null);
+  const [cancelRevision, setCancelRevision] = useState<number | null>(null);
+  const [reason, setReason] = useState<CancellationReason | "">("");
   const locked = useRef(false),
     alive = useRef(false);
   function readPending(): Pending | null {
@@ -44,6 +49,7 @@ export function AppointmentDecisions({
       if (!key) continue;
       const decision = decisionFrom(
         JSON.parse(localStorage.getItem(key) ?? "null"),
+        operation,
       );
       if (!decision || prefix(operation) + decision.request_key !== key)
         throw Error("Invalid local decision");
@@ -82,12 +88,36 @@ export function AppointmentDecisions({
       window.removeEventListener("storage", storage);
     };
   }, [scope]);
-  const authorized = mutationAuthority(capabilities);
+  const authorized =
+    mutationAuthority(capabilities) ||
+    mutationAuthority(capabilities, "cancel");
+  function beginReview(operation: Operation, revision: number) {
+    if (operation === "cancel") {
+      setReason("");
+      setCancelRevision(revision);
+    } else if (operation === "complete-service") {
+      setReviewRevision(revision);
+    } else {
+      void submit(operation, "new");
+    }
+  }
   async function submit(
     operation: Operation,
     mode: "new" | "lookup" | "retry",
   ) {
-    if (!authorized || !loaded || locked.current) return;
+    if (
+      !mutationAuthority(capabilities, operation) ||
+      !loaded ||
+      locked.current
+    )
+      return;
+    if (
+      mode === "new" &&
+      operation === "cancel" &&
+      (!reason || !detail || detail.revision !== cancelRevision)
+    )
+      return;
+    setCancelRevision(null);
     if (
       mode === "new" &&
       operation === "complete-service" &&
@@ -114,10 +144,11 @@ export function AppointmentDecisions({
           return;
         decision = {
           operation,
+          ...(operation === "cancel" && reason ? { reason } : {}),
           expected: detail.revision,
           request_key: crypto.randomUUID(),
         };
-        // Store only the operation key and revision. Each concurrent tab owns
+        // Retain the reviewed revision and any required reason. Each tab owns
         // its own key, so uncertainty in one tab cannot overwrite another.
         try {
           localStorage.setItem(
@@ -125,6 +156,7 @@ export function AppointmentDecisions({
             JSON.stringify({
               expected: decision.expected,
               request_key: decision.request_key,
+              reason: decision.reason,
             }),
           );
         } catch {
@@ -160,6 +192,7 @@ export function AppointmentDecisions({
           body: JSON.stringify({
             expected: decision.expected,
             request_key: decision.request_key,
+            reason: decision.reason,
           }),
         },
       );
@@ -169,6 +202,13 @@ export function AppointmentDecisions({
         error?: string;
       }>();
       if (!alive.current) return;
+      if (response.status === 401 || response.status === 403) {
+        setNotice(
+          "Access restricted. Current permission is required to verify this decision.",
+        );
+        refresh();
+        return;
+      }
       if (response.status >= 500) {
         setNotice(
           "Appointment service unavailable. " +
@@ -235,11 +275,18 @@ export function AppointmentDecisions({
     ) : null;
   return (
     <div className="appointment-decisions">
-      {pending ? (
+      {pending && !mutationAuthority(capabilities, pending.operation) ? (
+        <p>
+          Access restricted. Your outstanding{" "}
+          {commands[pending.operation].label.toLowerCase()} decision requires
+          its original permission to verify.
+        </p>
+      ) : pending ? (
         <>
           <p>
             {commands[pending.operation].label} decision for revision{" "}
             {pending.expected}
+            {pending.reason && " · " + cancellationReasons[pending.reason]}
           </p>
           <button
             disabled={!!busy}
@@ -258,8 +305,63 @@ export function AppointmentDecisions({
         </>
       ) : (
         detail &&
-        (reviewRevision === detail.revision &&
-        commands["complete-service"].allowed(capabilities, detail) ? (
+        (cancelRevision === detail.revision &&
+        commands.cancel.allowed(capabilities, detail) ? (
+          <fieldset
+            className="cancellation-review"
+            onFocus={(event) =>
+              event.target.scrollIntoView({ block: "nearest" })
+            }
+          >
+            <legend>Cancel this appointment?</legend>
+            <p>
+              {detail.service} · {detail.practitioner} · {detail.location}
+            </p>
+            <p>
+              Booking {detail.reference} · Revision {detail.revision} ·{" "}
+              {new Intl.DateTimeFormat(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: detail.timezone,
+              }).format(detail.start)}{" "}
+              ({detail.timezone})
+            </p>
+            <p>
+              Cancellation records the appointment as cancelled and releases its
+              active booking capacity.
+            </p>
+            <label>
+              Cancellation reason{" "}
+              <select
+                value={reason}
+                onChange={(e) =>
+                  setReason(
+                    isCancellationReason(e.target.value) ? e.target.value : "",
+                  )
+                }
+              >
+                <option value="">Select a reason</option>
+                {Object.entries(cancellationReasons).map(([code, label]) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" onClick={() => setCancelRevision(null)}>
+              Keep appointment
+            </button>
+            <button
+              type="button"
+              className="cancel-appointment"
+              disabled={!reason || !loaded || !!busy}
+              onClick={() => void submit("cancel", "new")}
+            >
+              Confirm cancellation
+            </button>
+          </fieldset>
+        ) : reviewRevision === detail.revision &&
+          commands["complete-service"].allowed(capabilities, detail) ? (
           <fieldset>
             <legend>Complete this service?</legend>
             <p>
@@ -285,12 +387,11 @@ export function AppointmentDecisions({
             .map((operation) => (
               <button
                 key={operation}
-                disabled={!loaded || !!busy}
-                onClick={() =>
-                  operation === "complete-service"
-                    ? setReviewRevision(detail.revision)
-                    : void submit(operation, "new")
+                className={
+                  operation === "cancel" ? "cancel-appointment" : undefined
                 }
+                disabled={!loaded || !!busy}
+                onClick={() => beginReview(operation, detail.revision)}
               >
                 {commands[operation].action}
               </button>

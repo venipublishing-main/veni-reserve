@@ -42,6 +42,7 @@ const stages = [
   "20261126065152_reserve_workspace_check_in.sql",
   "20261126075021_reserve_workspace_start_service.sql",
   "20261126083319_reserve_workspace_complete_service.sql",
+  "20261126091757_reserve_workspace_cancellation.sql",
 ];
 const stage = process.argv[3] ?? stages[0];
 const index = stages.indexOf(stage);

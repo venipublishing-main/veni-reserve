@@ -532,7 +532,11 @@ export async function commitAcceptance(f, foreign, ids, verifyCompletion=false) 
     }
     console.log("PASS independent Tenant commitments and private isolation");
     assert(!relations().some((t) => t.endsWith(".booking_holds")));
-    if(verifyCompletion) await completionCapacity({f,slug,p:await proposal(28),reader,prepare,submit,operator,identity});
+    if (verifyCompletion) {
+      const inputs={f,slug,reader,prepare,submit,operator,identity};
+      await completionCapacity({...inputs,p:await proposal(28)});
+      await completionCapacity({...inputs,p:await proposal(35),cancel:true});
+    }
     console.log("Public commitment samples", JSON.stringify(metrics));
   } finally {
     await reader.close();

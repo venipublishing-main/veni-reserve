@@ -118,8 +118,10 @@ const expected33 = {
   execute: execute(calendar),
   columns: columns(links, ["id"], reader, "SELECT"),
 };
-function statusAuthority(name) {
-  const args = ["uuid", "uuid", "integer", "uuid", "boolean"];
+function statusAuthority(
+  name,
+  args = ["uuid", "uuid", "integer", "uuid", "boolean"],
+) {
   const routines = [signature(priv + name, args), signature(pub + name, args)];
   return {
     functions: [
@@ -136,7 +138,32 @@ export function checkAuthority(before, stage) {
       33: expected33,
       39: statusAuthority("start_service_appointment"),
       40: statusAuthority("complete_service_appointment"),
+      41: statusAuthority("cancel_scheduled_appointment", [
+        "uuid",
+        "uuid",
+        "integer",
+        "uuid",
+        "text",
+        "boolean",
+      ]),
     }[stage];
+  if (stage === 41) {
+    // Only the bodies of these two existing functions may change.
+    before = { ...before, functions: [...before.functions] };
+    for (const name of ["cancel_operator_appointment", "workspace_context"]) {
+      const prefix = priv + name + "(";
+      const old = before.functions.filter((row) => row.startsWith(prefix));
+      const fresh = after.functions.filter((row) => row.startsWith(prefix));
+      assert.equal(old.length, 1);
+      assert.equal(fresh.length, 1);
+      assert.equal(
+        old[0].slice(0, old[0].lastIndexOf("|")),
+        fresh[0].slice(0, fresh[0].lastIndexOf("|")),
+      );
+      assert.notEqual(old[0], fresh[0]);
+      before.functions[before.functions.indexOf(old[0])] = fresh[0];
+    }
+  }
   for (const key of Object.keys(before)) {
     const prior = new Set(before[key]),
       next = new Set(after[key]);
