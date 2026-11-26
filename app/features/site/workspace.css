@@ -415,6 +415,8 @@
 .ws-detail dt,.ws-detail dd {padding:.45rem .2rem; border-bottom:1px solid #d6dfe3;}
 .ws-detail dt,.ws-detail li span {color:#405765;}
 .ws-detail dd {margin:0;}
+.appointment-decisions {display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; margin-block:1rem;}
+.appointment-decisions p {flex-basis:100%; margin:0;}
 .ws-detail ol {list-style:none;padding:0;}
 .ws-detail li {display:grid; gap:.1rem; padding:.65rem 0;border-bottom:1px solid #d6dfe3;}
 .ws-detail li span {font-size:.88rem;}

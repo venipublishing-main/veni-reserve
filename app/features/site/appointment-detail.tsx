@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppointmentConfirmation } from "./appointment-confirmation";
+import { AppointmentDecisions } from "./appointment-decisions";
 import { useLocation } from "react-router";
 import {
   actions,
@@ -145,7 +145,7 @@ export function AppointmentDetail({
           </p>
         </div>
       )}
-      <AppointmentConfirmation
+      <AppointmentDecisions
         key={subject + tenant.id + id}
         subject={subject}
         tenant={tenant.id}

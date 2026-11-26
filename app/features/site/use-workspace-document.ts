@@ -1,4 +1,4 @@
-import { confirmationResource } from "../../lib/appointment-confirmation";
+import { mutationResource } from "../../lib/appointment-decision";
 import { useEffect, useRef, useState } from "react";
 import {
   requiresWorkspaceReload,
@@ -92,7 +92,7 @@ export function useWorkspaceDocument(
       throw Error("Save already pending");
     // Appointment commands reconcile their subject-bound operation key against an M4 receipt.
     const configurationWrite =
-      scoped && !confirmationResource.test(path.slice(prefix.length));
+      scoped && !mutationResource.test(path.slice(prefix.length));
     const collection = scoped
       ? prefix + path.slice(prefix.length).split("/")[0]
       : "";

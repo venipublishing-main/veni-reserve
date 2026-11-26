@@ -87,6 +87,7 @@ export async function confirmationBrowser({
   );
   await mark.press("Enter");
   await page.getByText(/outcome unverified/).waitFor();
+  assert.equal(await button("Check in").count(), 0);
   assert.equal(history(id), 1);
   const committed = rev(id);
   txn(
@@ -146,6 +147,7 @@ export async function confirmationBrowser({
  delete from reserve.membership_roles where membership_id='${member}';insert into reserve.membership_roles values('${member}','${custom}')`);
   await open(second, publicId);
   assert.equal(await mark.count(), 0);
+  assert.equal(await button("Check in").count(), 0);
   const endpoint =
     "tenants/" + second + "/appointments/" + publicId + "/confirmation";
   assert.equal(
@@ -210,6 +212,36 @@ export async function confirmationBrowser({
   await check.waitFor();
   await check.click();
   await page.getByText(/receipt verified at/).waitFor();
+  assert.equal(history(publicId), 1);
+  // Restore the precise M6.5 browser journal format against a committed receipt.
+  const prior = JSON.parse(
+    sql(
+      `select jsonb_build_object('expected',revision-1,'request_key',request_key) from reserve_internal.appointment_mutation_receipts where appointment_id='${publicId}' and operation='confirmation_changed'`,
+    ),
+  );
+  await page.evaluate(
+    ({ subject, tenant, booking, prior }) => {
+      const key = [
+        "reserve",
+        "confirmation",
+        subject,
+        tenant,
+        booking,
+        prior.request_key,
+      ].join(".");
+      globalThis.localStorage.setItem(key, JSON.stringify(prior));
+    },
+    { subject: a.id, tenant: second, booking: publicId, prior },
+  );
+  await page.reload();
+  await check.waitFor();
+  assert.equal(await button("Check in").count(), 0);
+  await check.click();
+  await page
+    .getByText(
+      "Confirmation receipt verified at revision " + (prior.expected + 1) + ".",
+    )
+    .waitFor();
   assert.equal(history(publicId), 1);
   await page.goto(path(first));
   console.log(

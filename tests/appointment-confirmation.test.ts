@@ -1,8 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
-import { decisionFrom, mayConfirm } from "../app/lib/appointment-confirmation";
-import { confirmFromWorkspace } from "../app/lib/workspace-confirmation.server";
+import {
+  decisionFrom,
+  mayConfirm,
+  mayCheckIn,
+} from "../app/lib/appointment-decision";
+import { mutateFromWorkspace as mutate } from "../app/lib/workspace-appointment-decision.server";
 import type { Detail } from "../app/lib/appointment-detail";
 
+const mutateFromWorkspace = (
+  ...args: [
+    Request,
+    string,
+    string,
+    boolean,
+    (args: object) => Promise<Response>,
+  ]
+) => mutate(...args, "confirmation");
 const target = "ad3e4d4f-e0a0-44e1-9996-03307bbdfcce",
   booking = "de200656-3fab-4522-8d76-ad08302e7d7e";
 const decision = {
@@ -60,7 +73,7 @@ describe("Workspace confirmation", () => {
       .fn()
       .mockResolvedValueOnce(Response.json({ code: "40001" }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ ...receipt, secret: "excluded" }));
-    const response = await confirmFromWorkspace(
+    const response = await mutateFromWorkspace(
       request(),
       target,
       booking,
@@ -77,7 +90,7 @@ describe("Workspace confirmation", () => {
     const call = vi.fn().mockResolvedValue(Response.json({ recorded: false }));
     expect(
       await (
-        await confirmFromWorkspace(request(), target, booking, true, call)
+        await mutateFromWorkspace(request(), target, booking, true, call)
       ).json(),
     ).toEqual({ recorded: false });
     expect(call).toHaveBeenCalledExactlyOnceWith({
@@ -96,7 +109,7 @@ describe("Workspace confirmation", () => {
     for (const lookup of [false, true])
       expect(
         (
-          await confirmFromWorkspace(
+          await mutateFromWorkspace(
             request(),
             target,
             booking,
@@ -106,6 +119,66 @@ describe("Workspace confirmation", () => {
         ).status,
       ).toBe(503);
   });
+  it.each(["PENDING", "NOT_REQUIRED", "CONFIRMED", "DECLINED"] as const)(
+    "allows scheduled check-in with %s confirmation",
+    (confirmation) => {
+      const detail = { status: "SCHEDULED", confirmation } as Detail;
+      expect(mayCheckIn(caps, detail)).toBe(true);
+      for (const status of [
+        "CHECKED_IN",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "CANCELLED",
+        "NO_SHOW",
+      ] as const)
+        expect(mayCheckIn(caps, { ...detail, status })).toBe(false);
+      for (const remove of caps)
+        expect(
+          mayCheckIn(
+            caps.filter((x) => x !== remove),
+            detail,
+          ),
+        ).toBe(false);
+    },
+  );
+  it.each([false, true])(
+    "validates the check-in operation on commit and recovery (%s)",
+    async (lookup) => {
+      const transport = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(receipt))
+        .mockResolvedValueOnce(
+          Response.json({ ...receipt, operation: "status_changed" }),
+        );
+      expect(
+        (
+          await mutate(
+            request(),
+            target,
+            booking,
+            lookup,
+            transport,
+            "check-in",
+          )
+        ).status,
+      ).toBe(503);
+      expect(
+        await (
+          await mutate(
+            request(),
+            target,
+            booking,
+            lookup,
+            transport,
+            "check-in",
+          )
+        ).json(),
+      ).toEqual({ revision: 9 });
+      expect(transport.mock.calls).toEqual(
+        Array(2).fill([{ target, booking, ...decision, receipt_only: lookup }]),
+      );
+    },
+  );
   it("preserves a definitive conflict and rejects non-POST commands", async () => {
     const call = vi
       .fn()
@@ -117,12 +190,12 @@ describe("Workspace confirmation", () => {
       );
     expect(
       await (
-        await confirmFromWorkspace(request(), target, booking, false, call)
+        await mutateFromWorkspace(request(), target, booking, false, call)
       ).json(),
     ).toEqual({ error: "revision_conflict" });
     expect(
       (
-        await confirmFromWorkspace(
+        await mutateFromWorkspace(
           new Request("https://example.invalid"),
           target,
           booking,

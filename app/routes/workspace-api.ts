@@ -1,4 +1,5 @@
-import { confirmFromWorkspace } from "../lib/workspace-confirmation.server";
+import { commands } from "../lib/appointment-decision";
+import { mutateFromWorkspace } from "../lib/workspace-appointment-decision.server";
 import { env } from "cloudflare:workers";
 import type { LoaderFunctionArgs } from "react-router";
 import { reserveAccount } from "../lib/reserve-account.server";
@@ -173,18 +174,20 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     if (
       scoped &&
       parts[3] === "appointments" &&
-      parts[5] === "confirmation" &&
+      (parts[5] === "confirmation" || parts[5] === "check-in") &&
       (parts.length === 6 || (parts.length === 7 && parts[6] === "receipt"))
     ) {
       if (!tenantIdPattern.test(parts[4]) || url.search)
         return error("invalid_decision", 400);
-      return await confirmFromWorkspace(
+      const operation = parts[5];
+      return await mutateFromWorkspace(
         request,
         parts[2],
         parts[4],
         parts.length === 7,
         (args) =>
-          workspaceRpc(env, session.token, "confirm_pending_appointment", args),
+          workspaceRpc(env, session.token, commands[operation].rpc, args),
+        operation,
       );
     }
     if (scoped && parts.length === 4 && parts[3] === "staff-link") {

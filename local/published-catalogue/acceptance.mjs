@@ -627,6 +627,16 @@ if(process.argv.includes("--workspace-confirmation")){
   assert.deepEqual(await (await rpc(f.token,"confirm_pending_appointment",{...decision,receipt_only:true})).json(),await result.json());
   assert.equal(sql(`select booking_source,action_source,status,confirmation,origin_principal_id is not null from reserve_internal.appointments where id='${booking}'`),"PUBLIC_BOOKING|ADMIN|SCHEDULED|CONFIRMED|t");
   console.log("PASS workspace confirmation and historical receipt for a committed public M5 booking");
+  if (process.argv.includes("--workspace-check-in")) {
+    const arrival = { target: f.target, booking, expected: expected + 1, request_key: key() };
+    const checked = await rpc(f.token, "check_in_appointment", { ...arrival, receipt_only: false });
+    assert.deepEqual(await checked.json(), { appointment_id: booking, revision: expected + 2, operation: "status_changed" });
+    const current = await (await rpc(f.token, "appointment_detail", { target: f.target, booking })).json();
+    assert.deepEqual([current.status,current.confirmation,current.source,current.revision],["CHECKED_IN","CONFIRMED","PUBLIC_BOOKING",expected+2]);
+    const historical = await rpc(f.token, "confirm_pending_appointment", { ...decision,receipt_only:true });
+    assert.equal((await historical.json()).revision, expected+1);
+    console.log("PASS operator check-in of committed M5 public booking preserves confirmation and original receipt");
+  }
 }
 await (await import("./commit-lifecycle-http.mjs")).submissionLifecycle(configured, ids);
 if (process.argv.includes("--edge"))
