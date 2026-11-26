@@ -10,6 +10,7 @@ import { WorkspaceRequest } from "./workspace-request";
 import { Bootstrap, WorkspaceEditor } from "./workspace-editors";
 import { useWorkspaceDocument } from "./use-workspace-document";
 import { OperationalCalendar } from "./operational-calendar";
+import { AppointmentDetail } from "./appointment-detail";
 import { TodayAgenda } from "./today-agenda";
 import "./workspace.css";
 
@@ -17,10 +18,12 @@ export function WorkspaceShell({
   context: initialContext,
   subject,
   page,
+  appointment,
 }: {
   context: WorkspaceContext;
   subject: string;
   page: string;
+  appointment?: string | null;
 }) {
   const [context, setContext] = useState(initialContext);
   const tenant = context.selected,
@@ -44,11 +47,14 @@ export function WorkspaceShell({
     id === "staff" ? (tenant?.staffPlural ?? name) : name;
   const restricted =
     tenant && ["SUSPENDED", "ARCHIVED"].includes(tenant.status);
-  const title = current
-    ? label(current.id, current.label)
-    : tenant
-      ? "Business overview"
-      : "Choose a business";
+  const title =
+    page === "detail"
+      ? "Appointment"
+      : current
+        ? label(current.id, current.label)
+        : tenant
+          ? "Business overview"
+          : "Choose a business";
   const navItem = (d: (typeof destinations)[number]) =>
     d.staged ? (
       <span key={d.id} aria-disabled="true">
@@ -246,8 +252,11 @@ export function WorkspaceShell({
                   This business is {tenant.status.toLowerCase()}. Configuration
                   and operations are restricted.
                 </p>
+              ) : tenant && page === "detail" && appointment ? (
+                <AppointmentDetail tenant={tenant} id={appointment} />
               ) : tenant && page === "calendar" ? (
                 <OperationalCalendar
+                  subject={subject}
                   key={JSON.stringify([
                     subject,
                     tenant.id,

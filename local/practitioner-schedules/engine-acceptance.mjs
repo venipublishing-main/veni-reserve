@@ -186,7 +186,12 @@ await fixedCommitClock(()=>withEngine(async e=>{
     }
     const id=await book(at(19)), q=proposal(at(20)), createAs=args=>rpc(cred,'create_operator_appointment',args);
     const as=(cmd)=>change(cmd,(n,args)=>rpc(cred,n,args));
-    caps('appointments.read_all');
+    // v36 also requires workspace tenant access on this historical M4 read.
+    if (sql("select to_regprocedure('public.reserve_appointment_detail(uuid,uuid,integer,integer)') is not null")==='t') {
+      caps('appointments.read_all');
+      assert.equal((await rpc(cred,'operator_appointment',{target,booking:id})).status,403);
+    }
+    caps('tenant.read','appointments.read_all');
     assert.ok((await rpc(cred,'operator_appointment',{target,booking:id})).ok);
     denied(await as(cancel(id,1)),'unauthorized');denied(await as(move(id,1,at(22))),'unauthorized');
     denied(await create(q,createAs),'unauthorized');

@@ -12,6 +12,7 @@ import {
   workspaceRpc,
 } from "../lib/workspace-context.server";
 import { calendarQuery, projectCalendar } from "../lib/operational-calendar";
+import { historyQuery, projectDetail } from "../lib/appointment-detail";
 import { agendaQuery, projectAgenda } from "../lib/today-agenda";
 import { tenantIdPattern } from "../lib/workspace-context";
 import { tenantWorkspace } from "../lib/tenant-workspace.server";
@@ -76,6 +77,27 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
+    if (scoped && parts.length === 5 && parts[3] === "appointments") {
+      if (request.method !== "GET") return error("method_unavailable", 405);
+      if (!tenantIdPattern.test(parts[4]))
+        return error("appointment_unavailable", 422);
+      const query = historyQuery(url.searchParams);
+      if (!query) return error("invalid_query", 400);
+      const response = await workspaceRpc(
+        env,
+        session.token,
+        "appointment_detail",
+        { target: parts[2], booking: parts[4], ...query },
+      );
+      if (!response.ok) return error("dependency_unavailable", 503);
+      const v = await response.json<{ error?: string }>();
+      if (v.error === "access_denied") return error(v.error, 403);
+      if (v.error === "appointment_unavailable") return error(v.error, 422);
+      if (v.error === "detail_changed") return error(v.error, 409);
+      if (v.error === "invalid_query") return error(v.error, 400);
+      if (v.error) return error("dependency_unavailable", 503);
+      return Response.json(projectDetail(v), { headers: privateHeaders });
+    }
     if (
       scoped &&
       parts.length === 4 &&
@@ -185,8 +207,45 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
           return error("dependency_unavailable", 503);
         return Response.json({ link: value.link }, { headers: privateHeaders });
       }
-      if (request.method !== "PUT") return error("method_unavailable", 405);
+      if (!["PUT", "POST"].includes(request.method))
+        return error("method_unavailable", 405);
       const body = await request.json().catch(() => null);
+      if (request.method === "POST") {
+        if (
+          !body ||
+          typeof body !== "object" ||
+          Object.keys(body).length !== 3 ||
+          !("staff" in body) ||
+          typeof body.staff !== "string" ||
+          !tenantIdPattern.test(body.staff) ||
+          !("member_user" in body) ||
+          typeof body.member_user !== "string" ||
+          !tenantIdPattern.test(body.member_user) ||
+          !("decision_key" in body) ||
+          typeof body.decision_key !== "string" ||
+          !tenantIdPattern.test(body.decision_key)
+        )
+          return error("invalid_link", 400);
+        const response = await workspaceRpc(
+          env,
+          session.token,
+          "prepare_staff_link",
+          { target: parts[2], ...body },
+        );
+        if (!response.ok) return error("dependency_unavailable", 503);
+        const value = await response.json<{
+          error?: string;
+          creation_key?: string;
+        }>();
+        if (value.error === "access_denied") return error(value.error, 403);
+        if (value.error === "link_conflict") return error(value.error, 409);
+        if (!value.creation_key || !tenantIdPattern.test(value.creation_key))
+          return error("dependency_unavailable", 503);
+        return Response.json(
+          { creation_key: value.creation_key },
+          { headers: privateHeaders },
+        );
+      }
       if (
         !body ||
         typeof body !== "object" ||
@@ -212,6 +271,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
           : Object.keys(body).length !== 4)
       )
         return error("invalid_link", 400);
+      if (!body.revoke_link && !("creation_key" in body))
+        return error("creation_key_required", 422);
       const response = await workspaceRpc(
         env,
         session.token,

@@ -1,3 +1,4 @@
+import { prepareDecision } from "./staff-decision-fixture.mjs";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import console from "node:console";
@@ -145,13 +146,13 @@ try {
   }
   changeRole(sys(4));
   assert.equal((await read(operator)).error, "staff_link_required");
+  const decision = await prepareDecision(manager, {
+    target,
+    staff: f.staff,
+    member_user: user.id,
+  });
   const link = await (
-    await rpc(manager, "establish_staff_link", {
-      target,
-      staff: f.staff,
-      member_user: user.id,
-      creation_key: randomUUID(),
-    })
+    await rpc(manager, "establish_staff_link", decision)
   ).json();
   assert.ok(link.link);
   const owns = await read(operator);

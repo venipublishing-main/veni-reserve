@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  calendarReturn,
+  detailPath,
+  validFilter,
+} from "../../lib/appointment-detail";
+import { useLocation } from "react-router";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   projectCalendar,
   shiftDay,
@@ -16,6 +22,7 @@ type Display =
   | { kind: "loading" | "restricted" | "unavailable" | "expired" };
 type Item = CalendarPage["items"][number];
 
+const VisitPath = createContext<(id: string) => string>(() => "#");
 function Visit({
   item,
   format,
@@ -23,12 +30,15 @@ function Visit({
   item: Item;
   format: (ms: number) => string;
 }) {
+  const href = useContext(VisitPath)(item.id);
   return (
     <article className="cal-visit" aria-label={item.service}>
       <small>
         {format(item.start)} – {format(item.end)}
       </small>
-      <strong>{item.service}</strong>
+      <strong>
+        <a href={href}>{item.service}</a>
+      </strong>
       <span>
         {item.staff} · {item.location}
       </span>
@@ -222,14 +232,57 @@ function CalendarDays({
   );
 }
 
-export function OperationalCalendar({ tenant }: { tenant: WorkspaceTenant }) {
+export function OperationalCalendar({
+  tenant,
+  subject,
+}: {
+  tenant: WorkspaceTenant;
+  subject: string;
+}) {
   const request = useWorkspaceRequest(),
     transport = useRef(request);
   useEffect(() => {
     transport.current = request;
   }, [request]);
-  const [view, setView] = useState<View>("Day"),
-    [day, setDay] = useState("");
+  const search = useLocation().search;
+  const initial = calendarReturn(new URLSearchParams(search));
+  const [view, setView] = useState<View>(initial.view),
+    [day, setDay] = useState(initial.day);
+  const preferenceKey = "reserve.calendar.return." + subject + "." + tenant.id;
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    let saved = window.history.state?.reserveCalendar;
+    const query = new URLSearchParams(search);
+    if (query.get("restore") === "1") {
+      try {
+        const preferences = JSON.parse(
+          sessionStorage.getItem(preferenceKey) ?? "null",
+        );
+        if (
+          preferences?.view === query.get("view") &&
+          preferences.day === query.get("day")
+        )
+          saved = preferences;
+      } catch {
+        /* Browser storage is optional for filter restoration. */
+      }
+    }
+    if (saved?.tenant === tenant.id && saved.subject === subject) {
+      const context = calendarReturn(
+        new URLSearchParams({
+          day: String(saved.day),
+          view: String(saved.view),
+        }),
+      );
+      setView(context.view);
+      setDay(context.day);
+      const place = validFilter(saved.location),
+        worker = validFilter(saved.staff);
+      if (place) setLocation({ id: place, name: "Selected location" });
+      if (worker) setStaff({ id: worker, name: "Selected practitioner" });
+    }
+    setRestored(true);
+  }, [tenant.id, subject, search, preferenceKey]);
   const [location, setLocation] = useState<Choice | null>(null),
     [staff, setStaff] = useState<Choice | null>(null);
   const [history, setHistory] = useState<Cursor[]>([]),
@@ -257,7 +310,7 @@ export function OperationalCalendar({ tenant }: { tenant: WorkspaceTenant }) {
     };
   }, []);
   useEffect(() => {
-    if (!active || !details) return;
+    if (!restored || !active || !details) return;
     const controller = new AbortController();
     const query = new URLSearchParams({ span: String(span) });
     if (day) query.set("day", day);
@@ -293,6 +346,7 @@ export function OperationalCalendar({ tenant }: { tenant: WorkspaceTenant }) {
     return () => controller.abort();
   }, [
     tenant.id,
+    restored,
     day,
     span,
     active,
@@ -301,6 +355,35 @@ export function OperationalCalendar({ tenant }: { tenant: WorkspaceTenant }) {
     staff,
     history,
     version,
+  ]);
+  useEffect(() => {
+    if (!restored || display.kind !== "ready") return;
+    const preferences = {
+      tenant: tenant.id,
+      subject,
+      view,
+      day: display.page.day,
+      location: location?.id,
+      staff: staff?.id,
+    };
+    window.history.replaceState(
+      { ...window.history.state, reserveCalendar: preferences },
+      "",
+    );
+    try {
+      sessionStorage.setItem(preferenceKey, JSON.stringify(preferences));
+    } catch {
+      /* Navigation still retains view and date. */
+    }
+  }, [
+    restored,
+    display,
+    tenant.id,
+    subject,
+    view,
+    location,
+    staff,
+    preferenceKey,
   ]);
   if (!active) return <p>Calendar operations require an active business.</p>;
   if (!details)
@@ -326,7 +409,8 @@ export function OperationalCalendar({ tenant }: { tenant: WorkspaceTenant }) {
     set: (c: Choice | null) => void,
     options: Map<string, string>,
   ) {
-    if (page && chosen) options.set(chosen.id, chosen.name);
+    if (page && chosen && !options.has(chosen.id))
+      options.set(chosen.id, chosen.name);
     return (
       <label>
         {label}
@@ -451,7 +535,21 @@ export function OperationalCalendar({ tenant }: { tenant: WorkspaceTenant }) {
           <p className="cal-context">
             Times show scheduled service. Availability is checked separately.
           </p>
-          <CalendarDays page={page} view={view} locale={locale} />
+          <VisitPath.Provider
+            value={(id) =>
+              detailPath(
+                tenant.id,
+                id,
+                new URLSearchParams({
+                  from: "calendar",
+                  view,
+                  day: page.day,
+                }).toString(),
+              )
+            }
+          >
+            <CalendarDays page={page} view={view} locale={locale} />
+          </VisitPath.Provider>
           {(history.length > 0 || page.more) && (
             <div className="agenda-pages">
               <button

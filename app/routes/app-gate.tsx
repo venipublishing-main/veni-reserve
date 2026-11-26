@@ -14,7 +14,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const account = reserveAccount(request, env);
   const failure = (status: number) =>
     data(
-      { status, context: null, subject: null, page: "overview" },
+      {
+        status,
+        context: null,
+        subject: null,
+        page: "overview",
+        appointment: null,
+      },
       { status, headers: privateHeaders },
     );
   let session;
@@ -33,7 +39,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
     : 200;
   if (status !== 200) return failure(status);
   return data(
-    { status, context, subject: session.id, page: route.page },
+    {
+      status,
+      context,
+      subject: session.id,
+      page: route.page,
+      appointment: route.appointment ?? null,
+    },
     { headers: privateHeaders },
   );
 }
@@ -42,13 +54,15 @@ export async function action({ request }: LoaderFunctionArgs) {
   throw await requireProductSession(request);
 }
 export default function Workspace() {
-  const { context, subject, page, status } = useLoaderData<typeof loader>();
+  const { context, subject, page, status, appointment } =
+    useLoaderData<typeof loader>();
   return context && subject ? (
     <WorkspaceShell
-      key={subject + context.selected?.id + page}
+      key={subject + context.selected?.id + page + appointment}
       context={context}
       subject={subject}
       page={page}
+      appointment={appointment}
     />
   ) : (
     <main className="mx-auto max-w-xl space-y-5 p-8">
