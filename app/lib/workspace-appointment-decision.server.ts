@@ -1,5 +1,6 @@
 import { changeOperatorAppointment } from "./operator-appointment.server";
 import {
+  commands,
   decisionFrom,
   receiptMatches,
   type Operation,
@@ -63,7 +64,7 @@ export async function mutateFromWorkspace(
           operation: "status_changed",
           args: {
             ...args,
-            new_status: operation === "check-in" ? "CHECKED_IN" : "IN_PROGRESS",
+            new_status: commands[operation].target,
           },
         }
       : {

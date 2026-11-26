@@ -583,7 +583,7 @@ const { installCommit } = await import("./commit-fixture.mjs");
 installCommit();
 await (
   await import("./commit-acceptance.mjs")
-).commitAcceptance(configured, foreign, ids);
+).commitAcceptance(configured, foreign, ids,process.argv.includes("--workspace-completion"));
 for (const business of [f, foreign]) withdrawClient(business.client);
 try {
   assert.equal(sql("select count(*) from reserve_internal.oauth_clients"), "0");

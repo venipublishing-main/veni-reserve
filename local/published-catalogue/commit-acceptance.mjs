@@ -1,3 +1,4 @@
+import { completionCapacity } from "./completion-capacity.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -69,7 +70,7 @@ export const operator = (f, start) =>
       request_key: randomUUID(),
     },
   );
-export async function commitAcceptance(f, foreign, ids) {
+export async function commitAcceptance(f, foreign, ids, verifyCompletion=false) {
   const stack = dirname(keyFile),
     key = readFileSync(keyFile, "utf8"),
     reader = dayReader(stack),
@@ -531,6 +532,7 @@ export async function commitAcceptance(f, foreign, ids) {
     }
     console.log("PASS independent Tenant commitments and private isolation");
     assert(!relations().some((t) => t.endsWith(".booking_holds")));
+    if(verifyCompletion) await completionCapacity({f,slug,p:await proposal(28),reader,prepare,submit,operator,identity});
     console.log("Public commitment samples", JSON.stringify(metrics));
   } finally {
     await reader.close();

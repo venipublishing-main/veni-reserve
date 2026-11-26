@@ -1,3 +1,4 @@
+import { verifyCompletion } from "./completion-acceptance.mjs";
 import { verifyStartService } from "./start-service-acceptance.mjs";
 import assert from "node:assert/strict";
 import process from "node:process";
@@ -19,28 +20,20 @@ import {
 } from "../practitioner-schedules/fixture.mjs";
 import { seedAgenda } from "./agenda-fixture.mjs";
 import { prepareDecision } from "./staff-decision-fixture.mjs";
+const complete = process.argv.includes("--complete-service");
 const startService = process.argv.includes("--start-service");
 const checkIn = process.argv.includes("--check-in");
-const lifecycle = startService || checkIn;
-const command = startService
-  ? "start_service_appointment"
-  : checkIn
-    ? "check_in_appointment"
-    : "confirm_pending_appointment";
+const lifecycle = complete || startService || checkIn;
+const [command, intended, display, initial] = complete
+  ? ["complete_service_appointment", "COMPLETED", "Completion", 3]
+  : startService
+    ? ["start_service_appointment", "IN_PROGRESS", "Start service", 2]
+    : checkIn
+      ? ["check_in_appointment", "CHECKED_IN", "Check-in", 1]
+      : ["confirm_pending_appointment", "CONFIRMED", "Confirmation", 1];
 const delegate = lifecycle
   ? "transition_operator_appointment"
   : "confirm_operator_appointment";
-const intended = startService
-  ? "IN_PROGRESS"
-  : checkIn
-    ? "CHECKED_IN"
-    : "CONFIRMED";
-const display = startService
-  ? "Start service"
-  : checkIn
-    ? "Check-in"
-    : "Confirmation";
-const initial = startService ? 2 : 1;
 const owner = await newUser(),
   user = await newUser(),
   client = await registerClient();
@@ -61,9 +54,13 @@ try {
   const appoint = sql(
     `select id from reserve_internal.appointments where tenant_id='${target}' and staff_id='${f.staff}' and confirmation='PENDING' order by start_ms`,
   ).split(/\r?\n/);
-  if (startService)
+  if (startService || complete)
     txn(
       `update reserve_internal.appointments set status='CHECKED_IN',revision=2 where tenant_id='${target}' and staff_id='${f.staff}'`,
+    );
+  if (complete)
+    txn(
+      `update reserve_internal.appointments set status='IN_PROGRESS',revision=3 where tenant_id='${target}' and staff_id='${f.staff}'`,
     );
   const args = (booking = appoint[0], expected = initial) => ({
     target,
@@ -163,6 +160,20 @@ try {
       "subject_unavailable",
     );
   const before = JSON.parse(evidence(decision.booking));
+  async function activeCapacity() {
+    const start = Number(before[0].start_ms);
+    return (
+      await (
+        await rpc(token, "read_appointment_occupancy", {
+          target,
+          practitioner: f.staff,
+          from_ms: start,
+          until_ms: start + 1,
+        })
+      ).json()
+    ).count;
+  }
+  if (complete) assert.equal(await activeCapacity(), 1);
   for (const table of [
     "appointment_history",
     "appointment_mutation_receipts",
@@ -173,6 +184,7 @@ try {
     try {
       assert.equal((await invoke(token, decision)).status, 503);
       assert.deepEqual(JSON.parse(evidence(decision.booking)), before);
+      if (complete) assert.equal(await activeCapacity(), 1);
       assert.deepEqual((await invoke(token, decision, true)).body, {
         recorded: false,
       });
@@ -200,6 +212,7 @@ try {
     actor_user_id: owner.id,
   });
   assert.deepEqual(participant, before[4]);
+  if (complete) assert.equal(await activeCapacity(), 0);
   assert.equal(history.length, initial + 1);
   assert.deepEqual(history.at(-1).actions, [
     lifecycle ? "status" : "confirmation",
@@ -227,14 +240,15 @@ try {
     (await invoke(token, args(decision.booking, initial + 1))).body.message,
     "invalid_state",
   );
-  txn(
-    `update reserve_internal.appointments set status='${checkIn ? "IN_PROGRESS" : "COMPLETED"}',revision=revision+1 where id='${decision.booking}'`,
-  );
+  if (!complete)
+    txn(
+      `update reserve_internal.appointments set status='${checkIn ? "IN_PROGRESS" : "COMPLETED"}',revision=revision+1 where id='${decision.booking}'`,
+    );
   assert.equal(
     (await invoke(token, decision, true)).body.revision,
     initial + 1,
   );
-  assert.equal(row(decision.booking).revision, initial + 2);
+  assert.equal(row(decision.booking).revision, initial + (complete ? 1 : 2));
   let peerReceipt;
   for (const n of [2, 3]) {
     assign("10000000-0000-4000-8000-00000000000" + n);
@@ -317,6 +331,7 @@ try {
     const now = row(id),
       current = await invoke(token, args(id, now.revision));
     if (
+      (complete && now.status !== "IN_PROGRESS") ||
       (startService && now.status !== "CHECKED_IN") ||
       ["CANCELLED", "COMPLETED"].includes(kind) ||
       (checkIn && ["CHECKED_IN", "IN_PROGRESS", "NO_SHOW"].includes(kind))
@@ -429,6 +444,17 @@ try {
       row,
       evidence,
     });
+  if (complete)
+    await verifyCompletion({
+      target,
+      token,
+      peer,
+      invoke,
+      args,
+      txn,
+      row,
+      evidence,
+    });
   assert.ok(peerReceipt);
   caps("tenant.read", "appointments.read_all");
   assert.equal((await invoke(peer, peerReceipt, true)).status, 403);
@@ -459,7 +485,7 @@ try {
   console.log(
     "PASS " +
       display.toLowerCase() +
-      " transaction, direct public/private authority, five roles, unchanged occupancy and terms, competing decisions, exact receipt recovery and atomic rollback at three write boundaries",
+      " transaction, direct public/private authority, five roles, preserved intervals and terms, competing decisions, exact receipt recovery and atomic rollback at three write boundaries",
   );
 } finally {
   withdrawClient(client);

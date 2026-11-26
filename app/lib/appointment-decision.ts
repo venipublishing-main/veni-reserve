@@ -12,6 +12,7 @@ export const commands = {
     allowed: mayConfirm,
   },
   "check-in": {
+    target: "CHECKED_IN",
     event: "status_changed",
     rpc: "check_in_appointment",
     label: "Check-in",
@@ -21,6 +22,7 @@ export const commands = {
     allowed: mayCheckIn,
   },
   "start-service": {
+    target: "IN_PROGRESS",
     event: "status_changed",
     rpc: "start_service_appointment",
     label: "Service start",
@@ -28,6 +30,16 @@ export const commands = {
     recorded: "Service started",
     lookup: "Review service start receipt",
     allowed: mayStartService,
+  },
+  "complete-service": {
+    target: "COMPLETED",
+    event: "status_changed",
+    rpc: "complete_service_appointment",
+    label: "Service completion",
+    action: "Complete service",
+    recorded: "Service completed",
+    lookup: "Review completion receipt",
+    allowed: mayCompleteService,
   },
 } as const;
 export type Operation = keyof typeof commands;
@@ -73,6 +85,9 @@ export function mayCheckIn(capabilities: string[], detail: Detail) {
 export function mayStartService(capabilities: string[], detail: Detail) {
   return mutationAuthority(capabilities) && detail.status === "CHECKED_IN";
 }
+export function mayCompleteService(capabilities: string[], detail: Detail) {
+  return mutationAuthority(capabilities) && detail.status === "IN_PROGRESS";
+}
 export function receiptMatches(
   value: unknown,
   booking: string,
@@ -86,12 +101,13 @@ export function receiptMatches(
     value.appointment_id === booking &&
     "operation" in value &&
     value.operation === commands[operation].event &&
-    (operation === "start-service"
-      ? "target_status" in value && value.target_status === "IN_PROGRESS"
+    (operation === "start-service" || operation === "complete-service"
+      ? "target_status" in value &&
+        value.target_status === commands[operation].target
       : !("target_status" in value)) &&
     "revision" in value &&
     value.revision === expected + 1
   );
 }
 export const mutationResource =
-  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service)(?:\/receipt)?$/i;
+  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service|complete-service)(?:\/receipt)?$/i;

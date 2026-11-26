@@ -1,3 +1,4 @@
+import { completionBrowser } from "./completion-browser.mjs";
 import { lifecycleBrowser } from "./check-in-browser.mjs";
 import {confirmationBrowser} from "./confirmation-browser.mjs";
 import {detailBrowser} from "./detail-browser.mjs";
@@ -93,6 +94,7 @@ export async function workspaceBrowser({
     await confirmationBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await lifecycleBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await lifecycleBrowser({startService:true,page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
+    await completionBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     for (const [name, viewport] of [
       ["desktop", { width: 1280, height: 860 }],
       ["tablet", { width: 768, height: 1024 }],
