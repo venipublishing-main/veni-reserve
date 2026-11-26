@@ -34,6 +34,7 @@ export function AppointmentDecisions({
     [busy, setBusy] = useState(""),
     [missing, setMissing] = useState(false),
     [notice, setNotice] = useState("");
+  const [reviewRevision, setReviewRevision] = useState<number | null>(null);
   const locked = useRef(false),
     alive = useRef(false);
   function readPending(): Pending | null {
@@ -87,6 +88,13 @@ export function AppointmentDecisions({
     mode: "new" | "lookup" | "retry",
   ) {
     if (!authorized || !loaded || locked.current) return;
+    if (
+      mode === "new" &&
+      operation === "complete-service" &&
+      (!detail || detail.revision !== reviewRevision)
+    )
+      return;
+    setReviewRevision(null);
     const label = commands[operation].label;
     locked.current = true;
     setBusy(
@@ -250,19 +258,44 @@ export function AppointmentDecisions({
         </>
       ) : (
         detail &&
-        operations
-          .filter((operation) =>
-            commands[operation].allowed(capabilities, detail),
-          )
-          .map((operation) => (
-            <button
-              key={operation}
-              disabled={!loaded || !!busy}
-              onClick={() => void submit(operation, "new")}
-            >
-              {commands[operation].action}
+        (reviewRevision === detail.revision &&
+        commands["complete-service"].allowed(capabilities, detail) ? (
+          <fieldset>
+            <legend>Complete this service?</legend>
+            <p>
+              This records the service as completed and releases its active
+              booking capacity.
+            </p>
+            <button type="button" onClick={() => setReviewRevision(null)}>
+              Keep in progress
             </button>
-          ))
+            <button
+              type="button"
+              disabled={!loaded || !!busy}
+              onClick={() => void submit("complete-service", "new")}
+            >
+              Confirm completion
+            </button>
+          </fieldset>
+        ) : (
+          operations
+            .filter((operation) =>
+              commands[operation].allowed(capabilities, detail),
+            )
+            .map((operation) => (
+              <button
+                key={operation}
+                disabled={!loaded || !!busy}
+                onClick={() =>
+                  operation === "complete-service"
+                    ? setReviewRevision(detail.revision)
+                    : void submit(operation, "new")
+                }
+              >
+                {commands[operation].action}
+              </button>
+            ))
+        ))
       )}
       <p role="status" aria-live="polite">
         {busy || notice}

@@ -118,21 +118,25 @@ const expected33 = {
   execute: execute(calendar),
   columns: columns(links, ["id"], reader, "SELECT"),
 };
-const startArgs = ["uuid", "uuid", "integer", "uuid", "boolean"];
-const startService = [
-  signature(priv + "start_service_appointment", startArgs),
-  signature(pub + "start_service_appointment", startArgs),
-];
-const expected39 = {
-  functions: [
-    startService[0] + "|reserve_lifecycle_executor",
-    startService[1] + "|postgres",
-  ],
-  execute: execute(startService),
-};
+function statusAuthority(name) {
+  const args = ["uuid", "uuid", "integer", "uuid", "boolean"];
+  const routines = [signature(priv + name, args), signature(pub + name, args)];
+  return {
+    functions: [
+      routines[0] + "|reserve_lifecycle_executor",
+      routines[1] + "|postgres",
+    ],
+    execute: execute(routines),
+  };
+}
 export function checkAuthority(before, stage) {
   const after = authority(),
-    expected = { 32: expected32, 33: expected33, 39: expected39 }[stage];
+    expected = {
+      32: expected32,
+      33: expected33,
+      39: statusAuthority("start_service_appointment"),
+      40: statusAuthority("complete_service_appointment"),
+    }[stage];
   for (const key of Object.keys(before)) {
     const prior = new Set(before[key]),
       next = new Set(after[key]);

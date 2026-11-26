@@ -323,6 +323,16 @@ try {
   console.log(
     "PASS populated v39: unchanged operational records and existing routines, exact two function owners and grants, unchanged policies and role memberships",
   );
+  const catalog39 = authority();
+  install("20261126083319_reserve_workspace_complete_service.sql");
+  assert.equal(
+    snapshot([...allTables, "reserve_internal.staff_link_decisions"]),
+    data38,
+  );
+  checkAuthority(catalog39, 40);
+  console.log(
+    "PASS populated v40: all existing records, functions, grants, policies and memberships preserved; exact completion authority delta",
+  );
 } finally {
   withdrawClient(client);
 }

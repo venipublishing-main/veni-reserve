@@ -4,6 +4,7 @@ import {
   mayConfirm,
   mayCheckIn,
   mayStartService,
+  mayCompleteService,
 } from "../app/lib/appointment-decision";
 import { mutateFromWorkspace as mutate } from "../app/lib/workspace-appointment-decision.server";
 import type { Detail } from "../app/lib/appointment-detail";
@@ -250,6 +251,55 @@ describe("Workspace confirmation", () => {
           operation,
         );
         expect(res.status).toBe(expected);
+      }
+    },
+  );
+  it.each(["NOT_REQUIRED", "DECLINED", "PENDING", "CONFIRMED"] as const)(
+    "offers completion only in progress with %s confirmation",
+    (confirmation) => {
+      for (const status of [
+        "SCHEDULED",
+        "CHECKED_IN",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "NO_SHOW",
+        "CANCELLED",
+      ] as const) {
+        const d = { status, confirmation } as Detail;
+        expect(mayCompleteService(caps, d)).toBe(status === "IN_PROGRESS");
+        for (const c of caps)
+          expect(
+            mayCompleteService(
+              caps.filter((x) => x !== c),
+              d,
+            ),
+          ).toBe(false);
+      }
+    },
+  );
+  it.each([false, true])(
+    "validates the exact completion target on write and recovery (%s)",
+    async (lookup) => {
+      for (const target_status of [
+        undefined,
+        "CHECKED_IN",
+        "IN_PROGRESS",
+        "COMPLETED",
+      ]) {
+        const result = await mutate(
+          request(),
+          target,
+          booking,
+          lookup,
+          async () =>
+            Response.json({
+              ...receipt,
+              operation: "status_changed",
+              target_status,
+            }),
+          "complete-service",
+        );
+        expect(result.status).toBe(target_status === "COMPLETED" ? 200 : 503);
       }
     },
   );
