@@ -248,6 +248,38 @@ try {
   console.log(
     "PASS populated 35–36 preserve existing appointments and history; decisions survive temporary suspension and independent practitioner withdrawals",
   );
+  const unused = await prepareDecision(token, active.args),
+    unrelated = await prepareDecision(token, other.args);
+  const exact = {
+    ...active.args,
+    expected_link: replacement,
+    revoke_link: true,
+  };
+  assert.equal(
+    (await ok(await rpc(token, "set_staff_user_link", exact))).revoked,
+    true,
+  );
+  const before37 = snapshot(allTables);
+  install("20261126053856_reserve_workspace_confirmation.sql");
+  assert.equal(snapshot(allTables), before37);
+  assert.deepEqual(
+    await (await rpc(token, "establish_staff_link", unused)).json(),
+    { error: "link_conflict" },
+  );
+  assert.ok(
+    (await ok(await rpc(token, "establish_staff_link", unrelated))).link,
+  );
+  const verified = await prepareDecision(token, active.args);
+  assert.ok(
+    (await ok(await rpc(token, "establish_staff_link", verified))).link,
+  );
+  assert.deepEqual(
+    await (await rpc(token, "set_staff_user_link", exact)).json(),
+    { error: "link_conflict" },
+  );
+  console.log(
+    "PASS populated v37 preserved assignments and operational records, retired affected unused decisions and preserved unrelated decisions",
+  );
 } finally {
   withdrawClient(client);
 }

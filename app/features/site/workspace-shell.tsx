@@ -253,7 +253,11 @@ export function WorkspaceShell({
                   and operations are restricted.
                 </p>
               ) : tenant && page === "detail" && appointment ? (
-                <AppointmentDetail tenant={tenant} id={appointment} />
+                <AppointmentDetail
+                  subject={subject}
+                  tenant={tenant}
+                  id={appointment}
+                />
               ) : tenant && page === "calendar" ? (
                 <OperationalCalendar
                   subject={subject}

@@ -38,6 +38,7 @@ const stages = [
   "20261125180459_reserve_require_staff_creation_key.sql",
   "20261126044556_reserve_staff_decision_lifecycle.sql",
   "20261126044836_reserve_appointment_detail.sql",
+  "20261126053856_reserve_workspace_confirmation.sql",
 ];
 const stage = process.argv[3] ?? stages[0];
 const index = stages.indexOf(stage);

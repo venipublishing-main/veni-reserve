@@ -180,6 +180,60 @@ export async function verifyLinkContention({ token, own, args, member }) {
       );
     }
   }
+  for (const revokeFirst of [true, false]) {
+    const key = randomUUID(),
+      lookup = () =>
+        rpc(token, "read_staff_verification", {
+          ...args,
+          decision_key: key,
+        }).then((r) => r.json());
+    assert.deepEqual(await lookup(), { creation_key: null });
+    const current = await prepareDecision(token, args),
+      unused = await prepareDecision(token, args, key);
+    assert.deepEqual(await lookup(), { creation_key: unused.creation_key });
+    const { link } = await (
+      await rpc(token, "establish_staff_link", current)
+    ).json();
+    assert.ok(link);
+    const session = `set local role authenticated;set local request.jwt.claims='${claims}';`;
+    const revoke =
+      session +
+      `select reserve_internal.set_staff_user_link('${target}','${staff}','${member_user}',true,'${link}')`;
+    const establish =
+      session +
+      `do $$ begin perform reserve_internal.staff_link_record('${target}','${staff}','${member_user}','${unused.creation_key}',true);end $$`;
+    const race = await compete(
+      ...(revokeFirst ? [revoke, establish] : [establish, revoke]),
+    );
+    if (!revokeFirst && race.retry)
+      assert.equal(
+        (
+          await (
+            await rpc(token, "set_staff_user_link", {
+              ...args,
+              revoke_link: true,
+              expected_link: link,
+            })
+          ).json()
+        ).revoked,
+        true,
+      );
+    assert.deepEqual(
+      await (await rpc(token, "establish_staff_link", unused)).json(),
+      { error: "link_conflict" },
+    );
+    assert.equal(
+      sql(
+        `select count(*) from reserve_internal.staff_link_decisions where creation_key in ('${current.creation_key}','${unused.creation_key}') and withdrawn_at is not null`,
+      ),
+      "2",
+    );
+    assert.deepEqual(await lookup(), { creation_key: null });
+    console.log(
+      "PASS exact manager withdrawal vs unused decision, revocation first",
+      revokeFirst,
+    );
+  }
   const decision = await prepareDecision(token, args);
   const grant = await (
     await rpc(token, "establish_staff_link", decision)
