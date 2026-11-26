@@ -55,13 +55,13 @@ export async function workspaceBrowser({
     );
   // Competing commands come from a separate signed-in operator session.
   // Start a fresh one between suites on long runs. Never retry a denied command.
-  async function signInCompetingOperator() {
+  async function signInCompetingOperator(actor) {
     const device = await browser.newContext();
     try {
-      await authenticate(await device.newPage(), a);
+      await authenticate(await device.newPage(), actor);
       const session = (await device.cookies(app)).find(c => c.name === "vr_session");
       assert.ok(session);
-      a.cookies = a.cookies.split("; ").map(c =>
+      actor.cookies = actor.cookies.split("; ").map(c =>
         c.startsWith("vr_session=") ? "vr_session=" + session.value : c
       ).join("; ");
     } finally {
@@ -107,12 +107,12 @@ export async function workspaceBrowser({
     await agendaBrowser({page,sql,a,b,first,second,path,out,call,setRole});
     await calendarBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
     await detailBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
-    await signInCompetingOperator();
+    await signInCompetingOperator(a);
     await confirmationBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await lifecycleBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await lifecycleBrowser({startService:true,page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await completionBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
-    await signInCompetingOperator();
+    await Promise.all([a,b].map(signInCompetingOperator));
     await cancellationBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await noShowBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     for (const [name, viewport] of [
