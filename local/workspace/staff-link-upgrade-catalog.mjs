@@ -131,9 +131,57 @@ function statusAuthority(
     execute: execute(routines),
   };
 }
+function noShowAuthority() {
+  const wrapper = statusAuthority("mark_no_show");
+  const defs = [
+    ["read_no_show_grace", ["uuid"]],
+    ["save_no_show_grace", ["uuid", "integer", "integer"]],
+  ];
+  const due = priv + "no_show_due(bigint, integer)";
+  const lifecycle = "reserve_lifecycle_executor";
+  return {
+    functions: [
+      ...wrapper.functions,
+      due + "|postgres",
+      ...defs.flatMap(([name, args]) => [
+        signature(priv + name, args) + "|reserve_settings_executor",
+        signature(pub + name, args) + "|postgres",
+      ]),
+    ],
+    execute: [
+      ...wrapper.execute,
+      ...execute(
+        defs.flatMap(([name, args]) => [
+          signature(priv + name, args),
+          signature(pub + name, args),
+        ]),
+      ),
+      due + "|" + reader + "|EXECUTE|f",
+      due + "|" + lifecycle + "|EXECUTE|f",
+      priv + "booking_evaluation_time()|" + reader + "|EXECUTE|f",
+    ],
+    columns: [
+      ...[reader, lifecycle].flatMap((role) =>
+        columns(
+          priv + "tenant_business_settings",
+          ["no_show_grace_minutes"],
+          role,
+          "SELECT",
+        ),
+      ),
+      ...columns(
+        priv + "tenant_business_settings",
+        ["no_show_grace_minutes"],
+        "reserve_settings_executor",
+        "UPDATE",
+      ),
+    ],
+  };
+}
 export function checkAuthority(before, stage) {
   const after = authority(),
     expected = {
+      42: noShowAuthority(),
       32: expected32,
       33: expected33,
       39: statusAuthority("start_service_appointment"),
@@ -147,10 +195,16 @@ export function checkAuthority(before, stage) {
         "boolean",
       ]),
     }[stage];
-  if (stage === 41) {
-    // Only the bodies of these two existing functions may change.
+  if (stage === 41 || stage === 42) {
+    // Pin changed bodies per version and require the existing owners to match.
     before = { ...before, functions: [...before.functions] };
-    for (const name of ["cancel_operator_appointment", "workspace_context"]) {
+    for (const name of stage === 41
+      ? ["cancel_operator_appointment", "workspace_context"]
+      : [
+          "appointment_detail",
+          "today_agenda",
+          "transition_operator_appointment",
+        ]) {
       const prefix = priv + name + "(";
       const old = before.functions.filter((row) => row.startsWith(prefix));
       const fresh = after.functions.filter((row) => row.startsWith(prefix));

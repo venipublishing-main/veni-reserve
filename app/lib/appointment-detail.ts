@@ -45,6 +45,8 @@ export type Detail = {
   status: Status;
   confirmation: Confirmation;
   source: keyof typeof sources;
+  noShowEligible?: boolean;
+  noShowGrace?: number;
   participant?: string;
   history?: HistoryEvent[];
   more?: boolean;
@@ -94,6 +96,12 @@ export function projectDetail(value: unknown): Detail {
   };
   if (d.end - d.start !== d.duration * 60000)
     throw Error("Invalid service interval");
+  if (r.noShowEligible !== undefined || r.noShowGrace !== undefined) {
+    if (d.status !== "SCHEDULED" || typeof r.noShowEligible !== "boolean")
+      throw Error("Invalid no-show eligibility");
+    d.noShowGrace = integer(r.noShowGrace, 0, 1440);
+    d.noShowEligible = r.noShowEligible;
+  }
   if (r.participant !== undefined) d.participant = label(r.participant, 80);
   if (r.history !== undefined || r.more !== undefined) {
     if (

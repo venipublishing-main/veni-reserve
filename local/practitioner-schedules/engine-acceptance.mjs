@@ -1,3 +1,4 @@
+import {withFixtureClock} from "./fixture.mjs";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -91,7 +92,9 @@ await fixedCommitClock(()=>withEngine(async e=>{
         committed(await change(confirm(id,rev++,'DECLINED')));await check(id,rev,'SCHEDULED',true);
         for(const state of ['CHECKED_IN','IN_PROGRESS']) {committed(await change(status(id,rev++,state)));await check(id,rev,state,true);}
       }
-      committed(await change(status(id,rev++,end)));await check(id,rev,end,false);
+      const finish=async()=>committed(await change(status(id,rev++,end)));
+      if(end==='NO_SHOW') await withFixtureClock(at(2)+15*minute,finish); else await finish();
+      await check(id,rev,end,false);
     }
   });
 

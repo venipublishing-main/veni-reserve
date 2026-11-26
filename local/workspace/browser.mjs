@@ -1,4 +1,4 @@
-import {cancellationBrowser} from "./cancellation-browser.mjs";
+import {cancellationBrowser,noShowBrowser} from "./cancellation-browser.mjs";
 import { completionBrowser } from "./completion-browser.mjs";
 import { lifecycleBrowser } from "./check-in-browser.mjs";
 import {confirmationBrowser} from "./confirmation-browser.mjs";
@@ -53,6 +53,21 @@ export async function workspaceBrowser({
     txn(
       `delete from reserve.membership_roles where membership_id='${member}';insert into reserve.membership_roles(membership_id,role_id) values('${member}','${role(n)}')`,
     );
+  // Competing commands come from a separate signed-in operator session.
+  // Start a fresh one between suites on long runs. Never retry a denied command.
+  async function signInCompetingOperator(actor) {
+    const device = await browser.newContext();
+    try {
+      await authenticate(await device.newPage(), actor);
+      const session = (await device.cookies(app)).find(c => c.name === "vr_session");
+      assert.ok(session);
+      actor.cookies = actor.cookies.split("; ").map(c =>
+        c.startsWith("vr_session=") ? "vr_session=" + session.value : c
+      ).join("; ");
+    } finally {
+      await device.close();
+    }
+  }
   const refreshAuthority = async () => {
     const verified = page.waitForResponse(
       (r) => r.url().endsWith("/context") && r.request().method() === "GET",
@@ -92,11 +107,14 @@ export async function workspaceBrowser({
     await agendaBrowser({page,sql,a,b,first,second,path,out,call,setRole});
     await calendarBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
     await detailBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
+    await signInCompetingOperator(a);
     await confirmationBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await lifecycleBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await lifecycleBrowser({startService:true,page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await completionBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
+    await Promise.all([a,b].map(signInCompetingOperator));
     await cancellationBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
+    await noShowBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     for (const [name, viewport] of [
       ["desktop", { width: 1280, height: 860 }],
       ["tablet", { width: 768, height: 1024 }],

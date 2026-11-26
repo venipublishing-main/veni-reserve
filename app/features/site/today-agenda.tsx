@@ -214,6 +214,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
                 </div>
                 <div className="agenda-state">
                   <span data-state={a.status}>{states[a.status]}</span>
+                  {a.potentialNoShow && <span>Potential no-show</span>}
                   <small>Confirmation · {confirmations[a.confirmation]}</small>
                 </div>
               </li>

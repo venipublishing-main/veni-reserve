@@ -412,3 +412,79 @@ describe("Workspace cancellation", () => {
     }
   });
 });
+
+describe("Workspace no-show", () => {
+  it.each([undefined, false, true])(
+    "requires authoritative timing eligibility (%s)",
+    (eligible) => {
+      const scheduled = {
+        status: "SCHEDULED",
+        noShowEligible: eligible,
+      } as Detail;
+      const allowed = commands["no-show"].allowed;
+      expect(allowed(caps, scheduled)).toBe(eligible === true);
+      expect(allowed(caps, { ...scheduled, status: "CHECKED_IN" })).toBe(false);
+      expect(
+        allowed(
+          ["tenant.read", "appointments.read_all", "appointments.cancel_all"],
+          scheduled,
+        ),
+      ).toBe(false);
+    },
+  );
+  it.each([false, true])(
+    "checks the exact no-show receipt during lookup=%s",
+    async (lookup) => {
+      for (const target_status of [
+        undefined,
+        "CHECKED_IN",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "NO_SHOW",
+      ]) {
+        const response = await mutate(
+          request(),
+          target,
+          booking,
+          lookup,
+          async () =>
+            Response.json({
+              ...receipt,
+              operation: "status_changed",
+              target_status,
+            }),
+          "no-show",
+        );
+        expect(response.status).toBe(target_status === "NO_SHOW" ? 200 : 503);
+      }
+    },
+  );
+  it("returns a definitive timing rejection and rejects caller-supplied clocks", async () => {
+    const call = vi.fn(async () =>
+      Response.json({ message: "too_early" }, { status: 409 }),
+    );
+    const response = await mutate(
+      request(),
+      target,
+      booking,
+      false,
+      call,
+      "no-show",
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "too_early" });
+    expect(
+      (
+        await mutate(
+          request({ ...decision, now_ms: 0 }),
+          target,
+          booking,
+          false,
+          call,
+          "no-show",
+        )
+      ).status,
+    ).toBe(400);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+});

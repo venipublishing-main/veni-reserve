@@ -86,6 +86,7 @@ export async function mutateFromWorkspace(
     case "subject_unavailable":
       return json({ error: "appointment_unavailable" }, 422);
     case "revision_conflict":
+    case "too_early":
     case "invalid_state":
     case "idempotency_conflict":
     case "no_change":

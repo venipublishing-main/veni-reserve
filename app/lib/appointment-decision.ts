@@ -54,6 +54,19 @@ export const commands = {
     lookup: "Review completion receipt",
     allowed: mayCompleteService,
   },
+  "no-show": {
+    target: "NO_SHOW",
+    event: "status_changed",
+    rpc: "mark_no_show",
+    label: "No-show",
+    action: "Mark no-show",
+    recorded: "No-show recorded",
+    lookup: "Review no-show receipt",
+    allowed: (caps: string[], detail: Detail) =>
+      mutationAuthority(caps) &&
+      detail.status === "SCHEDULED" &&
+      detail.noShowEligible === true,
+  },
   cancel: {
     event: "cancelled",
     rpc: "cancel_scheduled_appointment",
@@ -146,7 +159,9 @@ export function receiptMatches(
       (isCancellationReason(reason) &&
         "reason" in value &&
         value.reason === reason)) &&
-    (operation === "start-service" || operation === "complete-service"
+    (operation === "start-service" ||
+    operation === "complete-service" ||
+    operation === "no-show"
       ? "target_status" in value &&
         value.target_status === commands[operation].target
       : !("target_status" in value)) &&
@@ -155,4 +170,4 @@ export function receiptMatches(
   );
 }
 export const mutationResource =
-  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service|complete-service|cancel)(?:\/receipt)?$/i;
+  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service|complete-service|no-show|cancel)(?:\/receipt)?$/i;

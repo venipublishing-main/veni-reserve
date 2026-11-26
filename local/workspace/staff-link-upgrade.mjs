@@ -56,6 +56,7 @@ try {
   ];
   await createBusiness(own);
   await createBusiness(peer);
+  const fixtures = [];
   const handles = [],
     workers = [worker, assistant];
   const day = "2026-11-24";
@@ -67,6 +68,7 @@ try {
       Date.parse(day + "T16:00:00Z"),
       2,
     );
+    fixtures.push(f);
     for (const [i, user] of workers.entries()) {
       const membership = randomUUID(),
         staff = i === 0 ? f.staff : f.otherStaff;
@@ -342,6 +344,68 @@ try {
   checkAuthority(catalog40, 41);
   console.log(
     "PASS populated v41 cancellation: records, owners, grants, policies and memberships verified; two changed definitions and two new functions",
+  );
+  const target = active.args.target;
+  const seed = fixtures[0],
+    future = Date.now() + 864000000;
+  seed.visits(future, 1, 3600000, 30);
+  txn(
+    `insert into reserve_internal.operator_booking_gates(tenant_id) values('${target}') on conflict do nothing`,
+  );
+  const historicalInput = {
+    target,
+    booking: sql(
+      `select id from reserve_internal.appointments where staff_id='${seed.staff}' and start_ms=${future}`,
+    ),
+    expected: 1,
+    request_key: randomUUID(),
+  };
+  const oldReceipt = await ok(
+    await rpc(token, "transition_operator_appointment", {
+      ...historicalInput,
+      new_status: "NO_SHOW",
+    }),
+  );
+  const setting = "reserve_internal.tenant_business_settings";
+  const retained = [
+    ...allTables.filter((t) => t !== setting),
+    "reserve_internal.staff_link_decisions",
+  ];
+  const historicalData = snapshot(retained);
+  const settings = () =>
+    sql(
+      "select jsonb_agg(to_jsonb(s)-'no_show_grace_minutes' order by tenant_id) from " +
+        setting +
+        " s",
+    );
+  const oldSettings = settings(),
+    catalog41 = authority();
+  install("20261126101047_reserve_workspace_no_show.sql");
+  checkAuthority(catalog41, 42);
+  assert.equal(settings(), oldSettings);
+  assert.equal(
+    sql("select bool_and(no_show_grace_minutes=15) from " + setting),
+    "t",
+  );
+  for (const receipt_only of [true, false])
+    assert.deepEqual(
+      await ok(
+        await rpc(token, "mark_no_show", { ...historicalInput, receipt_only }),
+      ),
+      { ...oldReceipt, target_status: "NO_SHOW" },
+    );
+  assert.deepEqual(
+    await ok(
+      await rpc(token, "transition_operator_appointment", {
+        ...historicalInput,
+        new_status: "NO_SHOW",
+      }),
+    ),
+    oldReceipt,
+  );
+  assert.equal(snapshot(retained), historicalData);
+  console.log(
+    "PASS populated v42 exact data, function, grant, policy and membership delta; historical future-dated no-show recovers without new evidence",
   );
 } finally {
   withdrawClient(client);

@@ -27,6 +27,7 @@ export type Appointment = {
   staff: string;
   status: keyof typeof states;
   confirmation: keyof typeof confirmations;
+  potentialNoShow?: true;
   customer?: string;
 };
 export type Agenda = {
@@ -144,6 +145,9 @@ export function projectAgenda(value: unknown): Agenda {
         staff,
         status,
         confirmation,
+        ...(row.potentialNoShow === true && status === "SCHEDULED"
+          ? { potentialNoShow: true as const }
+          : {}),
         ...(customer === undefined ? {} : { customer }),
       };
     }),

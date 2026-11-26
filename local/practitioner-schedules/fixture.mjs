@@ -128,3 +128,9 @@ export function fixtureClock(instant = null) {
   sql("create or replace function reserve_internal.booking_evaluation_time() returns timestamptz " +
     "language sql stable security invoker set search_path='' as $$select " + expression + "$$");
 }
+
+export async function withFixtureClock(instant, run) {
+  const previous = sql("select pg_get_functiondef('reserve_internal.booking_evaluation_time()'::regprocedure)");
+  fixtureClock(instant);
+  try { return await run(); } finally { sql(previous); }
+}

@@ -583,7 +583,7 @@ const { installCommit } = await import("./commit-fixture.mjs");
 installCommit();
 await (
   await import("./commit-acceptance.mjs")
-).commitAcceptance(configured, foreign, ids,process.argv.includes("--workspace-completion"));
+).commitAcceptance(configured, foreign, ids,process.argv.includes("--workspace-completion"),process.argv.includes("--workspace-no-show"));
 for (const business of [f, foreign]) withdrawClient(business.client);
 try {
   assert.equal(sql("select count(*) from reserve_internal.oauth_clients"), "0");
@@ -602,14 +602,20 @@ try {
   for (const business of [f, foreign]) approveClient(business.client);
 }
 if(process.argv.includes("--appointment-detail")){
-  const booking=sql(`select a.id from reserve_internal.appointments a join reserve_internal.public_booking_receipts r on (r.tenant_id,r.appointment_id)=(a.tenant_id,a.id) where a.tenant_id='${f.target}' order by a.id limit 1`);
-  assert.ok(booking);
-  const detail=await (await rpc(f.token,"appointment_detail",{target:f.target,booking})).json();
-  assert.equal(detail.source,"PUBLIC_BOOKING");
-  assert.ok(detail.history.some(h=>h.actions.includes("created")));
-  const primary=sql(`select p.given_name from reserve_internal.customer_profiles p join reserve_internal.booking_participants b on (b.tenant_id,b.customer_id)=(p.tenant_id,p.customer_id) where b.tenant_id='${f.target}' and b.appointment_id='${booking}'`);
-  assert.equal(detail.participant,primary);
-  assert.deepEqual(Object.keys(detail).sort(),"reference revision timezone start end service practitioner location duration before after status confirmation source participant history more".split(" ").sort());
+  const hasNoShow=sql("select to_regprocedure('public.reserve_mark_no_show(uuid,uuid,integer,uuid,boolean)') is not null")==="t";
+  for(const status of process.argv.includes("--workspace-no-show")?["SCHEDULED","NO_SHOW"]:["SCHEDULED"]){
+    const booking=sql(`select a.id from reserve_internal.appointments a join reserve_internal.public_booking_receipts r on (r.tenant_id,r.appointment_id)=(a.tenant_id,a.id) where a.tenant_id='${f.target}' and a.status='${status}' order by a.id limit 1`);
+    assert.ok(booking);
+    const detail=await (await rpc(f.token,"appointment_detail",{target:f.target,booking})).json();
+    assert.equal(detail.source,"PUBLIC_BOOKING");
+    assert.equal(detail.status,status);
+    assert.ok(detail.history.some(h=>h.actions.includes("created")));
+    const primary=sql(`select p.given_name from reserve_internal.customer_profiles p join reserve_internal.booking_participants b on (b.tenant_id,b.customer_id)=(p.tenant_id,p.customer_id) where b.tenant_id='${f.target}' and b.appointment_id='${booking}'`);
+    assert.equal(detail.participant,primary);
+    const fields="reference revision timezone start end service practitioner location duration before after status confirmation source participant history more".split(" ");
+    if(hasNoShow && status==="SCHEDULED") fields.push("noShowEligible","noShowGrace");
+    assert.deepEqual(Object.keys(detail).sort(),fields.sort());
+  }
   console.log("PASS authenticated detail for canonical public booking, primary participant and minimum event projection");
 }
 if(process.argv.includes("--workspace-confirmation")){

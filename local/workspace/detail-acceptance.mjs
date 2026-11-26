@@ -72,7 +72,7 @@ try {
   for (const booking of [otherId, randomUUID()])
     assert.deepEqual(await read(mgr, { booking }), absent);
   const fields =
-    "reference revision timezone start end service practitioner location duration before after status confirmation source participant history more"
+    "reference revision timezone start end service practitioner location duration before after status confirmation source participant history more noShowEligible noShowGrace"
       .split(" ")
       .sort();
   const core = await read();
