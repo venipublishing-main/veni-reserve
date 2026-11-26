@@ -1,3 +1,4 @@
+import { checkInBrowser } from "./check-in-browser.mjs";
 import {confirmationBrowser} from "./confirmation-browser.mjs";
 import {detailBrowser} from "./detail-browser.mjs";
 import {calendarBrowser} from "./calendar-browser.mjs";
@@ -90,6 +91,7 @@ export async function workspaceBrowser({
     await calendarBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
     await detailBrowser({page,sql,first,second,path,out,setRole,member,a,b,call});
     await confirmationBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
+    await checkInBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     for (const [name, viewport] of [
       ["desktop", { width: 1280, height: 860 }],
       ["tablet", { width: 768, height: 1024 }],

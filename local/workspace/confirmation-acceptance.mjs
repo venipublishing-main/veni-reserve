@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import process from "node:process";
 import console from "node:console";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
@@ -17,6 +18,14 @@ import {
 } from "../practitioner-schedules/fixture.mjs";
 import { seedAgenda } from "./agenda-fixture.mjs";
 import { prepareDecision } from "./staff-decision-fixture.mjs";
+const checkIn = process.argv.includes("--check-in");
+const command = checkIn
+  ? "check_in_appointment"
+  : "confirm_pending_appointment";
+const delegate = checkIn
+  ? "transition_operator_appointment"
+  : "confirm_operator_appointment";
+const intended = checkIn ? "CHECKED_IN" : "CONFIRMED";
 const owner = await newUser(),
   user = await newUser(),
   client = await registerClient();
@@ -27,7 +36,7 @@ try {
   const { target } = await createBusiness(token),
     foreign = (await createBusiness(peer)).target;
   const txn = (s) => sql("begin isolation level serializable;" + s + ";commit");
-  const f = seedAgenda(sql, target, owner.id, Date.now(), 48);
+  const f = seedAgenda(sql, target, owner.id, Date.now(), 108);
   seedAgenda(sql, foreign, user.id, Date.now(), 1);
   const member = randomUUID(),
     role = randomUUID();
@@ -44,9 +53,9 @@ try {
     request_key: randomUUID(),
   });
   const decision = args();
-  async function invoke(who, input, receipt_only = false) {
+  async function invoke(who, input, receipt_only = false, name = command) {
     for (let i = 0; i < 4; i++) {
-      const r = await rpc(who, "confirm_pending_appointment", {
+      const r = await rpc(who, name, {
         ...input,
         receipt_only,
       });
@@ -77,20 +86,17 @@ try {
     );
   assign(role);
   caps("appointments.read_all", "appointments.update_all");
-  const legacy = { ...decision, new_confirmation: "CONFIRMED" };
-  assert.equal(
-    (await rpc(peer, "confirm_operator_appointment", legacy)).status,
-    403,
-  );
+  const legacy = {
+    ...decision,
+    [checkIn ? "new_status" : "new_confirmation"]: intended,
+  };
+  assert.equal((await rpc(peer, delegate, legacy)).status, 403);
+  assert.equal((await invoke(peer, decision)).status, 403);
   const claims = JSON.stringify(
     JSON.parse(Buffer.from(peer.split(".")[1], "base64url")),
   ).replaceAll("'", "''");
-  for (const suffix of [
-    "confirm_operator_appointment",
-    "confirm_pending_appointment",
-  ]) {
-    const last =
-      suffix === "confirm_operator_appointment" ? "'CONFIRMED'" : "false";
+  for (const suffix of [delegate, command]) {
+    const last = suffix === delegate ? "'" + intended + "'" : "false";
     // Catch only the documented denial. Unexpected success or any other SQL error fails the test.
     sql(`begin isolation level serializable;set local role authenticated;set local request.jwt.claims='${claims}';
    do $$begin perform reserve_internal.${suffix}('${target}','${decision.booking}',1,'${decision.request_key}',${last});raise exception 'Expected denial';exception when sqlstate 'PT403' then null;end$$;rollback`);
@@ -168,7 +174,7 @@ try {
   );
   assert.deepEqual(current, {
     ...before[0],
-    confirmation: "CONFIRMED",
+    ...(checkIn ? { status: "CHECKED_IN" } : { confirmation: "CONFIRMED" }),
     revision: 2,
     updated_at: current.updated_at,
     action_source: "ADMIN",
@@ -176,11 +182,15 @@ try {
   });
   assert.deepEqual(participant, before[4]);
   assert.equal(history.length, 2);
-  assert.deepEqual(history[1].actions, ["confirmation"]);
+  assert.deepEqual(history[1].actions, [checkIn ? "status" : "confirmation"]);
   assert.equal(history[1].actor_user_id, owner.id);
   assert.equal(receipts.length, 1);
   assert.equal(receipts[0].request_key, decision.request_key);
   assert.equal(outbox.length, 1);
+  assert.equal(
+    outbox[0].event_type,
+    checkIn ? "appointment.status_changed" : "appointment.confirmation_changed",
+  );
   assert.equal(outbox[0].processing_state, "PENDING");
   assert.deepEqual((await invoke(token, decision, true)).body, one.body);
   for (const lookup of [false, true])
@@ -193,7 +203,7 @@ try {
     "invalid_state",
   );
   txn(
-    `update reserve_internal.appointments set status='COMPLETED',revision=3 where id='${decision.booking}'`,
+    `update reserve_internal.appointments set status='${checkIn ? "IN_PROGRESS" : "COMPLETED"}',revision=3 where id='${decision.booking}'`,
   );
   assert.equal((await invoke(token, decision, true)).body.revision, 2);
   assert.equal(row(decision.booking).revision, 3);
@@ -232,17 +242,19 @@ try {
   for (const [kind, observed] of Object.entries(times)) {
     const ms = observed.slice(2).sort((a, b) => a - b);
     console.log(
-      "Confirmation benchmark",
+      checkIn ? "Check-in benchmark" : "Confirmation benchmark",
       JSON.stringify({
         kind,
+        warmups: 2,
         samples: ms.length,
+        worst: +ms.at(-1).toFixed(2),
         p50: +ms[Math.ceil(ms.length * 0.5) - 1].toFixed(2),
         p95: +ms[Math.ceil(ms.length * 0.95) - 1].toFixed(2),
       }),
     );
   }
   const otherBookings = sql(
-    `select id from reserve_internal.appointments where tenant_id='${target}' and staff_id='${f.otherStaff}' and confirmation='PENDING' order by start_ms limit 6`,
+    `select id from reserve_internal.appointments where tenant_id='${target}' and staff_id='${f.otherStaff}' and confirmation='PENDING' order by start_ms limit 7`,
   ).split(/\r?\n/);
   const service = randomUUID();
   txn(
@@ -262,6 +274,7 @@ try {
     ["CHECKED_IN", "status='CHECKED_IN'"],
     ["IN_PROGRESS", "status='CHECKED_IN'"],
   ];
+  if (checkIn) cases.push(["NO_SHOW", "status='NO_SHOW'"]);
   for (const [i, [kind, set]] of cases.entries()) {
     const id = otherBookings[i],
       old = args(id);
@@ -275,12 +288,106 @@ try {
     assert.equal((await invoke(token, old)).body.message, "revision_conflict");
     const now = row(id),
       current = await invoke(token, args(id, now.revision));
-    if (["CANCELLED", "COMPLETED"].includes(kind))
+    if (
+      ["CANCELLED", "COMPLETED"].includes(kind) ||
+      (checkIn && ["CHECKED_IN", "IN_PROGRESS", "NO_SHOW"].includes(kind))
+    )
       assert.equal(current.body.message, "invalid_state");
     else {
       assert.equal(current.status, 200);
-      assert.equal(row(id).status, now.status);
+      assert.equal(row(id).status, checkIn ? "CHECKED_IN" : now.status);
     }
+  }
+  if (checkIn) {
+    for (const confirmation of [
+      "DECLINED",
+      "CONFIRMED",
+      "NOT_REQUIRED",
+      "PENDING",
+    ]) {
+      const id = sql(
+        `select id from reserve_internal.appointments where tenant_id='${target}' and status='SCHEDULED' and revision=1 limit 1`,
+      );
+      const original = row(id);
+      if (original.confirmation !== confirmation)
+        txn(
+          `update reserve_internal.appointments set confirmation='${confirmation}',revision=revision+1 where id='${id}'`,
+        );
+      const current = row(id);
+      assert.equal(
+        (await invoke(token, args(id, current.revision))).status,
+        200,
+      );
+      assert.equal(row(id).confirmation, confirmation);
+    }
+    // Two operators reviewed the same pending revision for different operations.
+    const input = args(
+      sql(
+        `select id from reserve_internal.appointments where tenant_id='${target}' and status='SCHEDULED' and revision=1 and confirmation='PENDING' limit 1`,
+      ),
+    );
+    const decisions = await Promise.all([
+      invoke(token, input),
+      invoke(
+        peer,
+        { ...input, request_key: randomUUID() },
+        false,
+        "confirm_pending_appointment",
+      ),
+    ]);
+    assert.deepEqual(decisions.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(row(input.booking).revision, 2);
+    const [, journal, receipts, events] = JSON.parse(evidence(input.booking));
+    assert.deepEqual(
+      [journal.length, receipts.length, events.length],
+      [2, 1, 1],
+    );
+    for (const firstCommand of [
+      "check_in_appointment",
+      "confirm_pending_appointment",
+    ]) {
+      const secondCommand =
+        firstCommand === command ? "confirm_pending_appointment" : command;
+      const booking = sql(
+        `select id from reserve_internal.appointments where tenant_id='${target}' and status='SCHEDULED' and confirmation='PENDING' and revision=1 limit 1`,
+      );
+      const firstDecision = args(booking);
+      assert.equal(
+        (await invoke(token, firstDecision, false, firstCommand)).status,
+        200,
+      );
+      assert.deepEqual(
+        (await invoke(token, firstDecision, true, secondCommand)).body,
+        { recorded: false },
+      );
+      assert.equal(
+        (await invoke(token, args(booking, 2), false, secondCommand)).status,
+        200,
+      );
+      const current = row(booking);
+      assert.deepEqual(
+        [current.revision, current.status, current.confirmation],
+        [3, "CHECKED_IN", "CONFIRMED"],
+      );
+      assert.equal(
+        (await invoke(token, firstDecision, true, firstCommand)).body.revision,
+        2,
+      );
+    }
+    const crossLookup = await invoke(
+      token,
+      decision,
+      true,
+      "confirm_pending_appointment",
+    );
+    assert.deepEqual(crossLookup.body, { recorded: false });
+    // The general status delegate shares the operation namespace, so M4 must
+    // also validate the exact intended status before returning its receipt.
+    const wrongIntent = await rpc(token, delegate, {
+      ...decision,
+      new_status: "IN_PROGRESS",
+    });
+    assert.equal((await wrongIntent.json()).message, "idempotency_conflict");
   }
   assert.ok(peerReceipt);
   caps("tenant.read", "appointments.read_all");
@@ -310,7 +417,8 @@ try {
   for (const lookup of [true, false])
     assert.equal((await invoke(token, decision, lookup)).status, 403);
   console.log(
-    "PASS confirmation transaction, direct public/private authority, five roles, unchanged occupancy and terms, competing decisions, exact receipt recovery and atomic rollback at three write boundaries",
+    (checkIn ? "PASS check-in" : "PASS confirmation") +
+      " transaction, direct public/private authority, five roles, unchanged occupancy and terms, competing decisions, exact receipt recovery and atomic rollback at three write boundaries",
   );
 } finally {
   withdrawClient(client);

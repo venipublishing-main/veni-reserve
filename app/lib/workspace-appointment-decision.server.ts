@@ -1,13 +1,18 @@
 import { changeOperatorAppointment } from "./operator-appointment.server";
-import { decisionFrom, receiptMatches } from "./appointment-confirmation";
+import {
+  decisionFrom,
+  receiptMatches,
+  type Operation,
+} from "./appointment-decision";
 import { privateHeaders } from "./product-access.server";
 
-export async function confirmFromWorkspace(
+export async function mutateFromWorkspace(
   request: Request,
   target: string,
   booking: string,
   lookup: boolean,
   call: (args: object) => Promise<Response>,
+  operation: Operation,
 ) {
   const json = (value: object, status = 200) =>
     Response.json(value, { status, headers: privateHeaders });
@@ -26,7 +31,10 @@ export async function confirmFromWorkspace(
     }>();
     if (response.ok && result.recorded === false)
       return json({ recorded: false });
-    if (response.ok && receiptMatches(result, booking, args.expected))
+    if (
+      response.ok &&
+      receiptMatches(result, booking, args.expected, operation)
+    )
       return json({ revision: args.expected + 1 });
     if (response.status === 409 && result.message === "idempotency_conflict")
       return json({ error: "idempotency_conflict" }, 409);
@@ -37,13 +45,18 @@ export async function confirmFromWorkspace(
       const response = await call({ ...args, receipt_only: false });
       // An unavailable PostgREST routine is a dependency failure.
       if (response.status === 404)
-        throw Error("Confirmation dependency unavailable");
+        throw Error("Appointment dependency unavailable");
       return response;
     },
-    {
-      operation: "confirmation_changed",
-      args: { ...args, new_confirmation: "CONFIRMED" },
-    },
+    operation === "check-in"
+      ? {
+          operation: "status_changed",
+          args: { ...args, new_status: "CHECKED_IN" },
+        }
+      : {
+          operation: "confirmation_changed",
+          args: { ...args, new_confirmation: "CONFIRMED" },
+        },
   );
   if (outcome.ok) return json({ revision: outcome.receipt.revision });
   switch (outcome.reason) {
@@ -57,6 +70,6 @@ export async function confirmFromWorkspace(
     case "no_change":
       return json({ error: outcome.reason }, 409);
     default:
-      return json({ error: "confirmation_unverified" }, 503);
+      return json({ error: "outcome_unverified" }, 503);
   }
 }

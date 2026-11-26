@@ -280,6 +280,35 @@ try {
   console.log(
     "PASS populated v37 preserved assignments and operational records, retired affected unused decisions and preserved unrelated decisions",
   );
+  const before38 = snapshot([
+    ...allTables,
+    "reserve_internal.staff_link_decisions",
+  ]);
+  const acl = () =>
+    sql(
+      `select concat_ws('|',n.nspname,p.oid::regprocedure::text,coalesce(p.proacl::text,'default')) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('reserve_internal','reserve','public') and p.proname not in ('check_in_appointment','reserve_check_in_appointment') order by 1`,
+    );
+  const authority37 = acl();
+  install("20261126065152_reserve_workspace_check_in.sql");
+  assert.equal(acl(), authority37);
+  assert.equal(
+    snapshot([...allTables, "reserve_internal.staff_link_decisions"]),
+    before38,
+  );
+  for (const fn of [
+    "public.reserve_check_in_appointment",
+    "reserve_internal.check_in_appointment",
+  ]) {
+    assert.equal(
+      sql(
+        `select has_function_privilege('anon','${fn}(uuid,uuid,integer,uuid,boolean)','execute'),has_function_privilege('service_role','${fn}(uuid,uuid,integer,uuid,boolean)','execute'),has_function_privilege('authenticated','${fn}(uuid,uuid,integer,uuid,boolean)','execute')`,
+      ),
+      "f|f|t",
+    );
+  }
+  console.log(
+    "PASS populated v38 preserved operational data and existing function ACLs; exact check-in grant delta",
+  );
 } finally {
   withdrawClient(client);
 }
