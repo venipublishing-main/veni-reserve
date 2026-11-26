@@ -118,9 +118,21 @@ const expected33 = {
   execute: execute(calendar),
   columns: columns(links, ["id"], reader, "SELECT"),
 };
+const startArgs = ["uuid", "uuid", "integer", "uuid", "boolean"];
+const startService = [
+  signature(priv + "start_service_appointment", startArgs),
+  signature(pub + "start_service_appointment", startArgs),
+];
+const expected39 = {
+  functions: [
+    startService[0] + "|reserve_lifecycle_executor",
+    startService[1] + "|postgres",
+  ],
+  execute: execute(startService),
+};
 export function checkAuthority(before, stage) {
   const after = authority(),
-    expected = stage === 32 ? expected32 : expected33;
+    expected = { 32: expected32, 33: expected33, 39: expected39 }[stage];
   for (const key of Object.keys(before)) {
     const prior = new Set(before[key]),
       next = new Set(after[key]);

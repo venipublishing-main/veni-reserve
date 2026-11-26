@@ -1,4 +1,4 @@
-import { commands } from "../lib/appointment-decision";
+import { commands, isOperation } from "../lib/appointment-decision";
 import { mutateFromWorkspace } from "../lib/workspace-appointment-decision.server";
 import { env } from "cloudflare:workers";
 import type { LoaderFunctionArgs } from "react-router";
@@ -174,7 +174,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     if (
       scoped &&
       parts[3] === "appointments" &&
-      (parts[5] === "confirmation" || parts[5] === "check-in") &&
+      isOperation(parts[5]) &&
       (parts.length === 6 || (parts.length === 7 && parts[6] === "receipt"))
     ) {
       if (!tenantIdPattern.test(parts[4]) || url.search)

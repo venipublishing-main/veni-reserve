@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
   commands,
-  mayCheckIn,
+  operations,
   type Operation,
   mutationAuthority,
   decisionFrom,
-  mayConfirm,
   type AppointmentDecision,
 } from "../../lib/appointment-decision";
 import type { Detail } from "../../lib/appointment-detail";
@@ -39,7 +38,7 @@ export function AppointmentDecisions({
     alive = useRef(false);
   function readPending(): Pending | null {
     const keys = Object.keys(localStorage).sort();
-    for (const operation of ["confirmation", "check-in"] as const) {
+    for (const operation of operations) {
       const key = keys.find((key) => key.startsWith(prefix(operation)));
       if (!key) continue;
       const decision = decisionFrom(
@@ -69,8 +68,7 @@ export function AppointmentDecisions({
     const storage = (e: StorageEvent) => {
       if (
         e.key === null ||
-        e.key.startsWith(prefix("confirmation")) ||
-        e.key.startsWith(prefix("check-in"))
+        operations.some((op) => e.key?.startsWith(prefix(op)))
       ) {
         load();
         if (e.newValue === null) refresh();
@@ -93,8 +91,8 @@ export function AppointmentDecisions({
     locked.current = true;
     setBusy(
       mode === "lookup"
-        ? "Checking the " + operation + " receipt…"
-        : "Recording " + operation + "…",
+        ? "Checking the " + label.toLowerCase() + " receipt…"
+        : "Recording " + label.toLowerCase() + "…",
     );
     setNotice("");
     try {
@@ -104,13 +102,7 @@ export function AppointmentDecisions({
           setPending(decision);
           return;
         }
-        if (
-          !detail ||
-          !(operation === "check-in" ? mayCheckIn : mayConfirm)(
-            capabilities,
-            detail,
-          )
-        )
+        if (!detail || !commands[operation].allowed(capabilities, detail))
           return;
         decision = {
           operation,
@@ -186,7 +178,9 @@ export function AppointmentDecisions({
       }
       if (response.ok && body.revision === decision.expected + 1) {
         setNotice(
-          (mode === "new" ? label + " recorded" : label + " receipt verified") +
+          (mode === "new"
+            ? commands[operation].recorded
+            : label + " receipt verified") +
             " at revision " +
             body.revision +
             ".",
@@ -243,40 +237,32 @@ export function AppointmentDecisions({
             disabled={!!busy}
             onClick={() => void submit(pending.operation, "lookup")}
           >
-            {pending.operation === "confirmation"
-              ? "Check confirmation receipt"
-              : "Review check-in receipt"}
+            {commands[pending.operation].lookup}
           </button>
           {missing && (
             <button
               disabled={!!busy}
               onClick={() => void submit(pending.operation, "retry")}
             >
-              Retry original {pending.operation}
+              Retry original {commands[pending.operation].label.toLowerCase()}
             </button>
           )}
         </>
       ) : (
-        detail && (
-          <>
-            {mayConfirm(capabilities, detail) && (
-              <button
-                disabled={!loaded || !!busy}
-                onClick={() => void submit("confirmation", "new")}
-              >
-                Mark confirmed
-              </button>
-            )}
-            {mayCheckIn(capabilities, detail) && (
-              <button
-                disabled={!loaded || !!busy}
-                onClick={() => void submit("check-in", "new")}
-              >
-                Check in
-              </button>
-            )}
-          </>
-        )
+        detail &&
+        operations
+          .filter((operation) =>
+            commands[operation].allowed(capabilities, detail),
+          )
+          .map((operation) => (
+            <button
+              key={operation}
+              disabled={!loaded || !!busy}
+              onClick={() => void submit(operation, "new")}
+            >
+              {commands[operation].action}
+            </button>
+          ))
       )}
       <p role="status" aria-live="polite">
         {busy || notice}

@@ -636,6 +636,18 @@ if(process.argv.includes("--workspace-confirmation")){
     const historical = await rpc(f.token, "confirm_pending_appointment", { ...decision,receipt_only:true });
     assert.equal((await historical.json()).revision, expected+1);
     console.log("PASS operator check-in of committed M5 public booking preserves confirmation and original receipt");
+    if (process.argv.includes("--workspace-start-service")) {
+      const start = {target:f.target,booking,expected:expected+2,request_key:key()};
+      const result = await rpc(f.token,"start_service_appointment",{...start,receipt_only:false});
+      assert.deepEqual(await result.json(),{appointment_id:booking,operation:"status_changed",revision:expected+3,target_status:"IN_PROGRESS"});
+      const fresh = await (await rpc(f.token,"appointment_detail",{target:f.target,booking})).json();
+      assert.deepEqual([fresh.status,fresh.source,fresh.confirmation,fresh.start,fresh.end,fresh.participant],["IN_PROGRESS","PUBLIC_BOOKING",current.confirmation,current.start,current.end,current.participant]);
+      for(const receipt_only of [true,false]){
+        const prior=await rpc(f.token,"check_in_appointment",{...arrival,receipt_only});
+        assert.equal((await prior.json()).revision,expected+2);
+      }
+      console.log("PASS public-origin Start service and historical check-in lookup and retry");
+    }
   }
 }
 await (await import("./commit-lifecycle-http.mjs")).submissionLifecycle(configured, ids);

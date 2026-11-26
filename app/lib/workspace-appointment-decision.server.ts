@@ -46,12 +46,25 @@ export async function mutateFromWorkspace(
       // An unavailable PostgREST routine is a dependency failure.
       if (response.status === 404)
         throw Error("Appointment dependency unavailable");
+      if (
+        response.ok &&
+        !receiptMatches(
+          await response.clone().json(),
+          booking,
+          args.expected,
+          operation,
+        )
+      )
+        throw Error("Unexpected appointment receipt");
       return response;
     },
-    operation === "check-in"
+    operation !== "confirmation"
       ? {
           operation: "status_changed",
-          args: { ...args, new_status: "CHECKED_IN" },
+          args: {
+            ...args,
+            new_status: operation === "check-in" ? "CHECKED_IN" : "IN_PROGRESS",
+          },
         }
       : {
           operation: "confirmation_changed",
