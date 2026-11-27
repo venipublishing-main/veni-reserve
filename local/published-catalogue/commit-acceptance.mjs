@@ -1,3 +1,4 @@
+import { reviewTimeOnly } from "./reviewed-move.mjs";
 import { completionCapacity } from "./completion-capacity.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
@@ -239,15 +240,9 @@ export async function commitAcceptance(f, foreign, ids, verifyCompletion=false, 
         })
       ).ok,
     );
-    committed(
-      await mutate(f, "rescheduled", booking, 1, {
-        location: null,
-        service: null,
-        practitioner: f.mara,
-        selection: "NAMED",
-        start_ms: (await proposal(1)).start,
-      }),
-    );
+    const next = await proposal(1);
+    const movePublicBooking = await reviewTimeOnly(f, booking, 1, next.date, next.start);
+    committed(await movePublicBooking());
     committed(
       await mutate(f, "confirmation_changed", booking, 2, {
         new_confirmation: "CONFIRMED",
@@ -292,15 +287,10 @@ export async function commitAcceptance(f, foreign, ids, verifyCompletion=false, 
       await operator(f, (await proposal(4)).start),
     ).appointment_id;
     const move = await proposal(7);
+    const moveOperatorBooking = await reviewTimeOnly(f, occupied, 1, move.date, move.start);
     const [pubMove, opMove] = await Promise.all([
       submit(await prepare(move), "operator move race"),
-      mutate(f, "rescheduled", occupied, 1, {
-        location: null,
-        service: null,
-        start_ms: move.start,
-        practitioner: f.mara,
-        selection: "NAMED",
-      }),
+      moveOperatorBooking(),
     ]);
     assert.equal(Number(pubMove.ok) + Number(opMove.ok), 1);
     assert.equal(count(move.start), 1);

@@ -1,3 +1,4 @@
+import {historicalMoves, verifyUpgrade} from "./reschedule-receipts-upgrade.mjs";
 import { withEngine, fixedCommitClock, at, committed } from "../practitioner-schedules/engine-fixture.mjs";
 import { prepareDecision } from "./staff-decision-fixture.mjs";
 import assert from "node:assert/strict";
@@ -408,13 +409,15 @@ try {
   console.log(
     "PASS populated v42 exact data, function, grant, policy and membership delta; historical future-dated no-show recovers without new evidence",
   );
-  const catalog42=authority(), tables43=[...retained,setting], data42=snapshot(tables43);
-  install("20261127045452_reserve_workspace_rescheduling.sql");
-  checkAuthority(catalog42,43);
-  assert.equal(snapshot(tables43),data42);
-  console.log("PASS populated v43 all rows, receipts, grants, owners, policies, memberships and exact reschedule function delta");
+  const tables43=[...retained,setting];
   await withEngine(async f=>fixedCommitClock(async()=>{
     const first=await f.add(), second=await f.add(), stamp=at(1);
+    const historical=await historicalMoves(f,first);
+    const catalog42=authority(), data42=snapshot(tables43);
+    install("20261127045452_reserve_workspace_rescheduling.sql");
+    checkAuthority(catalog42,43);
+    assert.equal(snapshot(tables43),data42);
+    console.log("PASS populated v43 all rows, receipts, grants, owners, policies, memberships and exact reschedule function delta");
     const booking=committed(await f.create(f.proposal(stamp,first))).appointment_id;
     const rpcOk=async(name,args)=>ok(await rpc(f.token,name,{target:f.target,booking,...args}));
     const day=await rpcOk("appointment_move_day",{expected:1,on_date:"2026-11-01"});
@@ -425,9 +428,18 @@ try {
     checkAuthority(before,44);
     assert.equal(snapshot(tables43),data);
     const next=await rpcOk("named_move_day",{expected:2,on_date:day.date,destination:second});
-    await rpcOk("move_scheduled_appointment",{...original,expected:2,request_key:randomUUID(),practitioner:second,review:next.review,receipt_only:false});
+    const reassignment={...original,expected:2,request_key:randomUUID(),practitioner:second,review:next.review};
+    const reassigned=await rpcOk("move_scheduled_appointment",{...reassignment,receipt_only:false});
     for(const receipt_only of [true,false]) assert.deepEqual(await rpcOk("move_scheduled_appointment",{...original,receipt_only}),receipt);
     console.log("PASS populated v44 exact catalogue and data delta, genuine v43 receipt recovered after same-time reassignment");
+    const catalog44=authority(), data44=snapshot(tables43);
+    install("20261127110650_reserve_reschedule_receipt_only.sql");
+    checkAuthority(catalog44,45);
+    assert.equal(snapshot(tables43),data44);
+    await verifyUpgrade(f,historical,[
+      {args:{target:f.target,booking,...original},receipt},
+      {args:{target:f.target,booking,...reassignment},receipt:reassigned}
+    ]);
   }),client);
 } finally {
   withdrawClient(client);
