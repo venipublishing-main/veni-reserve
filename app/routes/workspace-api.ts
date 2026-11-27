@@ -1,3 +1,8 @@
+import {
+  projectMoveDay,
+  validMoveDate,
+  moveFailures,
+} from "../lib/appointment-move";
 import { commands, isOperation } from "../lib/appointment-decision";
 import { mutateFromWorkspace } from "../lib/workspace-appointment-decision.server";
 import { env } from "cloudflare:workers";
@@ -79,6 +84,51 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
+    if (
+      scoped &&
+      parts.length === 6 &&
+      parts[3] === "appointments" &&
+      parts[5] === "move-day"
+    ) {
+      if (request.method !== "GET") return error("method_unavailable", 405);
+      const q = url.searchParams,
+        day = q.get("day"),
+        rev = q.get("revision") ?? "";
+      if (
+        !tenantIdPattern.test(parts[4]) ||
+        (day !== null && !validMoveDate(day)) ||
+        !/^[1-9]\d{0,9}$/.test(rev) ||
+        +rev >= 2147483647 ||
+        [...q.keys()].some(
+          (k) => !["day", "revision"].includes(k) || q.getAll(k).length !== 1,
+        )
+      )
+        return error("invalid_query", 400);
+      const response = await workspaceRpc(
+        env,
+        session.token,
+        "appointment_move_day",
+        { target: parts[2], booking: parts[4], expected: +rev, on_date: day },
+      );
+      if (response.status === 401 || response.status === 403)
+        return error("access_denied", 403);
+      const value = await response.json<{ message?: string }>();
+      if (!response.ok) {
+        if (value.message === "subject_unavailable")
+          return error("appointment_unavailable", 422);
+        if (
+          response.status === 409 &&
+          value.message &&
+          (Object.hasOwn(moveFailures, value.message) ||
+            ["invalid_state", "revision_conflict"].includes(value.message))
+        )
+          return error(value.message, 409);
+        return error("dependency_unavailable", 503);
+      }
+      return Response.json(projectMoveDay(value, +rev, day), {
+        headers: privateHeaders,
+      });
+    }
     if (scoped && parts.length === 5 && parts[3] === "appointments") {
       if (request.method !== "GET") return error("method_unavailable", 405);
       if (!tenantIdPattern.test(parts[4]))

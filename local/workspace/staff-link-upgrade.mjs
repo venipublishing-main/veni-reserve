@@ -407,6 +407,11 @@ try {
   console.log(
     "PASS populated v42 exact data, function, grant, policy and membership delta; historical future-dated no-show recovers without new evidence",
   );
+  const catalog42=authority(), tables43=[...retained,setting], data42=snapshot(tables43);
+  install("20261127045452_reserve_workspace_rescheduling.sql");
+  checkAuthority(catalog42,43);
+  assert.equal(snapshot(tables43),data42);
+  console.log("PASS populated v43 all rows, receipts, grants, owners, policies, memberships and exact reschedule function delta");
 } finally {
   withdrawClient(client);
 }

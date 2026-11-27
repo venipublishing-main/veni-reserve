@@ -1,3 +1,4 @@
+import { isMove, type Move } from "./appointment-move";
 import { tenantIdPattern } from "./workspace-context";
 import type { Detail } from "./appointment-detail";
 
@@ -67,6 +68,18 @@ export const commands = {
       detail.status === "SCHEDULED" &&
       detail.noShowEligible === true,
   },
+  reschedule: {
+    event: "rescheduled",
+    rpc: "move_scheduled_appointment",
+    label: "Rescheduling",
+    action: "Reschedule appointment",
+    recorded: "Appointment rescheduled",
+    lookup: "Review rescheduling receipt",
+    allowed: (caps: string[], detail: Detail) =>
+      mayCheckIn(caps, detail) &&
+      (caps.includes("availability.read_all") ||
+        caps.includes("availability.manage_all")),
+  },
   cancel: {
     event: "cancelled",
     rpc: "cancel_scheduled_appointment",
@@ -87,6 +100,7 @@ export type AppointmentDecision = {
   expected: number;
   request_key: string;
   reason?: CancellationReason;
+  move?: Move;
 };
 export function decisionFrom(
   value: unknown,
@@ -95,7 +109,8 @@ export function decisionFrom(
   if (
     !value ||
     typeof value !== "object" ||
-    Object.keys(value).length !== (operation === "cancel" ? 3 : 2) ||
+    Object.keys(value).length !==
+      (operation === "cancel" || operation === "reschedule" ? 3 : 2) ||
     !("expected" in value) ||
     typeof value.expected !== "number" ||
     !Number.isInteger(value.expected) ||
@@ -107,6 +122,10 @@ export function decisionFrom(
   )
     return null;
   const decision = { expected: value.expected, request_key: value.request_key };
+  if (operation === "reschedule")
+    return "move" in value && isMove(value.move)
+      ? { ...decision, move: value.move }
+      : null;
   if (operation === "cancel")
     return "reason" in value && isCancellationReason(value.reason)
       ? { ...decision, reason: value.reason }
@@ -147,6 +166,7 @@ export function receiptMatches(
   expected: number,
   operation: Operation,
   reason?: CancellationReason,
+  move?: Move,
 ) {
   return (
     !!value &&
@@ -155,6 +175,11 @@ export function receiptMatches(
     value.appointment_id === booking &&
     "operation" in value &&
     value.operation === commands[operation].event &&
+    (operation !== "reschedule" ||
+      (move &&
+        Object.entries(move).every(
+          ([k, v]) => (value as Record<string, unknown>)[k] === v,
+        ))) &&
     (operation !== "cancel" ||
       (isCancellationReason(reason) &&
         "reason" in value &&
@@ -170,4 +195,4 @@ export function receiptMatches(
   );
 }
 export const mutationResource =
-  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service|complete-service|no-show|cancel)(?:\/receipt)?$/i;
+  /^appointments\/[0-9a-f-]{36}\/(?:confirmation|check-in|start-service|complete-service|no-show|cancel|reschedule)(?:\/receipt)?$/i;
