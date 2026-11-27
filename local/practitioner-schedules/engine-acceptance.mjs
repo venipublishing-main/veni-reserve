@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { performance } from 'node:perf_hooks';
 import console from 'node:console';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,9 +15,11 @@ async function withFence(statement, work) {
   const child=spawn('docker',['exec','-i','supabase_db_reserve_m32_local','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','postgres']);
   const closed=once(child,'close');
   try {
-    const ready=once(child.stdout,'data');
+    const lines=createInterface({input:child.stdout});
+    const ready=new Promise(resolve=>lines.on('line',line=>{if(line==='ready') resolve(true);}));
     child.stdin.write("set application_name='m44_fixture';begin isolation level serializable;"+statement+";\n\\echo ready\n");
-    assert.match(String(await Promise.race([ready,closed])),/ready/);
+    try {assert.equal(await Promise.race([ready,closed.then(()=>false)]),true,'Fixture closed before acquiring its fence');}
+    finally {lines.close();}
     await work(async()=> {
       const begin=performance.now();
       for(let n=0;n<50;n++) {
@@ -202,7 +205,12 @@ await fixedCommitClock(()=>withEngine(async e=>{
     const first=committed(await create(q,createAs));assert.equal((await rpc(cred,'operator_appointment',{target,booking:id})).status,403);
     const second=committed(await create({...q,start_ms:at(20,10)}));assert.notEqual(first.appointment_id,second.appointment_id);
     caps('appointments.read_all','appointments.update_all','availability.read_all');
-    committed(await as(move(id,1,at(21))));denied(await as(cancel(id,2)),'unauthorized');
+    const reviewedMove=move(id,1,at(21));
+    if (sql("select to_regprocedure('public.reserve_appointment_move_day(uuid,uuid,integer,date)') is not null")==='t') {
+      denied(await as(reviewedMove),'unauthorized');
+      caps('tenant.read','appointments.read_all','appointments.update_all','availability.read_all');
+    }
+    committed(await as(reviewedMove));denied(await as(cancel(id,2)),'unauthorized');
     caps('appointments.read_all','appointments.cancel_all');denied(await as(confirm(id,2,'DECLINED')),'unauthorized');
     caps('tenant.read','appointments.read_all','appointments.cancel_all');
     const cmd=cancel(id,2);
