@@ -341,7 +341,7 @@ await withEngine(async (f) =>
       ...historical,
       expected: 2,
     });
-    success(legacy);
+    refused(legacy, "reviewed_rescheduling_required");
     caps(...rights.slice(1));
     assert.equal(
       (

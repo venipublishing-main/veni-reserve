@@ -13,6 +13,15 @@ describe("operator lifecycle transport", () => {
     expect(await changeOperatorAppointment(call, change)).toEqual({ ok: true, receipt });
     expect(call.mock.calls).toEqual([["cancel_operator_appointment", args], ["cancel_operator_appointment", args]]);
   });
+  it("returns a definitive review requirement on an unmatched historical move", async () => {
+    const move = {target:args.target,booking:args.booking,expected:1,request_key:args.request_key,
+      start_ms:0,service:null,location:null,selection:"NO_PREFERENCE" as const,practitioner:null};
+    const call = vi.fn(async () => response({message:"reviewed_rescheduling_required"},409));
+    expect(await changeOperatorAppointment(call,{operation:"rescheduled",args:move})).toEqual({
+      ok:false,reason:"reviewed_rescheduling_required",
+    });
+    expect(call).toHaveBeenCalledExactlyOnceWith("reschedule_operator_appointment",move);
+  });
   it("bounds retries on a deadlock", async () => {
     const call = vi.fn(async () => response({ code: "40P01" }, 409));
     expect(await changeOperatorAppointment(call, change)).toEqual({ ok: false, reason: "retry_exhausted" });

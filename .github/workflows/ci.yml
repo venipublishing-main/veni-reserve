@@ -248,12 +248,15 @@ jobs:
       - name: Measure bounded runner contention
         if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/engine-performance.mjs "$RUNNER_TEMP/reserve-m32" --compact
+      - name: Replay historical M4 public parity on the 44-version ledger
+        if: matrix.mode == 'complete'
+        run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32" --install-catalogue --published
+      - name: Adopt receipt-only rescheduling for current operator and public journeys
+        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261127110650_reserve_reschedule_receipt_only.sql
       - name: Verify published catalogue authority, privacy and dependent selections
         if: matrix.mode == 'complete'
-        run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32" --appointment-detail --workspace-confirmation --workspace-check-in --workspace-start-service --workspace-completion --workspace-no-show --workspace-reschedule --reassignment
-      - name: Compare customer times with the M3 preview, M4 predicate and real operator commits
-        if: matrix.mode == 'complete'
-        run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32" --published
+        run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32" --installed-catalogue --appointment-detail --workspace-confirmation --workspace-check-in --workspace-start-service --workspace-completion --workspace-no-show --workspace-reschedule --reassignment
       - name: Verify workspace tenant, role and capability isolation
         if: matrix.mode == 'complete'
         run: node local/workspace/context-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
@@ -277,6 +280,7 @@ jobs:
             echo 20261126101047 >> "$stack/expected-final"
             echo 20261127045452 >> "$stack/expected-final"
             echo 20261127101022 >> "$stack/expected-final"
+            echo 20261127110650 >> "$stack/expected-final"
           fi
           diff -u "$stack/expected-final" "$stack/installed"
           cat "$stack/installed"

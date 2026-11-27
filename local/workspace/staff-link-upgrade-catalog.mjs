@@ -263,6 +263,7 @@ function noShowAuthority() {
 export function checkAuthority(before, stage) {
   const after = authority(),
     expected = {
+      45: {},
       44: reassignmentAuthority(),
       43: moveAuthority(),
       42: noShowAuthority(),
@@ -279,20 +280,22 @@ export function checkAuthority(before, stage) {
         "boolean",
       ]),
     }[stage];
-  if ([41, 42, 43, 44].includes(stage)) {
+  if ([41, 42, 43, 44, 45].includes(stage)) {
     // Pin changed bodies per version and require the existing owners to match.
     before = { ...before, functions: [...before.functions] };
-    for (const name of stage === 44
-      ? ["appointment_move_day", "move_scheduled_appointment"]
-      : stage === 43
-        ? ["reschedule_operator_appointment", "workspace_context"]
-        : stage === 41
-          ? ["cancel_operator_appointment", "workspace_context"]
-          : [
-              "appointment_detail",
-              "today_agenda",
-              "transition_operator_appointment",
-            ]) {
+    for (const name of stage === 45
+      ? ["reschedule_operator_appointment"]
+      : stage === 44
+        ? ["appointment_move_day", "move_scheduled_appointment"]
+        : stage === 43
+          ? ["reschedule_operator_appointment", "workspace_context"]
+          : stage === 41
+            ? ["cancel_operator_appointment", "workspace_context"]
+            : [
+                "appointment_detail",
+                "today_agenda",
+                "transition_operator_appointment",
+              ]) {
       const prefix = priv + name + "(";
       const old = before.functions.filter((row) => row.startsWith(prefix));
       const fresh = after.functions.filter((row) => row.startsWith(prefix));

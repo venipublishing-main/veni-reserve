@@ -1,3 +1,4 @@
+import { reviewTimeOnly } from "./reviewed-move.mjs";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { join, dirname } from "node:path";
@@ -180,13 +181,8 @@ export async function availabilityAcceptance(base, foreign) {
             new_confirmation: "DECLINED",
           });
           assert(!(await starts()).includes(from));
-          await mutate("rescheduled", id, 2, {
-            start_ms: to,
-            practitioner: f.mara,
-            selection: "NAMED",
-            location: null,
-            service: null,
-          });
+          const move = await reviewTimeOnly(f, id, 2, date, to);
+          committed(await move());
           const moved = await starts();
           assert(moved.includes(from) && !moved.includes(to));
           const stale = await globalThis.fetch(url({ ...q(), start: to }));

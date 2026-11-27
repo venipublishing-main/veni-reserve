@@ -1,6 +1,6 @@
 import process from 'node:process';
 import {dayReader} from '../published-catalogue/day-reader.mjs';
-import {approve,decision,withdrawDecision} from '../published-catalogue/fixture.mjs';
+import {install,approve,decision,withdrawDecision} from '../published-catalogue/fixture.mjs';
 import assert from 'node:assert/strict';
 import console from 'node:console';
 import { randomUUID } from 'node:crypto';
@@ -11,6 +11,7 @@ import { unconnectedConstraints } from '../../app/lib/location-constraints.serve
 import { catalogueRecord, createPractitioner, fixtureClock, ok, rpc, sql } from './fixture.mjs';
 import { at, audit, committed, fixedCommitClock, minute, withEngine } from './engine-fixture.mjs';
 
+if(process.argv.includes('--install-catalogue')) install();
 const customerRead=process.argv.includes('--published')?dayReader(process.argv[2]):null;
 let publishedTenant;
 try {

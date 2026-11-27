@@ -11,7 +11,11 @@ import { approveClient, withdrawClient, rpc, request, sql } from "../practitione
 import { approve, decision, withdrawDecision, install, keyFile, seed, slug } from "./fixture.mjs";
 import { listen } from "./server.mjs";
 
-install();
+if (process.argv.includes("--installed-catalogue")) {
+  assert.equal(sql("select count(*) from reserve_sample.publication"), "0");
+} else {
+  install();
+}
 const foreign = await seed(false);
 const f = await seed();
 const server = await listen(readFileSync(keyFile, "utf8"));
