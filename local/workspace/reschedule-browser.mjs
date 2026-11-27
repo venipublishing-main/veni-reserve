@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import console from "node:console";
 
@@ -176,6 +177,112 @@ export async function rescheduleBrowser({
         await visit.innerText(),
       );
     }
+    const alternate = randomUUID();
+    sql(`begin isolation level serializable;
+      insert into reserve_internal.staff_members(id,tenant_id,name,status,revision,public_visible,online_bookable)
+        values('${alternate}','${first}','Jordan Vale','ACTIVE',1,true,true);
+      insert into reserve_internal.eligibility_links(tenant_id,kind,staff_id,service_id,location_id,revision)
+        values('${first}','STAFF_SERVICE','${alternate}','${service_id}',null,1),('${first}','STAFF_LOCATION','${alternate}',null,'${location_id}',1);
+      insert into reserve_internal.practitioner_schedule_revisions(tenant_id,staff_id,revision,week,timezone,actor_user_id,actor_membership_id)
+        select tenant_id,'${alternate}',1,week,timezone,actor_user_id,actor_membership_id from reserve_internal.practitioner_schedule_revisions
+        where tenant_id='${first}' and staff_id='${staff_id}' order by revision desc limit 1;
+      insert into reserve_internal.operator_booking_policies values('${first}','${alternate}',15,false);commit`);
+    await open();
+    const roster = page.getByLabel("Practitioner", { exact: true });
+    const chooseAlternate = async () => {
+      await button("Reschedule appointment").click();
+      await roster.waitFor();
+      assert.equal(await roster.inputValue(), staff_id);
+      await times.waitFor();
+      await times.selectOption({ index: 1 });
+      await roster.selectOption(alternate);
+      await times
+        .locator('option[value="' + selected + '"]')
+        .waitFor({ state: "attached" });
+      assert.equal(await times.inputValue(), "");
+      await times.selectOption(String(selected));
+      await button("Review move").click();
+      await page.getByText(/Proposed practitioner/).waitFor();
+    };
+    const before = row();
+    for (const [size, width, height] of [
+      ["desktop", 1280, 860],
+      ["tablet", 768, 1024],
+      ["mobile", 390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await chooseAlternate();
+      assert.equal(row().revision, before.revision);
+      const group = page.getByRole("group", {
+        name: "Review appointment move",
+      });
+      assert.ok((await group.innerText()).includes("Jordan Vale"));
+      await group.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      assert.ok(
+        await page.evaluate(
+          () =>
+            globalThis.document.documentElement.scrollWidth <=
+            globalThis.innerWidth,
+        ),
+      );
+      await page.screenshot({
+        path: join(out, "reassignment-" + size + ".png"),
+      });
+      if (size !== "mobile") await button("Return to appointment").click();
+    }
+    let reassignment;
+    await page.route(
+      endpoint,
+      async (r) => {
+        reassignment = r.request().postDataJSON();
+        assert.equal(reassignment.move.practitioner, alternate);
+        await r.abort("failed");
+      },
+      { times: 1 },
+    );
+    await button("Confirm reschedule").click();
+    await page.getByText(/outcome unverified/).waitFor();
+    assert.deepEqual(row(), before);
+    await page.reload();
+    await button("Review rescheduling receipt").click();
+    await button("Retry original rescheduling").waitFor();
+    await page.route(
+      endpoint,
+      async (r) => {
+        assert.deepEqual(r.request().postDataJSON(), reassignment);
+        assert.equal((await r.fetch()).status(), 200);
+        await r.abort("failed");
+      },
+      { times: 1 },
+    );
+    await button("Retry original rescheduling").click();
+    await page.getByText(/outcome unverified/).waitFor();
+    assert.equal(row().staff_id, alternate);
+    await authenticate(page, b);
+    await page.goto(path(second));
+    assert.equal(await button("Review rescheduling receipt").count(), 0);
+    await authenticate(page, a);
+    await page.goto(path(first, "appointments/" + key));
+    await button("Review rescheduling receipt").click();
+    await page.getByText(/Rescheduling receipt verified at revision/).waitFor();
+    assert.equal(row().revision, before.revision + 1);
+    for (const [surface, selector] of [
+      ["today", ".agenda-list li"],
+      ["calendar", ".cal-visit"],
+    ]) {
+      await page.goto(path(first, surface));
+      const visit = page
+        .locator(selector)
+        .filter({ has: page.locator('a[href*="' + key + '"]') });
+      await visit.waitFor();
+      assert.ok(
+        (await visit.innerText()).includes("Jordan Vale"),
+        await visit.innerText(),
+      );
+    }
+    console.log(
+      "PASS desktop/tablet/mobile reassignment, stale selection discarded, same-time explicit confirmation, lost request/response, own journal and refreshed workspace",
+    );
     await page.goto(path(first));
     console.log(
       "PASS responsive reschedule review, selection, dismissal, lost request and response, exact retry, subject switch, moved Today and Calendar",

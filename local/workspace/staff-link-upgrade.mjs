@@ -1,3 +1,4 @@
+import { withEngine, fixedCommitClock, at, committed } from "../practitioner-schedules/engine-fixture.mjs";
 import { prepareDecision } from "./staff-decision-fixture.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
@@ -412,6 +413,22 @@ try {
   checkAuthority(catalog42,43);
   assert.equal(snapshot(tables43),data42);
   console.log("PASS populated v43 all rows, receipts, grants, owners, policies, memberships and exact reschedule function delta");
+  await withEngine(async f=>fixedCommitClock(async()=>{
+    const first=await f.add(), second=await f.add(), stamp=at(1);
+    const booking=committed(await f.create(f.proposal(stamp,first))).appointment_id;
+    const rpcOk=async(name,args)=>ok(await rpc(f.token,name,{target:f.target,booking,...args}));
+    const day=await rpcOk("appointment_move_day",{expected:1,on_date:"2026-11-01"});
+    const original={expected:1,request_key:randomUUID(),practitioner:first,service:f.service,location:f.location,start_ms:at(1,10),review:day.review};
+    const receipt=await rpcOk("move_scheduled_appointment",{...original,receipt_only:false});
+    const before=authority(), data=snapshot(tables43);
+    install("20261127101022_reserve_practitioner_reassignment.sql");
+    checkAuthority(before,44);
+    assert.equal(snapshot(tables43),data);
+    const next=await rpcOk("named_move_day",{expected:2,on_date:day.date,destination:second});
+    await rpcOk("move_scheduled_appointment",{...original,expected:2,request_key:randomUUID(),practitioner:second,review:next.review,receipt_only:false});
+    for(const receipt_only of [true,false]) assert.deepEqual(await rpcOk("move_scheduled_appointment",{...original,receipt_only}),receipt);
+    console.log("PASS populated v44 exact catalogue and data delta, genuine v43 receipt recovered after same-time reassignment");
+  }),client);
 } finally {
   withdrawClient(client);
 }

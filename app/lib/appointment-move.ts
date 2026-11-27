@@ -124,3 +124,28 @@ export function projectMoveDay(
   };
 }
 export type MoveDay = ReturnType<typeof projectMoveDay>;
+
+export function projectMovePractitioners(value: unknown, revision: number) {
+  if (
+    !record(value) ||
+    value.revision !== revision ||
+    !id(value.current) ||
+    !Array.isArray(value.practitioners)
+  )
+    throw Error("Invalid practitioner choices");
+  const seen = new Set([value.current]);
+  const practitioners = value.practitioners.map((entry: unknown) => {
+    if (
+      !record(entry) ||
+      !id(entry.id) ||
+      seen.has(entry.id) ||
+      typeof entry.label !== "string" ||
+      !entry.label.trim() ||
+      entry.label.length > 160
+    )
+      throw Error("Invalid practitioner choice");
+    seen.add(entry.id);
+    return { id: entry.id, label: entry.label };
+  });
+  return { current: value.current, revision, practitioners };
+}

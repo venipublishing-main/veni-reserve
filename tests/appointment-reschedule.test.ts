@@ -7,6 +7,7 @@ import {
 import {
   isMove,
   projectMoveDay,
+  projectMovePractitioners,
   validMoveDate,
 } from "../app/lib/appointment-move";
 import type { Detail } from "../app/lib/appointment-detail";
@@ -198,5 +199,46 @@ describe("workspace appointment rescheduling", () => {
     ).toEqual({ recorded: false });
     expect(call.mock.calls[0][0].receipt_only).toBe(true);
     expect(call).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Destination practitioner disclosure", () => {
+  const roster = {
+    current: booking,
+    revision: 2,
+    practitioners: [{ id: target, label: "Morgan Vale" }],
+  };
+  it("projects only operational names and identifiers", () => {
+    expect(
+      projectMovePractitioners(
+        {
+          ...roster,
+          private: "omit",
+          practitioners: [{ ...roster.practitioners[0], email: "omit" }],
+        },
+        2,
+      ),
+    ).toEqual(roster);
+  });
+  it("preserves distinct identities with matching labels", () => {
+    const identical = [
+      ...roster.practitioners,
+      { id: decision.request_key, label: "Morgan Vale" },
+    ];
+    expect(
+      projectMovePractitioners({ ...roster, practitioners: identical }, 2)
+        .practitioners,
+    ).toEqual(identical);
+  });
+  it.each([
+    { revision: 1 },
+    { current: "invalid" },
+    { practitioners: [{ id: booking, label: "current" }] },
+    { practitioners: [...roster.practitioners, ...roster.practitioners] },
+    { practitioners: [{ id: target, label: "  " }] },
+  ])("rejects malformed or stale choices", (patch) => {
+    expect(() =>
+      projectMovePractitioners({ ...roster, ...patch }, 2),
+    ).toThrow();
   });
 });

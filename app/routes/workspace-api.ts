@@ -1,5 +1,6 @@
 import {
   projectMoveDay,
+  projectMovePractitioners,
   validMoveDate,
   moveFailures,
 } from "../lib/appointment-move";
@@ -88,27 +89,38 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       scoped &&
       parts.length === 6 &&
       parts[3] === "appointments" &&
-      parts[5] === "move-day"
+      ["move-day", "move-practitioners"].includes(parts[5])
     ) {
       if (request.method !== "GET") return error("method_unavailable", 405);
+      const roster = parts[5] === "move-practitioners";
       const q = url.searchParams,
+        destination = q.get("practitioner"),
         day = q.get("day"),
         rev = q.get("revision") ?? "";
       if (
         !tenantIdPattern.test(parts[4]) ||
+        (destination !== null && !tenantIdPattern.test(destination)) ||
         (day !== null && !validMoveDate(day)) ||
         !/^[1-9]\d{0,9}$/.test(rev) ||
         +rev >= 2147483647 ||
         [...q.keys()].some(
-          (k) => !["day", "revision"].includes(k) || q.getAll(k).length !== 1,
+          (k) =>
+            !(
+              roster ? ["revision"] : ["day", "revision", "practitioner"]
+            ).includes(k) || q.getAll(k).length !== 1,
         )
       )
         return error("invalid_query", 400);
       const response = await workspaceRpc(
         env,
         session.token,
-        "appointment_move_day",
-        { target: parts[2], booking: parts[4], expected: +rev, on_date: day },
+        roster ? "move_practitioners" : "named_move_day",
+        {
+          target: parts[2],
+          booking: parts[4],
+          expected: +rev,
+          ...(roster ? {} : { on_date: day, destination }),
+        },
       );
       if (response.status === 401 || response.status === 403)
         return error("access_denied", 403);
@@ -125,9 +137,14 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
           return error(value.message, 409);
         return error("dependency_unavailable", 503);
       }
-      return Response.json(projectMoveDay(value, +rev, day), {
-        headers: privateHeaders,
-      });
+      return Response.json(
+        roster
+          ? projectMovePractitioners(value, +rev)
+          : projectMoveDay(value, +rev, day),
+        {
+          headers: privateHeaders,
+        },
+      );
     }
     if (scoped && parts.length === 5 && parts[3] === "appointments") {
       if (request.method !== "GET") return error("method_unavailable", 405);

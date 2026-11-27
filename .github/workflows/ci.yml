@@ -202,6 +202,7 @@ jobs:
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261126091757_reserve_workspace_cancellation.sql
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261126101047_reserve_workspace_no_show.sql
           node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261127045452_reserve_workspace_rescheduling.sql
+          node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261127101022_reserve_practitioner_reassignment.sql
       - name: Populate and rehearse historical upgrades through canonical admission
         if: matrix.mode == 'through-m42'
         run: node local/practitioner-schedules/populated-replay.mjs "$RUNNER_TEMP/reserve-m32"
@@ -249,7 +250,7 @@ jobs:
         run: node local/practitioner-schedules/engine-performance.mjs "$RUNNER_TEMP/reserve-m32" --compact
       - name: Verify published catalogue authority, privacy and dependent selections
         if: matrix.mode == 'complete'
-        run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32" --appointment-detail --workspace-confirmation --workspace-check-in --workspace-start-service --workspace-completion --workspace-no-show --workspace-reschedule
+        run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32" --appointment-detail --workspace-confirmation --workspace-check-in --workspace-start-service --workspace-completion --workspace-no-show --workspace-reschedule --reassignment
       - name: Compare customer times with the M3 preview, M4 predicate and real operator commits
         if: matrix.mode == 'complete'
         run: node local/practitioner-schedules/engine-parity.mjs "$RUNNER_TEMP/reserve-m32" --published
@@ -316,7 +317,7 @@ jobs:
         run: node local/workspace/confirmation-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --no-show
       - name: Verify fixed-assignment moves, contention, rollback and performance
         if: matrix.mode == 'complete'
-        run: node local/workspace/reschedule-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+        run: node local/workspace/reschedule-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --reassignment
       - name: Verify responsive workspace, Reserve and Arcana sessions
         if: matrix.mode == 'workspace'
         run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
@@ -361,6 +362,13 @@ jobs:
         with:
           name: appointment-cancellation
           path: .tmp/workspace-edge/cancel-*.png
+          if-no-files-found: error
+      - name: Retain practitioner reassignment screenshots
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: appointment-reassignment
+          path: .tmp/workspace-edge/reassignment-*.png
           if-no-files-found: error
       - name: Retain responsive rescheduling evidence
         if: matrix.mode == 'workspace'

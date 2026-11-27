@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import console from "node:console";
+import process from "node:process";
 import { rpc, ok, sql } from "../practitioner-schedules/fixture.mjs";
 
 // Use actual public submission tickets and a public-origin appointment.
@@ -120,6 +121,121 @@ export async function publicRescheduling({
   );
   assert.equal(read().start_ms, race[0].ok ? p.start : overlap.start_ms);
   assert.equal(evidence(), people);
+  if (process.argv.includes("--reassignment")) {
+    const start = await proposal(77);
+    const visit = identity(
+      await submit(
+        await prepare(start),
+        "public origin for practitioner reassignment",
+      ),
+    );
+    const state = () =>
+      sql(
+        "select to_jsonb(a) from reserve_internal.appointments a where id='" +
+          visit +
+          "'",
+      );
+    const persisted = () =>
+      sql(
+        "select jsonb_build_array(" +
+          [
+            "booking_participants",
+            "booking_people_context",
+            "booking_answers",
+            "booking_consent_evidence",
+            "public_booking_receipts",
+          ]
+            .map(
+              (t) =>
+                "(select jsonb_agg(to_jsonb(v) order by to_jsonb(v)::text) from reserve_internal." +
+                t +
+                " v where appointment_id='" +
+                visit +
+                "')",
+            )
+            .join(",") +
+          ")",
+      );
+    const publicEvidence = persisted(),
+      origin = JSON.parse(state());
+    const choice = async (destination, on_date, expected) =>
+      ok(
+        await rpc(token, "named_move_day", {
+          target,
+          booking: visit,
+          expected,
+          destination,
+          on_date,
+        }),
+      );
+    const command = (p, start_ms) => ({
+      target,
+      booking: visit,
+      expected: p.revision,
+      request_key: randomUUID(),
+      service: p.service,
+      location: p.location,
+      practitioner: p.practitioner,
+      start_ms,
+      review: p.review,
+    });
+    // Temporarily publish the second synthetic practitioner for explicit named selection.
+    const visible = (flag) =>
+      sql(
+        "begin isolation level serializable;update reserve_internal.staff_members set public_visible=" +
+          flag +
+          " where id='" +
+          f.hidden +
+          "';commit",
+      );
+    visible(true);
+    try {
+      const d = await choice(f.hidden, start.date, 1);
+      assert.ok(d.starts.length);
+      assert.ok((await move(command(d, d.starts[0]))).ok);
+    } finally {
+      visible(false);
+    }
+    const assigned = JSON.parse(state());
+    assert.equal(assigned.staff_id, f.hidden);
+    for (const field of [
+      "id",
+      "booking_ref",
+      "origin_principal_id",
+      "booking_source",
+      "confirmation",
+      "price_minor_units",
+      "currency",
+      "duration_minutes",
+      "buffer_before_minutes",
+      "buffer_after_minutes",
+    ])
+      assert.equal(assigned[field], origin[field]);
+    assert.equal(persisted(), publicEvidence);
+    const before = state();
+    for (const [offset, channel] of [
+      [78, "public"],
+      [84, "operator"],
+    ]) {
+      const pick = await proposal(offset),
+        d = await choice(f.mara, pick.date, 2);
+      assert.ok(d.starts.includes(pick.start));
+      const taken =
+        channel === "public"
+          ? await submit(await prepare(pick), "customer wins destination")
+          : await operator(f, pick.start);
+      assert.ok(taken.ok);
+      assert.equal(
+        (await move(command(d, pick.start))).body.message,
+        "capacity_conflict",
+      );
+      assert.equal(state(), before);
+      assert.equal(persisted(), publicEvidence);
+    }
+    console.log(
+      "PASS public-origin practitioner reassignment, competing public and operator destination bookings, preserved evidence and allocation",
+    );
+  }
   console.log(
     "PASS genuine public-origin move, immutable people and terms, occupying customer or operator wins, simultaneous public booking and move",
   );
