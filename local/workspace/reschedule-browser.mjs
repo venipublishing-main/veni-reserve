@@ -103,6 +103,9 @@ export async function rescheduleBrowser({
             globalThis.innerWidth,
         ),
       );
+      await page
+        .getByRole("group", { name: "Review appointment move" })
+        .evaluate((group) => group.scrollIntoView({ block: "start" }));
       await page.screenshot({ path: join(out, "reschedule-" + name + ".png") });
       await button("Return to appointment").click();
       assert.deepEqual(row(), original);

@@ -412,6 +412,33 @@ await withEngine(async (f) =>
       day14 = () => preview(guarded, 1, "2026-11-14");
     const proposal = decide(success(await day14()), guarded, at(14, 10));
     const unchanged = await f.read(guarded);
+    const scopedDecision = decide(
+      success(await preview(guarded, 1, "2026-11-14", peer)),
+      guarded,
+      at(14, 11),
+    );
+    caps(
+      "tenant.read",
+      "appointments.read_all",
+      "appointments.cancel_all",
+      "availability.read_all",
+    );
+    assert.equal((await send(scopedDecision, false, peer)).status, 403);
+    caps(...rights);
+    const retainedBooking = await book(at(17)),
+      peerMove = decide(
+        success(await preview(retainedBooking, 1, "2026-11-17", peer)),
+        retainedBooking,
+        at(17, 10),
+      );
+    const peerReceipt = success(await send(peerMove, false, peer));
+    for (const missing of rights.slice(0, 3)) {
+      caps(...rights.filter((code) => code !== missing));
+      assert.equal((await send(peerMove, true, peer)).status, 403);
+    }
+    caps(...rights.slice(0, 3));
+    assert.deepEqual(success(await send(peerMove, true, peer)), peerReceipt);
+    caps(...rights);
     for (const [field, value] of [
       ["min_notice_minutes", 525600],
       ["max_advance_days", 1],

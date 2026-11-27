@@ -218,19 +218,20 @@ export function MoveAppointment({
           {day && !!day.starts.length && (
             <>
               <label htmlFor="move-time">Available time</label>
-                <select id="move-time"
-                  value={chosen ?? ""}
-                  onChange={(e) =>
-                    setChosen(e.target.value ? Number(e.target.value) : null)
-                  }
-                >
-                  <option value="">Select a time</option>
-                  {day.starts.map((ms) => (
-                    <option key={ms} value={ms}>
-                      {when(ms, day.timezone)}
-                    </option>
-                  ))}
-                </select>
+              <select
+                id="move-time"
+                value={chosen ?? ""}
+                onChange={(e) =>
+                  setChosen(e.target.value ? Number(e.target.value) : null)
+                }
+              >
+                <option value="">Select a time</option>
+                {day.starts.map((ms) => (
+                  <option key={ms} value={ms}>
+                    {when(ms, day.timezone)}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 disabled={chosen === null}
