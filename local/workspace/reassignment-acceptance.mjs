@@ -54,6 +54,13 @@ export async function reassignment({
       destination,
       on_date: "2026-11-" + dayNumber,
     });
+  const choose = (preview, id, start) => {
+    assert.ok(
+      preview.starts.includes(start),
+      "Fixture must review an offered start",
+    );
+    return decide(preview, id, start);
+  };
   const list = success(await roster(booking, 1));
   assert.equal(list.current, source);
   assert.deepEqual(
@@ -69,7 +76,7 @@ export async function reassignment({
     ),
   );
   const p = success(await day(booking, 1, dest)),
-    same = decide(p, booking, at(18));
+    same = choose(p, booking, at(18));
   assert.ok(p.starts.includes(at(18)));
   const twinDay = success(await day(booking, 1, twin));
   assert.deepEqual(twinDay.proposed, p.proposed);
@@ -337,7 +344,7 @@ export async function reassignment({
     rival2 = await book(source, at(19));
   const choices = await Promise.all(
     [rival, rival2].map(async (id) =>
-      decide(success(await day(id, 1, dest, 19)), id, at(19, 10)),
+      choose(success(await day(id, 1, dest, 19)), id, at(19, 14)),
     ),
   );
   const race = await Promise.all(
@@ -354,10 +361,10 @@ export async function reassignment({
       id = await book(source, at(n));
     let rev = 1;
     if (i === 1) committed(await f.change(f.confirm(id, rev++, "PENDING")));
-    const q = decide(success(await day(id, rev, dest, n)), id, at(n, 10));
+    const q = choose(success(await day(id, rev, dest, n)), id, at(n, 14));
     const other =
       op === "move"
-        ? decide(success(await day(id, rev, twin, n)), id, at(n, 11))
+        ? choose(success(await day(id, rev, twin, n)), id, at(n, 15))
         : null;
     const results = await Promise.all([
       send(q),
@@ -378,7 +385,7 @@ export async function reassignment({
     "PASS destination eligibility, roles, equal and changed overrides, identity binding, own-scope handoff, rollback, independent readers and contention",
   );
   const delegated = await book(source, at(25));
-  const reviewed = decide(
+  const reviewed = choose(
     success(await day(delegated, 1, dest, 25, peer)),
     delegated,
     at(25),
@@ -405,7 +412,7 @@ export async function reassignment({
       rev = i + 1;
     success(await measure("selection", () => roster(id, rev)));
     const d = success(await measure("proposal", () => day(id, rev, to, 24))),
-      q = decide(d, id, at(24));
+      q = choose(d, id, at(24));
     refused(
       await measure("capacity", () => send({ ...q, start_ms: at(24, 11) })),
       "capacity_conflict",

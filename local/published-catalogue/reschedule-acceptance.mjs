@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import console from "node:console";
 import process from "node:process";
+import { approve } from "./fixture.mjs";
 import { rpc, ok, sql } from "../practitioner-schedules/fixture.mjs";
 
 // Use actual public submission tickets and a public-origin appointment.
@@ -122,7 +123,7 @@ export async function publicRescheduling({
   assert.equal(read().start_ms, race[0].ok ? p.start : overlap.start_ms);
   assert.equal(evidence(), people);
   if (process.argv.includes("--reassignment")) {
-    const start = await proposal(77);
+    const start = await proposal(50);
     const visit = identity(
       await submit(
         await prepare(start),
@@ -195,6 +196,7 @@ export async function publicRescheduling({
       assert.ok((await move(command(d, d.starts[0]))).ok);
     } finally {
       visible(false);
+      f.version = approve(f.target);
     }
     const assigned = JSON.parse(state());
     assert.equal(assigned.staff_id, f.hidden);
@@ -214,8 +216,8 @@ export async function publicRescheduling({
     assert.equal(persisted(), publicEvidence);
     const before = state();
     for (const [offset, channel] of [
-      [78, "public"],
-      [84, "operator"],
+      [51, "public"],
+      [52, "operator"],
     ]) {
       const pick = await proposal(offset),
         d = await choice(f.mara, pick.date, 2);
