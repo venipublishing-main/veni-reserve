@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { performance } from "node:perf_hooks";
 import console from "node:console";
+import process from "node:process";
 import pg from "pg";
 import {
   at,
@@ -566,6 +567,25 @@ await withEngine(async (f) =>
     console.log(
       "PASS real move authority, exact receipts, material terms, occupied ranges, three rollback boundaries, independent readers and mixed decisions",
     );
+    if (process.argv.includes("--reassignment"))
+      await (
+        await import("./reassignment-acceptance.mjs")
+      ).reassignment({
+        f,
+        source: practitioner,
+        call,
+        send,
+        decide,
+        success,
+        refused,
+        assign,
+        caps,
+        rights,
+        peer,
+        role,
+        system,
+        foreign,
+      });
     const samples = {};
     const measure = async (label, fn) => {
       const t = performance.now();

@@ -3,6 +3,7 @@ import type { Detail } from "../../lib/appointment-detail";
 import { confirmations } from "../../lib/today-agenda";
 import {
   projectMoveDay,
+  projectMovePractitioners,
   validMoveDate,
   moveFailures,
   type Move,
@@ -23,12 +24,14 @@ function when(ms: number, zone: string) {
 }
 
 export function MoveAppointment({
+  canSelect,
   tenant,
   booking,
   detail,
   commit,
   dismiss,
 }: {
+  canSelect: boolean;
   tenant: string;
   booking: string;
   detail: Detail;
@@ -36,6 +39,38 @@ export function MoveAppointment({
   dismiss: () => void;
 }) {
   const request = useWorkspaceRequest();
+  const [destination, setDestination] = useState<string | null>(null);
+  const [roster, setRoster] = useState<ReturnType<
+    typeof projectMovePractitioners
+  > | null>(null);
+  const [rosterError, setRosterError] = useState(false);
+  const prefix =
+    "/api/workspace/tenants/" + tenant + "/appointments/" + booking;
+  useEffect(() => {
+    if (!canSelect) return;
+    const controller = new AbortController();
+    async function readRoster() {
+      try {
+        const response = await request(
+          prefix + "/move-practitioners?revision=" + detail.revision,
+          { signal: controller.signal },
+        );
+        if (!response.ok) throw Error("Practitioner choices unavailable");
+        const value = projectMovePractitioners(
+          await response.json(),
+          detail.revision,
+        );
+        if (!controller.signal.aborted) {
+          setRoster(value);
+          setRosterError(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setRosterError(true);
+      }
+    }
+    void readRoster();
+    return () => controller.abort();
+  }, [prefix, detail.revision, canSelect, request]);
   const [date, setDate] = useState<string | null>(null),
     [generation, setGeneration] = useState(0);
   const [result, setResult] = useState<{
@@ -45,11 +80,19 @@ export function MoveAppointment({
   } | null>(null);
   const [chosen, setChosen] = useState<number | null>(null),
     [reviewing, setReviewing] = useState(false);
-  const key = [tenant, booking, detail.revision, date, generation].join("/");
+  const key = [
+    tenant,
+    booking,
+    detail.revision,
+    destination,
+    date,
+    generation,
+  ].join("/");
   useEffect(() => {
     if (date !== null && !validMoveDate(date)) return;
     const controller = new AbortController();
     const q = new URLSearchParams({ revision: String(detail.revision) });
+    if (destination) q.set("practitioner", destination);
     if (date) q.set("day", date);
     async function read() {
       try {
@@ -76,7 +119,10 @@ export function MoveAppointment({
           setResult({ key, error: msg });
           return;
         }
-        setResult({ key, day: projectMoveDay(value, detail.revision, date) });
+        const day = projectMoveDay(value, detail.revision, date);
+        if (destination && day.practitioner !== destination)
+          throw Error("Unexpected practitioner");
+        setResult({ key, day });
       } catch {
         if (!controller.signal.aborted)
           setResult({ key, error: "Availability is unavailable." });
@@ -84,10 +130,26 @@ export function MoveAppointment({
     }
     void read();
     return () => controller.abort();
-  }, [tenant, booking, detail.revision, date, generation, request, key]);
+  }, [
+    tenant,
+    booking,
+    detail.revision,
+    destination,
+    date,
+    generation,
+    request,
+    key,
+  ]);
   const current = result?.key === key ? result : null,
     day = current?.day;
   const proposed = day?.proposed;
+  const labelCounts = new Map<string, number>([[detail.practitioner, 1]]);
+  for (const practitioner of roster?.practitioners ?? []) {
+    labelCounts.set(
+      practitioner.label,
+      (labelCounts.get(practitioner.label) ?? 0) + 1,
+    );
+  }
   const review = !!(
     reviewing &&
     day?.review &&
@@ -121,8 +183,13 @@ export function MoveAppointment({
             {when(chosen, day.business_timezone)} ({day.business_timezone})
           </p>
           <p>
-            {proposed.service_name} · {proposed.staff_name} ·{" "}
-            {proposed.location_name}
+            {proposed.service_name} ·{" "}
+            {destination && <strong>Proposed practitioner: </strong>}
+            {proposed.staff_name}
+            {destination &&
+              (labelCounts.get(proposed.staff_name) ?? 0) > 1 &&
+              " (" + destination + ")"}{" "}
+            · {proposed.location_name}
           </p>
           {proposed.practitioner_timezone === day.business_timezone &&
           proposed.location_timezone === day.business_timezone ? (
@@ -191,6 +258,36 @@ export function MoveAppointment({
         </>
       ) : (
         <>
+          {canSelect && roster && (
+            <>
+              <label htmlFor="move-practitioner">Practitioner</label>
+              <select
+                id="move-practitioner"
+                value={destination ?? roster.current}
+                onChange={(e) => {
+                  setDestination(
+                    e.target.value === roster.current ? null : e.target.value,
+                  );
+                  setDate(null);
+                  setChosen(null);
+                  setReviewing(false);
+                }}
+              >
+                <option value={roster.current}>
+                  {detail.practitioner} (current)
+                </option>
+                {roster.practitioners.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                    {(labelCounts.get(p.label) ?? 0) > 1 ? " · " + p.id : ""}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          {canSelect && rosterError && (
+            <p role="status">Practitioner choices are unavailable.</p>
+          )}
           <label>
             Practitioner-local date {day && "(" + day.timezone + ")"}{" "}
             <input
@@ -229,6 +326,7 @@ export function MoveAppointment({
                 {day.starts.map((ms) => (
                   <option key={ms} value={ms}>
                     {when(ms, day.timezone)}
+                    {ms === detail.start ? " (current appointment time)" : ""}
                   </option>
                 ))}
               </select>

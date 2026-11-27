@@ -341,7 +341,8 @@ export function AppointmentDecisions({
         (moveRevision === detail.revision &&
         commands.reschedule.allowed(capabilities, detail) ? (
           <MoveAppointment
-            key={detail.revision}
+            key={scope + detail.revision}
+            canSelect={capabilities.includes("staff.read")}
             tenant={tenant}
             booking={booking}
             detail={detail}

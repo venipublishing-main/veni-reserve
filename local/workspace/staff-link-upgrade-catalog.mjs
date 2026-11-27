@@ -187,6 +187,32 @@ function moveAuthority() {
     ],
   };
 }
+function reassignmentAuthority() {
+  const roster = statusAuthority("move_practitioners", [
+    "uuid",
+    "uuid",
+    "integer",
+  ]);
+  const day = statusAuthority("named_move_day", [
+    "uuid",
+    "uuid",
+    "integer",
+    "date",
+    "uuid",
+  ]);
+  return {
+    functions: [...roster.functions, ...day.functions],
+    execute: [...roster.execute, ...day.execute],
+    columns: Object.entries({
+      staff_members: ["status", "online_bookable", "public_visible"],
+      services: ["status", "online_bookable"],
+      locations: ["status"],
+      eligibility_links: ["location_id", "online_bookable_override"],
+    }).flatMap(([table, fields]) =>
+      columns(priv + table, fields, "reserve_lifecycle_executor", "SELECT"),
+    ),
+  };
+}
 function noShowAuthority() {
   const wrapper = statusAuthority("mark_no_show");
   const defs = [
@@ -237,6 +263,7 @@ function noShowAuthority() {
 export function checkAuthority(before, stage) {
   const after = authority(),
     expected = {
+      44: reassignmentAuthority(),
       43: moveAuthority(),
       42: noShowAuthority(),
       32: expected32,
@@ -252,18 +279,20 @@ export function checkAuthority(before, stage) {
         "boolean",
       ]),
     }[stage];
-  if ([41, 42, 43].includes(stage)) {
+  if ([41, 42, 43, 44].includes(stage)) {
     // Pin changed bodies per version and require the existing owners to match.
     before = { ...before, functions: [...before.functions] };
-    for (const name of stage === 43
-      ? ["reschedule_operator_appointment", "workspace_context"]
-      : stage === 41
-        ? ["cancel_operator_appointment", "workspace_context"]
-        : [
-            "appointment_detail",
-            "today_agenda",
-            "transition_operator_appointment",
-          ]) {
+    for (const name of stage === 44
+      ? ["appointment_move_day", "move_scheduled_appointment"]
+      : stage === 43
+        ? ["reschedule_operator_appointment", "workspace_context"]
+        : stage === 41
+          ? ["cancel_operator_appointment", "workspace_context"]
+          : [
+              "appointment_detail",
+              "today_agenda",
+              "transition_operator_appointment",
+            ]) {
       const prefix = priv + name + "(";
       const old = before.functions.filter((row) => row.startsWith(prefix));
       const fresh = after.functions.filter((row) => row.startsWith(prefix));

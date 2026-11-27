@@ -1,5 +1,5 @@
 import { mutationResource } from "../../lib/appointment-decision";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   requiresWorkspaceReload,
   type WorkspaceContext,
@@ -75,7 +75,7 @@ export function useWorkspaceDocument(
     if (path) sessionStorage.setItem(journal, path);
     else sessionStorage.removeItem(journal);
   }
-  const request: typeof fetch = async (input, init = {}) => {
+  const request = useCallback<typeof fetch>(async (input, init = {}) => {
     const path = String(input),
       state = life.current,
       write = (init.method ?? "GET") !== "GET";
@@ -111,7 +111,7 @@ export function useWorkspaceDocument(
         ...init,
         headers,
         cache: "no-store",
-        signal: write ? undefined : state.controller.signal,
+        signal: write ? undefined : init.signal ? AbortSignal.any([state.controller.signal,init.signal]) : state.controller.signal,
       });
       if (state.retired) throw Error("Inactive workspace");
       if ([401, 403, 404].includes(res.status)) {
@@ -134,7 +134,7 @@ export function useWorkspaceDocument(
         setPending(false);
       }
     }
-  };
+  },[subject,tenant,prefix,journal]);
   async function reconcile() {
     const path = life.current.uncertain;
     if (!path.startsWith(prefix) || life.current.writing) return;
