@@ -304,7 +304,9 @@ export async function verifyUpgrade(f, history, workspace) {
     const custom = randomUUID(),
       owner = "10000000-0000-4000-8000-000000000001";
     txn(`insert into reserve.roles(id,tenant_id,kind,code,display_name) values('${custom}','${target}','CUSTOM','recovery','Recovery desk');
-      update reserve.membership_roles set role_id='${custom}' where membership_id='${member}' and role_id='${owner}'`);
+      insert into reserve.membership_roles values('${membership}','${owner}');
+      delete from reserve.membership_roles where membership_id='${member}' and role_id='${owner}';
+      insert into reserve.membership_roles values('${member}','${custom}')`);
     const rights = [
       "tenant.read",
       "appointments.read_all",
@@ -346,7 +348,9 @@ export async function verifyUpgrade(f, history, workspace) {
       }
     } finally {
       txn(
-        `update reserve.membership_roles set role_id='${owner}' where membership_id='${member}' and role_id='${custom}'`,
+        `insert into reserve.membership_roles values('${member}','${owner}');
+         delete from reserve.membership_roles where membership_id='${member}' and role_id='${custom}';
+         delete from reserve.membership_roles where membership_id='${membership}' and role_id='${owner}'`,
       );
     }
     const expired = await authorize(f.client, f.owner.token);
