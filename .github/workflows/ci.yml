@@ -276,6 +276,7 @@ jobs:
             echo 20261126091757 >> "$stack/expected-final"
             echo 20261126101047 >> "$stack/expected-final"
             echo 20261127045452 >> "$stack/expected-final"
+            echo 20261127101022 >> "$stack/expected-final"
           fi
           diff -u "$stack/expected-final" "$stack/installed"
           cat "$stack/installed"

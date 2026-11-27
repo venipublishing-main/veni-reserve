@@ -54,29 +54,6 @@ export async function reassignment({
       destination,
       on_date: "2026-11-" + dayNumber,
     });
-  const readers = [];
-  for (const staff of [source, dest]) {
-    const u = await newUser(),
-      credential = await authorize(f.client, u.token),
-      member = randomUUID();
-    txn(`insert into reserve.users(id) values('${u.id}') on conflict do nothing;
-      insert into reserve.memberships(id,tenant_id,user_id,status) values('${member}','${target}','${u.id}','ACTIVE');
-      insert into reserve.membership_roles values('${member}','${system(4)}')`);
-    const decision = await prepareDecision(token, {
-      target,
-      staff,
-      member_user: u.id,
-    });
-    await ok(await rpc(token, "establish_staff_link", decision));
-    readers.push(async () => {
-      const response = await rpc(credential, "appointment_detail", {
-        target,
-        booking,
-      });
-      assert.equal(response.status, 200);
-      return response.json();
-    });
-  }
   const list = success(await roster(booking, 1));
   assert.equal(list.current, source);
   assert.deepEqual(
@@ -226,6 +203,30 @@ export async function reassignment({
   override(source, "duration_override_minutes", 60);
   override(dest, "duration_override_minutes", 30);
   assert.equal(success(await day(booking, 1, dest)).review, p.review);
+  // Establish both links after the lifecycle-withdrawal scenarios above.
+  const readers = [];
+  for (const staff of [source, dest]) {
+    const u = await newUser(),
+      credential = await authorize(f.client, u.token),
+      member = randomUUID();
+    txn(`insert into reserve.users(id) values('${u.id}') on conflict do nothing;
+      insert into reserve.memberships(id,tenant_id,user_id,status) values('${member}','${target}','${u.id}','ACTIVE');
+      insert into reserve.membership_roles values('${member}','${system(4)}')`);
+    const decision = await prepareDecision(token, {
+      target,
+      staff,
+      member_user: u.id,
+    });
+    await ok(await rpc(token, "establish_staff_link", decision));
+    readers.push(async () => {
+      const response = await rpc(credential, "appointment_detail", {
+        target,
+        booking,
+      });
+      assert.equal(response.status, 200);
+      return response.json();
+    });
+  }
   const occupied = async (person) =>
     (await f.occupancy(person, at(18), at(18) + 1)).count;
   assert.equal((await readers[0]()).revision, 1);
