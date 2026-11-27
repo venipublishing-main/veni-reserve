@@ -131,6 +131,62 @@ function statusAuthority(
     execute: execute(routines),
   };
 }
+function moveAuthority() {
+  const day = statusAuthority("appointment_move_day", [
+    "uuid",
+    "uuid",
+    "integer",
+    "date",
+  ]);
+  const move = statusAuthority("move_scheduled_appointment", [
+    "uuid",
+    "uuid",
+    "integer",
+    "uuid",
+    "uuid",
+    "uuid",
+    "uuid",
+    "bigint",
+    "text",
+    "boolean",
+  ]);
+  const helpers = [
+    "check_move_terms(reserve_internal.appointments)",
+    "move_display(jsonb)",
+    "move_digest(uuid, uuid, integer, date, text, jsonb, bigint)",
+    "require_move_authority(uuid)",
+  ].map((fn) => priv + fn);
+  return {
+    columns: [
+      ...columns(
+        priv + "services",
+        ["duration_minutes", "buffer_before_minutes", "buffer_after_minutes"],
+        "reserve_lifecycle_executor",
+        "SELECT",
+      ),
+      ...columns(
+        priv + "eligibility_links",
+        [
+          "duration_override_minutes",
+          "buffer_before_override_minutes",
+          "buffer_after_override_minutes",
+        ],
+        "reserve_lifecycle_executor",
+        "SELECT",
+      ),
+    ],
+    functions: [
+      ...day.functions,
+      ...move.functions,
+      ...helpers.map((fn) => fn + "|postgres"),
+    ],
+    execute: [
+      ...day.execute,
+      ...move.execute,
+      ...helpers.map((fn) => fn + "|reserve_lifecycle_executor|EXECUTE|f"),
+    ],
+  };
+}
 function noShowAuthority() {
   const wrapper = statusAuthority("mark_no_show");
   const defs = [
@@ -181,6 +237,7 @@ function noShowAuthority() {
 export function checkAuthority(before, stage) {
   const after = authority(),
     expected = {
+      43: moveAuthority(),
       42: noShowAuthority(),
       32: expected32,
       33: expected33,
@@ -195,16 +252,18 @@ export function checkAuthority(before, stage) {
         "boolean",
       ]),
     }[stage];
-  if (stage === 41 || stage === 42) {
+  if ([41, 42, 43].includes(stage)) {
     // Pin changed bodies per version and require the existing owners to match.
     before = { ...before, functions: [...before.functions] };
-    for (const name of stage === 41
-      ? ["cancel_operator_appointment", "workspace_context"]
-      : [
-          "appointment_detail",
-          "today_agenda",
-          "transition_operator_appointment",
-        ]) {
+    for (const name of stage === 43
+      ? ["reschedule_operator_appointment", "workspace_context"]
+      : stage === 41
+        ? ["cancel_operator_appointment", "workspace_context"]
+        : [
+            "appointment_detail",
+            "today_agenda",
+            "transition_operator_appointment",
+          ]) {
       const prefix = priv + name + "(";
       const old = before.functions.filter((row) => row.startsWith(prefix));
       const fresh = after.functions.filter((row) => row.startsWith(prefix));

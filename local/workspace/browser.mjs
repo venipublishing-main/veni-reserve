@@ -1,3 +1,4 @@
+import {rescheduleBrowser} from "./reschedule-browser.mjs";
 import {cancellationBrowser,noShowBrowser} from "./cancellation-browser.mjs";
 import { completionBrowser } from "./completion-browser.mjs";
 import { lifecycleBrowser } from "./check-in-browser.mjs";
@@ -115,6 +116,8 @@ export async function workspaceBrowser({
     await Promise.all([a,b].map(signInCompetingOperator));
     await cancellationBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
     await noShowBrowser({page,sql,first,second,path,out,setRole,member,a,b,call,authenticate});
+    await rescheduleBrowser({page,sql,first,second,path,out,a,b,authenticate});
+    await Promise.all([a,b].map(signInCompetingOperator));
     for (const [name, viewport] of [
       ["desktop", { width: 1280, height: 860 }],
       ["tablet", { width: 768, height: 1024 }],

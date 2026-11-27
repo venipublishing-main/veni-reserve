@@ -1,3 +1,5 @@
+import { MoveAppointment } from "./move-appointment";
+import { moveFailures, type Move } from "../../lib/appointment-move";
 import { useEffect, useRef, useState } from "react";
 import {
   commands,
@@ -42,6 +44,7 @@ export function AppointmentDecisions({
     operation: "cancel" | "no-show";
     revision: number;
   } | null>(null);
+  const [moveRevision, setMoveRevision] = useState<number | null>(null);
   const [reason, setReason] = useState<CancellationReason | "">("");
   const locked = useRef(false),
     alive = useRef(false);
@@ -95,6 +98,11 @@ export function AppointmentDecisions({
     mutationAuthority(capabilities) ||
     mutationAuthority(capabilities, "cancel");
   function beginReview(operation: Operation, revision: number) {
+    if (operation === "reschedule") {
+      setNotice("");
+      setMoveRevision(revision);
+      return;
+    }
     if (operation === "cancel" || operation === "no-show") {
       setReason("");
       setReview({ operation, revision });
@@ -107,6 +115,7 @@ export function AppointmentDecisions({
   async function submit(
     operation: Operation,
     mode: "new" | "lookup" | "retry",
+    move?: Move,
   ) {
     if (
       !mutationAuthority(capabilities, operation) ||
@@ -123,6 +132,13 @@ export function AppointmentDecisions({
         detail.revision !== review.revision)
     )
       return;
+    if (
+      mode === "new" &&
+      operation === "reschedule" &&
+      (!move || !detail || moveRevision !== detail.revision)
+    )
+      return;
+    setMoveRevision(null);
     setReview(null);
     if (
       mode === "new" &&
@@ -150,6 +166,7 @@ export function AppointmentDecisions({
           return;
         decision = {
           operation,
+          ...(operation === "reschedule" && move ? { move } : {}),
           ...(operation === "cancel" && reason ? { reason } : {}),
           expected: detail.revision,
           request_key: crypto.randomUUID(),
@@ -163,6 +180,7 @@ export function AppointmentDecisions({
               expected: decision.expected,
               request_key: decision.request_key,
               reason: decision.reason,
+              move: decision.move,
             }),
           );
         } catch {
@@ -199,6 +217,7 @@ export function AppointmentDecisions({
             expected: decision.expected,
             request_key: decision.request_key,
             reason: decision.reason,
+            move: decision.move,
           }),
         },
       );
@@ -248,17 +267,20 @@ export function AppointmentDecisions({
               "invalid_state",
               "no_change",
               "too_early",
+              ...Object.keys(moveFailures),
             ].includes(body.error ?? "")) ||
             (response.status === 422 &&
               body.error === "appointment_unavailable")))
       ) {
         setNotice(
-          body.error === "too_early"
-            ? "The arrival grace period has not elapsed. Review the updated appointment."
-            : body.error === "invalid_state"
-              ? label + " is unavailable in the current appointment state."
-              : label +
-                " could not be applied to the reviewed revision. Read the current appointment.",
+          body.error && Object.hasOwn(moveFailures, body.error)
+            ? moveFailures[body.error]
+            : body.error === "too_early"
+              ? "The arrival grace period has not elapsed. Review the updated appointment."
+              : body.error === "invalid_state"
+                ? label + " is unavailable in the current appointment state."
+                : label +
+                  " could not be applied to the reviewed revision. Read the current appointment.",
         );
       } else {
         throw Error("Unverified response");
@@ -316,8 +338,18 @@ export function AppointmentDecisions({
         </>
       ) : (
         detail &&
-        (review?.revision === detail.revision &&
-        commands[review.operation].allowed(capabilities, detail) ? (
+        (moveRevision === detail.revision &&
+        commands.reschedule.allowed(capabilities, detail) ? (
+          <MoveAppointment
+            key={detail.revision}
+            tenant={tenant}
+            booking={booking}
+            detail={detail}
+            dismiss={() => setMoveRevision(null)}
+            commit={(move) => void submit("reschedule", "new", move)}
+          />
+        ) : review?.revision === detail.revision &&
+          commands[review.operation].allowed(capabilities, detail) ? (
           <fieldset
             className="cancellation-review"
             onFocus={(event) =>
