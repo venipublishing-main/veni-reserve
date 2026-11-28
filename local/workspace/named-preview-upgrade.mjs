@@ -91,42 +91,29 @@ export async function probeNamedPreview(
     database: "postgres",
   });
   await db.connect();
-  const timings = [];
-  let decision;
+  let sample;
   try {
-    for (let i = 0; i < 32; i++) {
-      await db.query("begin isolation level serializable");
-      try {
-        await db.query("set local role authenticated");
-        await db.query("select set_config('request.jwt.claims',$1,true)", [
-          Buffer.from(f.token.split(".")[1], "base64url").toString(),
-        ]);
-        const begin = performance.now();
-        const result = await db.query(
-          "select public.reserve_move_scheduled_appointment($1,$2,$3,$4,$5,$6,$7,$8,$9,false) as receipt",
-          [
-            f.target,
-            booking,
-            args.expected,
-            requestKey,
-            f.service,
-            f.location,
-            args.destination,
-            firstStart,
-            authorized.review,
-          ],
-        );
-        const ms = performance.now() - begin;
-        decision = result.rows[0].receipt;
-        assert.equal(decision.revision, args.expected + 1);
-        if (i >= 2) timings.push(ms);
-      } finally {
-        await db.query("rollback");
-      }
-    }
+    sample = await measureMatchedMove(
+      db,
+      f.token,
+      [
+        f.target,
+        booking,
+        args.expected,
+        requestKey,
+        f.service,
+        f.location,
+        args.destination,
+        firstStart,
+        authorized.review,
+      ],
+      2,
+      30,
+    );
   } finally {
     await db.end();
   }
+  const { timings, decision } = sample;
   timings.sort((a, b) => a - b);
   console.log(
     "Matched move SQL before transaction end",
@@ -142,4 +129,31 @@ export async function probeNamedPreview(
     }),
   );
   return { authorized, decision };
+}
+
+// Execute the full authoritative decision and restore the identical input revision for the next sample.
+export async function measureMatchedMove(db, token, values, warmups, samples) {
+  const timings = [];
+  let decision;
+  for (let i = 0; i < warmups + samples; i++) {
+    await db.query("begin isolation level serializable");
+    try {
+      await db.query("set local role authenticated");
+      await db.query("select set_config('request.jwt.claims',$1,true)", [
+        Buffer.from(token.split(".")[1], "base64url").toString(),
+      ]);
+      const begin = performance.now();
+      const result = await db.query(
+        "select public.reserve_move_scheduled_appointment($1,$2,$3,$4,$5,$6,$7,$8,$9,false) as receipt",
+        values,
+      );
+      const ms = performance.now() - begin;
+      decision = result.rows[0].receipt;
+      assert.equal(decision.revision, values[2] + 1);
+      if (i >= warmups) timings.push(ms);
+    } finally {
+      await db.query("rollback");
+    }
+  }
+  return { timings, decision };
 }

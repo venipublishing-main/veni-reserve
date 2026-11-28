@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
+import process from "node:process";
+import { measureMatchedMove } from "./named-preview-upgrade.mjs";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -296,6 +298,23 @@ async function compare(small, moderate) {
     password: "postgres",
     database: "postgres",
   });
+  const commitControl = process.argv.includes("--commit-control");
+  const controlDay = commitControl
+    ? success(
+        await call(moderate.f, "named_move_day", moderate.named("2026-11-10")),
+      )
+    : null;
+  const fixedMove = controlDay && [
+    moderate.f.target,
+    moderate.id,
+    1,
+    randomUUID(),
+    moderate.f.service,
+    moderate.f.location,
+    moderate.dest,
+    controlDay.starts[0],
+    controlDay.review,
+  ];
   await db.connect();
   try {
     sql(candidate);
@@ -312,6 +331,29 @@ async function compare(small, moderate) {
       "v45",
     ].entries()) {
       install(arm === "v45" ? baseline : optimized);
+      if (fixedMove) {
+        const { timings, decision } = await measureMatchedMove(
+          db,
+          moderate.f.token,
+          fixedMove,
+          1,
+          15,
+        );
+        if (block === 0) expectations.set("rolled-back move", decision);
+        assert.deepEqual(decision, expectations.get("rolled-back move"));
+        for (const ms of timings)
+          measure("matched move SQL", arm, {
+            ms,
+            bytes: Buffer.byteLength(JSON.stringify(decision)),
+          });
+        report("block", {
+          block,
+          arm,
+          medians: { "matched move SQL": timings.sort((a, b) => a - b)[7] },
+        });
+        blockSamples.clear();
+        continue;
+      }
       if (block < 2) {
         trace(moderate, arm);
         await edgeParity(moderate, small, arm, expectations);
