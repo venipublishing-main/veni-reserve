@@ -28,8 +28,9 @@ export async function creationBrowser({
       ),
     );
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const review = async () => {
-    await page.goto(path(first, "booking"));
+  const review = async (surface) => {
+    await page.goto(path(first, surface));
+    await page.getByRole("main").getByRole("link", { name: "New appointment", exact: true }).click();
     await page
       .getByLabel("Full name, email, phone or customer ID")
       .fill(customer);
@@ -57,7 +58,7 @@ export async function creationBrowser({
     ["mobile", 390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await review();
+    await review(name === "tablet" ? "calendar" : "today");
     assert.ok(
       await page.evaluate(
         () =>

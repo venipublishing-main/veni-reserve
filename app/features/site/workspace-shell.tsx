@@ -332,7 +332,7 @@ export function WorkspaceShell({
           </main>
         </div>
         <nav className="ws-mobile" aria-label="Primary mobile navigation">
-          {scoped.filter((d) => d.group === "Operate").map(navItem)}
+          {scoped.filter((d) => d.group === "Operate" && d.id !== "booking").map(navItem)}
           <button
             aria-expanded={drawer}
             aria-controls="ws-navigation"
