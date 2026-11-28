@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import console from "node:console";
+import { join } from "node:path";
+
+export async function creationBrowser({
+  page,
+  sql,
+  first,
+  second,
+  path,
+  out,
+  a,
+  b,
+  authenticate,
+  date,
+  service,
+  location,
+  practitioner,
+}) {
+  const customer = randomUUID();
+  sql(`begin;insert into reserve_internal.customers values('${customer}','${first}');
+    insert into reserve_internal.customer_profiles(tenant_id,customer_id,given_name,surname) values('${first}','${customer}','Morgan','Vale');commit`);
+  const count = () =>
+    Number(
+      sql(
+        `select count(*) from reserve_internal.booking_participants where tenant_id='${first}' and customer_id='${customer}'`,
+      ),
+    );
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const review = async () => {
+    await page.goto(path(first, "booking"));
+    await page
+      .getByLabel("Full name, email, phone or customer ID")
+      .fill(customer);
+    await button("Find customer").click();
+    await page.getByRole("button", { name: /Morgan Vale/ }).click();
+    for (const [t, id] of [
+      ["services", service],
+      ["locations", location],
+      ["staff_members", practitioner],
+    ]) {
+      const label = sql(
+        `select ${t === "staff_members" ? "coalesce(public_display_name,name)" : "name"} from reserve_internal.${t} where id='${id}'`,
+      );
+      await button(label).click();
+    }
+    await page.getByLabel("Practitioner’s local date").fill(date);
+    await button("Find times").click();
+    await page.getByLabel(/Available time/).selectOption({ index: 1 });
+    await button("Review booking").click();
+    await page.getByRole("heading", { name: "Review appointment" }).waitFor();
+  };
+  for (const [name, width, height] of [
+    ["desktop", 1280, 860],
+    ["tablet", 768, 1024],
+    ["mobile", 390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await review();
+    assert.ok(
+      await page.evaluate(
+        () =>
+          globalThis.document.documentElement.scrollWidth <=
+          globalThis.innerWidth,
+      ),
+    );
+    await page.screenshot({
+      path: join(out, "creation-" + name + ".png"),
+      fullPage: true,
+    });
+    if (name !== "mobile") {
+      await page.getByRole("link", { name: "Exit booking" }).click();
+      assert.equal(count(), 0);
+    }
+  }
+  const endpoint = "**/api/workspace/tenants/" + first + "/creation/commit";
+  let sent;
+  await page.route(
+    endpoint,
+    async (r) => {
+      sent = r.request().postDataJSON();
+      await r.abort("failed");
+    },
+    { times: 1 },
+  );
+  await button("Confirm booking").click();
+  await button("Check booking receipt").waitFor();
+  await page.reload();
+  await button("Check booking receipt").click();
+  await button("Retry exact booking").waitFor();
+  assert.equal(count(), 0);
+  await page.route(
+    endpoint,
+    async (r) => {
+      assert.deepEqual(r.request().postDataJSON(), sent);
+      const response = await r.fetch();
+      assert.equal(response.status(), 200, await response.text());
+      await r.abort("failed");
+    },
+    { times: 1 },
+  );
+  await button("Retry exact booking").click();
+  await page
+    .getByText("Booking outcome is unconfirmed.", { exact: false })
+    .waitFor();
+  assert.equal(count(), 1);
+  await authenticate(page, b);
+  await page.goto(path(second, "booking"));
+  assert.equal(await button("Check booking receipt").count(), 0);
+  await authenticate(page, a);
+  await page.goto(path(first, "booking"));
+  await button("Check booking receipt").click();
+  await page.getByRole("heading", { name: "Appointment booked" }).waitFor();
+  const booking = sql(
+    `select appointment_id from reserve_internal.booking_participants where tenant_id='${first}' and customer_id='${customer}'`,
+  );
+  await page
+    .getByRole("link", { name: "Open appointment", exact: true })
+    .click();
+  await page.waitForURL(path(first, "appointments/" + booking));
+  for (const surface of ["today", "calendar"]) {
+    await page.goto(path(first, surface));
+    await page
+      .locator('main a[href$="/appointments/' + booking + '"]')
+      .first()
+      .waitFor();
+  }
+  await page.goto(path(first));
+  console.log(
+    "PASS responsive operator creation, dismissal, exact lost request/response recovery, account switching, real detail, Today and Calendar",
+  );
+}

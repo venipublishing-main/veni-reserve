@@ -11,6 +11,7 @@ import { Bootstrap, WorkspaceEditor } from "./workspace-editors";
 import { useWorkspaceDocument } from "./use-workspace-document";
 import { OperationalCalendar } from "./operational-calendar";
 import { AppointmentDetail } from "./appointment-detail";
+import { CreateAppointment } from "./create-appointment";
 import { TodayAgenda } from "./today-agenda";
 import "./workspace.css";
 
@@ -236,7 +237,7 @@ export function WorkspaceShell({
               onChangeCapture={(e) => {
                 const el = e.target as HTMLInputElement;
                 const form = el.closest("form");
-                if (form) {
+                if (form && page !== "booking") {
                   form.dataset.resource =
                     "/api/workspace/tenants/" +
                     tenant?.id +
@@ -258,6 +259,8 @@ export function WorkspaceShell({
                   tenant={tenant}
                   id={appointment}
                 />
+              ) : tenant && page === "booking" ? (
+                <CreateAppointment key={subject+tenant.id} tenant={tenant} subject={subject}/>
               ) : tenant && page === "calendar" ? (
                 <OperationalCalendar
                   subject={subject}

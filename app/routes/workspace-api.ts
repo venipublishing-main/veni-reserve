@@ -4,6 +4,7 @@ import {
   validMoveDate,
   moveFailures,
 } from "../lib/appointment-move";
+import { workspaceCreation } from "../lib/workspace-creation.server";
 import { commands, isOperation } from "../lib/appointment-decision";
 import { mutateFromWorkspace } from "../lib/workspace-appointment-decision.server";
 import { env } from "cloudflare:workers";
@@ -85,6 +86,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
+    if (scoped && parts.length === 5 && parts[3] === "creation")
+      return await workspaceCreation(request,parts[2],parts[4],(name,args)=>workspaceRpc(env,session.token,name,args));
     if (
       scoped &&
       parts.length === 6 &&

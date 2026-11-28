@@ -24,6 +24,7 @@ type Destination = {
   staged?: boolean;
 };
 export const destinations: Destination[] = [
+  { id:"booking",label:"New appointment",group:"Operate",all:["appointments.create"] },
   {
     id: "today",
     label: "Today",
@@ -118,7 +119,7 @@ export const destinations: Destination[] = [
 ];
 export function permitted(t: WorkspaceTenant, d: Destination) {
   return (
-    t.capabilities.includes("tenant.read") &&
+    (d.id !== "booking" || t.status==="ACTIVE") && t.capabilities.includes("tenant.read") &&
     (d.all ?? []).every((c) => t.capabilities.includes(c)) &&
     (!d.any || d.any.some((c) => t.capabilities.includes(c)))
   );

@@ -429,3 +429,17 @@
 @media (max-width: 600px) {
   .cancellation-review :is(button, select) { scroll-margin-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 }
+
+.ws-create {max-width:46rem;padding:1.25rem;background:white;border:1px solid #c9d6cf;border-radius:.6rem;}
+.ws-create h2 {margin:0 0 .75rem;}
+.ws-create label {display:grid;gap:.4rem;margin:.8rem 0;font-weight:600;}
+.ws-create input,.ws-create select {min-height:44px;border:1px solid #95a79e;border-radius:.4rem;padding:.45rem .65rem;font:inherit;}
+.ws-create ul {padding:0;list-style:none;display:grid;gap:.5rem;}
+.ws-create li button {width:100%;text-align:left;overflow-wrap:anywhere;}
+.ws-create li small {display:block;color:#455d53;}
+.ws-create button,.ws-create a {margin:.25rem .5rem .25rem 0;}
+.ws-create dl {margin:1rem 0;border-top:1px solid #d1ddd6;}
+.ws-create dl div {display:grid;grid-template-columns:minmax(7rem,1fr) 2fr;gap:.5rem;padding:.45rem 0;border-bottom:1px solid #d1ddd6;}
+.ws-create dt {color:#475c52;}
+.ws-create dd {margin:0;font-weight:600;}
+.ws-create button:disabled {opacity:.65;}
