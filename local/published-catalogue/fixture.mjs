@@ -95,7 +95,7 @@ export function decision(target, fields = {}) {
     commit`);
 }
 export function approve(target, publishedSlug = slug) {
-  assert([slug, "parity-studio","creation-studio"].includes(publishedSlug));
+  assert([slug, "parity-studio","creation-studio"].includes(publishedSlug) || /^contact-[0-9a-f]{8}$/.test(publishedSlug));
   return uuid(
     sql(`begin; lock table reserve.tenants,reserve_internal.tenant_business_settings,reserve_internal.services,
     reserve_internal.locations,reserve_internal.staff_members,reserve_internal.eligibility_links in share mode;

@@ -50,6 +50,7 @@ const stages = [
   "20261128035927_reserve_named_preview_snapshot.sql",
   "20261128073416_reserve_reviewed_operator_creation.sql",
   "20261128104000_reserve_customer_registration.sql",
+  "20261128113500_reserve_customer_contact_management.sql",
 ];
 const stage = process.argv[3] ?? stages[0];
 const index = stages.indexOf(stage);

@@ -344,9 +344,25 @@ jobs:
       - name: Verify registration, duplicate review, atomic recovery and booking latency
         if: matrix.mode == 'complete'
         run: node local/workspace/registration-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Install Customer contact management after accepted v48
+        if: matrix.mode == 'workspace' || matrix.mode == 'complete'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261128113500_reserve_customer_contact_management.sql
+      - name: Verify v49 contact authority, recovery, historical evidence and regression latency
+        if: matrix.mode == 'through-m42'
+        run: |
+          node local/workspace/contact-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/registration-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/contact-public-evidence.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify responsive workspace, Reserve and Arcana sessions
         if: matrix.mode == 'workspace'
         run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
+      - name: Retain Customer contact review screenshots
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: customer-contact-management
+          path: .tmp/workspace-edge/contacts-*.png
+          if-no-files-found: error
       - name: Retain customer registration browser evidence
         if: matrix.mode == 'workspace'
         uses: actions/upload-artifact@v4

@@ -1,3 +1,4 @@
+import {CustomerContacts} from "./customer-contacts";
 import { useEffect, useRef, useState } from "react";
 import {
   destinations,
@@ -239,7 +240,7 @@ export function WorkspaceShell({
               onChangeCapture={(e) => {
                 const el = e.target as HTMLInputElement;
                 const form = el.closest("form");
-                if (form && page !== "booking") {
+                if (form && page !== "booking" && page !== "clients") {
                   form.dataset.resource =
                     "/api/workspace/tenants/" +
                     tenant?.id +
@@ -261,6 +262,8 @@ export function WorkspaceShell({
                   tenant={tenant}
                   id={appointment}
                 />
+              ) : tenant && page === "clients" ? (
+                <CustomerContacts key={JSON.stringify([subject,tenant.id,tenant.capabilities])} tenant={tenant} subject={subject}/>
               ) : tenant && page === "booking" ? (
                 <CreateAppointment key={subject+tenant.id} tenant={tenant} subject={subject}/>
               ) : tenant && page === "calendar" ? (
