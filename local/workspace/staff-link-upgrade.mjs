@@ -6,6 +6,7 @@ import console from "node:console";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import process from "node:process";
+import { probeNamedPreview } from "./named-preview-upgrade.mjs";
 import {
   newUser,
   registerClient,
@@ -440,6 +441,16 @@ try {
       {args:{target:f.target,booking,...original},receipt},
       {args:{target:f.target,booking,...reassignment},receipt:reassigned}
     ]);
+    const catalog45=authority(), data45=snapshot(tables43);
+    const requestKey=randomUUID();
+    const probe=version=>probeNamedPreview({f,booking,args:{expected:4,on_date:day.date,destination:second},
+      historical,workspace:[[original,receipt],[reassignment,reassigned]],requestKey},version);
+    const accepted=await probe(45);
+    install("20261128035927_reserve_named_preview_snapshot.sql");
+    checkAuthority(catalog45,46);
+    assert.deepEqual(await probe(46),accepted);
+    assert.equal(snapshot(tables43),data45);
+    console.log("PASS populated v46 exact data and authority delta, complete preview and digest parity, live notice boundary and five historical receipts");
   }),client);
 } finally {
   withdrawClient(client);

@@ -47,6 +47,7 @@ const stages = [
   "20261127045452_reserve_workspace_rescheduling.sql",
   "20261127101022_reserve_practitioner_reassignment.sql",
   "20261127110650_reserve_reschedule_receipt_only.sql",
+  "20261128035927_reserve_named_preview_snapshot.sql",
 ];
 const stage = process.argv[3] ?? stages[0];
 const index = stages.indexOf(stage);
