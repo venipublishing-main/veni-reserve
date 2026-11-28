@@ -44,7 +44,11 @@ export async function registrationBrowser({
     await page.goto(path(first, "booking"));
     await button("Register new customer").click();
     await form();
-    await page.getByText("Same name", { exact: true }).first().waitFor();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Same name" })
+      .first()
+      .waitFor();
     assert.ok(
       await page.evaluate(
         () =>
@@ -87,6 +91,13 @@ export async function registrationBrowser({
   await page
     .getByRole("heading", { name: "Re-enter the original registration" })
     .waitFor();
+  await page.getByLabel("Given name", { exact: true }).fill("Wrong");
+  await page.getByLabel("Surname", { exact: true }).fill("Person");
+  await button("Review registration").click();
+  await page
+    .getByText(/details differ from the original reviewed registration/)
+    .waitFor();
+  assert.equal(count(), before);
   await form();
   await page.route(
     endpoint,

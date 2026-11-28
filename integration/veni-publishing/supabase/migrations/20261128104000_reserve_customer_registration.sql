@@ -50,6 +50,8 @@ create policy registration_receipt_insert on reserve_internal.customer_registrat
 create function reserve_internal.registration_profile(profile jsonb) returns jsonb
 language plpgsql immutable security invoker set search_path='' as $$
 declare first_name text; last_name text; mail text; phone text;
+ -- Unicode space separators accepted by the existing booking form, plus BOM for edge trimming.
+ spaces constant text:=U&' \00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF';
 begin
  if jsonb_typeof(profile) is distinct from 'object' or octet_length(profile::text)>3072
  or not (profile ?& array['given_name','surname','email','telephone']) or profile-array['given_name','surname','email','telephone']<>'{}'::jsonb
@@ -57,13 +59,13 @@ begin
  or jsonb_typeof(profile->'email') not in ('null','string') or jsonb_typeof(profile->'telephone') not in ('null','string')
  or exists(select from jsonb_each_text(profile) f where f.value ~ '[[:cntrl:]]') then
    raise exception using errcode='PT400',message='invalid_profile'; end if;
- first_name:=normalize(btrim(regexp_replace(profile->>'given_name','[[:space:]]+',' ','g')),NFC);
- last_name:=normalize(btrim(regexp_replace(profile->>'surname','[[:space:]]+',' ','g')),NFC);
- mail:=nullif(lower(btrim(profile->>'email')),'');
- phone:=nullif(regexp_replace(profile->>'telephone','[ ()-]','','g'),'');
+ first_name:=normalize(btrim(regexp_replace(profile->>'given_name','['||spaces||']+',' ','g')),NFC);
+ last_name:=normalize(btrim(regexp_replace(profile->>'surname','['||spaces||']+',' ','g')),NFC);
+ mail:=nullif(lower(btrim(profile->>'email',spaces)),'');
+ phone:=nullif(regexp_replace(btrim(profile->>'telephone',spaces),'[ ()-]','','g'),'');
  if length(first_name) not between 1 and 80 or length(last_name) not between 1 and 80 or length(mail)>254
- or mail !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' or phone !~ '^[+][1-9][0-9]{6,14}$'
- or (nullif(btrim(profile->>'telephone'),'') is not null and phone is null)
+ or translate(mail,spaces,'')<>mail or mail !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' or phone !~ '^[+][1-9][0-9]{6,14}$'
+ or (nullif(btrim(profile->>'telephone',spaces),'') is not null and phone is null)
  then raise exception using errcode='PT400',message='invalid_profile'; end if;
  return jsonb_build_object('given_name',first_name,'surname',last_name,'email',mail,'telephone',phone);
 end $$;
@@ -128,7 +130,10 @@ begin
  values(target,reserve_internal.schedule_actor(),request_key,reserve_internal.current_membership_id(target),review,person)
  returning jsonb_build_object('customer_id',customer_id,'registered_at',registered_at,'request_key',customer_registrations.request_key) into result;
  return result;
-exception when unique_violation then raise serialization_failure using message='retry_registration';
+exception
+ when unique_violation then raise serialization_failure using message='retry_registration';
+ when serialization_failure or deadlock_detected or sqlstate 'PT400' or sqlstate 'PT403' or sqlstate 'PT409' then raise;
+ when others then raise exception using errcode='PT503',message='registration_unconfirmed';
 end $$;
 
 

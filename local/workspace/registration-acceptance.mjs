@@ -79,6 +79,20 @@ await withEngine(async (f) =>
       offer = good(await preview(key)),
       stamp = offer.review;
     assert.deepEqual(offer.profile, normalized);
+    assert.deepEqual(
+      good(
+        await preview(key, {
+          ...p,
+          given_name: "\u00a0Ame\u0301lie\u2003",
+          email: "\u00a0FAMILY@EXAMPLE.INVALID\u00a0",
+        }),
+      ).profile,
+      normalized,
+    );
+    denied(
+      await preview(key, { ...p, email: "bad\u00a0address@example.invalid" }),
+      "invalid_profile",
+    );
     assert.deepEqual(offer.matches, []);
     assert.deepEqual(good(await lookup(key, stamp)), { recorded: false });
     for (const profile of [

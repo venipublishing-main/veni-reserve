@@ -160,6 +160,9 @@ export async function registrationUpgrade({
         added.map((x) => x.split("|").slice(0, 5).join("|")).sort(),
         expected.map((x) => x + "|t|" + role).sort(),
       );
+    } else if (kind === "memberships") {
+      // PostgreSQL gives the managed role creator ADMIN only, matching the booking executor.
+      assert.deepEqual(added, [role + "|postgres|supabase_admin|t|f|f"]);
     } else assert.deepEqual(added, []);
   }
   assert.deepEqual(await send("create_operator_appointment", legacy), original);
