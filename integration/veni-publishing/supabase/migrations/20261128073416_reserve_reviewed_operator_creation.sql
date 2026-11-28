@@ -195,9 +195,9 @@ begin
 exception when insufficient_privilege then raise exception using errcode='PT409',message='subject_unavailable';
 end $$;
 
-create function reserve_internal.creation_stamp(target uuid,customer uuid,label text,a reserve_internal.booking_assignment,issued bigint)
+create function reserve_internal.creation_stamp(target uuid,customer uuid,label text,a reserve_internal.booking_assignment,business_zone text,issued bigint)
 returns text language sql stable strict security invoker set search_path='' as $$
-  select issued::text||'.'||encode(extensions.hmac(convert_to(jsonb_build_array(1,reserve_internal.schedule_actor(),target,customer,label,to_jsonb(a),issued)::text,'UTF8'),secret,'sha256'),'hex')
+  select issued::text||'.'||encode(extensions.hmac(convert_to(jsonb_build_array(1,reserve_internal.schedule_actor(),target,customer,label,to_jsonb(a),business_zone,issued)::text,'UTF8'),secret,'sha256'),'hex')
   from reserve_internal.creation_offer_key
 $$;
 
@@ -213,7 +213,8 @@ begin
   return jsonb_build_object('customer_name',label,'service_name',a.service_name,'location_name',a.location_name,'staff_name',a.staff_name,
     'business_timezone',business_zone,'location_timezone',a.location_timezone,'practitioner_timezone',a.practitioner_timezone,
     'duration_minutes',a.duration_minutes,'buffer_before_minutes',a.buffer_before_minutes,'buffer_after_minutes',a.buffer_after_minutes,
-    'start_ms',start_ms,'review',reserve_internal.creation_stamp(target,customer,label,a,issued));
+    'notice_minutes',a.notice_minutes,'horizon_days',a.horizon_days,'grid_minutes',a.grid_minutes,
+    'start_ms',start_ms,'review',reserve_internal.creation_stamp(target,customer,label,a,business_zone,issued));
 exception when insufficient_privilege then raise exception using errcode='PT409',message='subject_unavailable';
 end $$;
 
@@ -223,7 +224,7 @@ language plpgsql volatile security invoker set search_path='' as $$
 declare
   actor uuid:=reserve_internal.schedule_actor(); fingerprint jsonb; prior reserve_internal.operator_booking_requests;
   booking uuid:=gen_random_uuid(); ref text; assignment reserve_internal.booking_assignment;
-  result jsonb; generation_at_commit bigint; issued bigint; now_seconds bigint; label text;
+  result jsonb; generation_at_commit bigint; issued bigint; now_seconds bigint; label text; business_zone text;
 begin
   if not reserve_internal.operator_can_book(target) then raise exception using errcode='PT403',message='unauthorized'; end if;
   if current_setting('transaction_isolation')<>'serializable' then raise exception using errcode='PT503',message='transaction_unavailable'; end if;
@@ -256,10 +257,11 @@ begin
   if not exists(select from reserve_internal.customers c where c.tenant_id=target and c.id=customer)
     then raise exception using errcode='PT409',message='subject_unavailable'; end if;
   assignment:=reserve_internal.resolve_booking_assignment(target,service,location,start_ms,selection,practitioner,null);
+  select timezone into strict business_zone from reserve_internal.tenant_business_settings where tenant_id=target;
   issued:=split_part(review,'.',1)::bigint;
   now_seconds:=floor(extract(epoch from reserve_internal.operator_commit_time()));
   if issued>now_seconds or now_seconds-issued>600 or
-    review is distinct from reserve_internal.creation_stamp(target,customer,label,assignment,issued) then
+    review is distinct from reserve_internal.creation_stamp(target,customer,label,assignment,business_zone,issued) then
     raise exception using errcode='PT409',message='offer_changed';
   end if;
   ref:='VR-'||upper(substr(replace(booking::text,'-',''),1,20));
@@ -368,8 +370,8 @@ grant execute on function reserve_internal.require_creation_selection(uuid) to r
 revoke all on function reserve_internal.creation_subject(uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function reserve_internal.creation_subject(uuid,uuid,uuid,uuid) to reserve_booking_executor;
 
-revoke all on function reserve_internal.creation_stamp(uuid,uuid,text,reserve_internal.booking_assignment,bigint) from public,anon,authenticated,service_role;
-grant execute on function reserve_internal.creation_stamp(uuid,uuid,text,reserve_internal.booking_assignment,bigint) to reserve_booking_executor;
+revoke all on function reserve_internal.creation_stamp(uuid,uuid,text,reserve_internal.booking_assignment,text,bigint) from public,anon,authenticated,service_role;
+grant execute on function reserve_internal.creation_stamp(uuid,uuid,text,reserve_internal.booking_assignment,text,bigint) to reserve_booking_executor;
 
 revoke all on function reserve_internal.named_grid_starts(uuid,uuid,date,text,integer,jsonb,uuid,bigint) from public,anon,authenticated,service_role;
 grant execute on function reserve_internal.named_grid_starts(uuid,uuid,date,text,integer,jsonb,uuid,bigint) to reserve_booking_executor,reserve_lifecycle_executor;

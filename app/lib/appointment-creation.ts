@@ -23,6 +23,9 @@ export type CreationReview = {
   duration_minutes: number;
   buffer_before_minutes: number;
   buffer_after_minutes: number;
+  notice_minutes: number;
+  horizon_days: number;
+  grid_minutes: number;
   review: string;
 };
 export type BookingChoice = {
@@ -84,6 +87,7 @@ export function creationReceipt(
   return isId(r.appointment_id) &&
     r.staff_id === d.practitioner &&
     r.start_ms === d.start_ms &&
+    typeof r.booking_ref === "string" &&
     /^VR-[0-9A-F]{20}$/.test(r.booking_ref)
     ? {
         appointment_id: r.appointment_id,

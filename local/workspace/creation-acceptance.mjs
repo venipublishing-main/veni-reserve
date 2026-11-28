@@ -307,6 +307,18 @@ await withEngine(async (f) =>
     );
     const issued = Number(stale.review.split(".")[0]);
     try {
+      const earliest = at(3) - (await offer(at(3))).notice_minutes * 60000;
+      await fixedCommitClock(async () => {
+        await offer(at(3));
+      }, earliest);
+      await fixedCommitClock(
+        async () =>
+          refused(
+            await send("creation_review", assignment(at(3))),
+            "booking_window",
+          ),
+        earliest + 1,
+      );
       await fixedCommitClock(
         async () => refused(await commit(stale), "offer_changed"),
         (issued + 601) * 1000,
@@ -314,6 +326,9 @@ await withEngine(async (f) =>
     } finally {
       sql(clock);
     }
+    await f.services[0].save({ max_advance_days: 1 });
+    refused(await commit(stale), "booking_window");
+    await f.services[0].save({ max_advance_days: null });
     await f.services[0].save({
       price_minor_units: 12345,
       currency_override: "USD",
@@ -343,9 +358,9 @@ await withEngine(async (f) =>
       });
     }
     for (const [table, subject] of [
-      ["staff_members", practitioner, "staff_id"],
-      ["locations", location, "location_id"],
-      ["services", service, "service_id"],
+      ["staff_members", practitioner],
+      ["locations", location],
+      ["services", service],
     ]) {
       txn(
         `update reserve_internal.${table} set status='INACTIVE' where id='${subject}'`,

@@ -98,6 +98,29 @@ export function CreateAppointment({
     };
   }, [prefix]);
   const caps = tenant.capabilities;
+  const [ownDetail, setOwnDetail] = useState("");
+  useEffect(() => {
+    if (
+      !receipt ||
+      !caps.includes("appointments.read_own") ||
+      caps.includes("appointments.read_all")
+    )
+      return;
+    let current = true;
+    void request(
+      "/api/workspace/tenants/" +
+        tenant.id +
+        "/appointments/" +
+        receipt.appointment_id,
+    )
+      .then((r) => {
+        if (current && r.ok) setOwnDetail(receipt.appointment_id);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [request, receipt, tenant.id, caps]);
   const canSelect =
     ["customers.read_all", "services.read", "staff.read"].every((c) =>
       caps.includes(c),
@@ -274,7 +297,8 @@ export function CreateAppointment({
           <p>
             Booking reference <strong>{receipt.booking_ref}</strong>
           </p>
-          {caps.includes("appointments.read_all") && (
+          {(caps.includes("appointments.read_all") ||
+            ownDetail === receipt.appointment_id) && (
             <a
               href={workspacePath(
                 tenant.id,
@@ -462,6 +486,7 @@ export function CreateAppointment({
               <dl>
                 {Object.entries({
                   Customer: offer.customer_name,
+                  "Customer reference": selected.customer,
                   Service: offer.service_name,
                   Location: offer.location_name,
                   Practitioner: offer.staff_name,
@@ -486,6 +511,9 @@ export function CreateAppointment({
                       }
                     : {}),
                   Duration: offer.duration_minutes + " minutes",
+                  "Minimum notice": offer.notice_minutes + " minutes",
+                  "Booking horizon": offer.horizon_days + " days",
+                  "Start interval": offer.grid_minutes + " minutes",
                   Buffers:
                     offer.buffer_before_minutes +
                     " minutes before, " +

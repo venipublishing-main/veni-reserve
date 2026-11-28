@@ -178,6 +178,8 @@ export function WorkspaceShell({
           </nav>
           <main id="workspace-main" tabIndex={-1}>
             <h1>{title}</h1>
+            {tenant?.status==="ACTIVE" && ["today","calendar"].includes(page) && tenant.capabilities.includes("appointments.create") &&
+              <a className="ws-choice" href={workspacePath(tenant.id,"booking")}>New appointment</a>}
             {tenant && (page !== "today" || restricted) && (
               <p className="ws-context">
                 {tenant.status} · {tenant.timezone ?? "Timezone unconfigured"}

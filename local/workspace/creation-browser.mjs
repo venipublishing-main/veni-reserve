@@ -122,7 +122,7 @@ export async function creationBrowser({
   for (const surface of ["today", "calendar"]) {
     await page.goto(path(first, surface));
     await page
-      .locator('main a[href$="/appointments/' + booking + '"]')
+      .locator('main a[href*="/appointments/' + booking + '"]')
       .first()
       .waitFor();
   }

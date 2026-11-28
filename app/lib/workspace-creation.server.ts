@@ -113,8 +113,8 @@ export async function workspaceCreation(
             isStart(body.start_ms);
   if (!valid) return json({ error: "invalid_input" }, 400);
   const response = await call("creation_" + op, { target, ...body }),
-    v = await response.json<{ message?: string }>();
-  if (!response.ok) return fail(v.message, response.status);
+    v = await response.json<unknown>();
+  if (!response.ok) return fail(record(v) ? v.message : null, response.status);
   if (op === "choices" || op === "customers") {
     if (!Array.isArray(v) || v.length > (op === "customers" ? 10 : 30))
       return fail(null, 503);
@@ -163,6 +163,9 @@ export async function workspaceCreation(
     "duration_minutes",
     "buffer_before_minutes",
     "buffer_after_minutes",
+    "notice_minutes",
+    "horizon_days",
+    "grid_minutes",
   ];
   if (
     v.start_ms !== body.start_ms ||

@@ -4,7 +4,7 @@ import console from "node:console";
 import { authority } from "./staff-link-upgrade-catalog.mjs";
 import { rpc, ok, sql } from "../practitioner-schedules/fixture.mjs";
 
-export async function creationUpgrade({ f, booking, install, snapshot }) {
+export async function creationUpgrade({ f, booking, install, snapshot, previewArgs }) {
   const { target, token } = f;
   const seed = JSON.parse(
     sql(
@@ -24,6 +24,7 @@ export async function creationUpgrade({ f, booking, install, snapshot }) {
     request_key: seed.key,
   };
   const old = await ok(await rpc(token, "create_operator_appointment", args));
+  const preview = await ok(await rpc(token, "named_move_day", previewArgs));
   const before = authority(),
     rows = snapshot();
   install("20261128073416_reserve_reviewed_operator_creation.sql");
@@ -165,6 +166,10 @@ export async function creationUpgrade({ f, booking, install, snapshot }) {
     request_key: randomUUID(),
   });
   assert.equal((await missing.json()).message, "reviewed_creation_required");
+  assert.deepEqual(
+    await ok(await rpc(token, "named_move_day", previewArgs)),
+    preview,
+  );
   assert.equal(snapshot(), rows);
   console.log(
     "PASS populated v47 exact function owners, ACLs, policies, memberships, operational records and historical M4 creation receipt after reassignment",
