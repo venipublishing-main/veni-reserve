@@ -260,9 +260,43 @@ function noShowAuthority() {
     ],
   };
 }
+function previewAuthority() {
+  const snapshot = signature(priv + "booking_assignment_snapshot", [
+    ...uuids,
+    "bigint",
+    "jsonb",
+    "text",
+    "integer",
+  ]);
+  const window = signature(priv + "require_live_booking_window", [
+    "bigint",
+    "text",
+    "integer",
+    "integer",
+  ]);
+  const projection = signature(priv + "named_preview_projection", [
+    "uuid",
+    "uuid",
+    "integer",
+    "date",
+    "uuid",
+  ]);
+  return {
+    functions: [snapshot, window, projection].map((name) => name + "|postgres"),
+    execute: [
+      ...[snapshot, window].flatMap((name) =>
+        ["reserve_lifecycle_executor", "reserve_booking_executor"].map(
+          (role) => name + "|" + role + "|EXECUTE|f",
+        ),
+      ),
+      projection + "|reserve_lifecycle_executor|EXECUTE|f",
+    ],
+  };
+}
 export function checkAuthority(before, stage) {
   const after = authority(),
     expected = {
+      46: previewAuthority(),
       45: {},
       44: reassignmentAuthority(),
       43: moveAuthority(),
@@ -280,22 +314,35 @@ export function checkAuthority(before, stage) {
         "boolean",
       ]),
     }[stage];
-  if ([41, 42, 43, 44, 45].includes(stage)) {
+  if (stage === 46) {
+    for (const row of expected.functions) {
+      const name = row.split("|")[0];
+      assert.equal(
+        sql(`select not p.prosecdef, p.proconfig = array['search_path=""'],
+        has_function_privilege('anon',p.oid,'execute'),has_function_privilege('authenticated',p.oid,'execute'),
+        has_function_privilege('service_role',p.oid,'execute') from pg_proc p where p.oid='${name}'::regprocedure`),
+        "t|t|f|f|f",
+      );
+    }
+  }
+  if ([41, 42, 43, 44, 45, 46].includes(stage)) {
     // Pin changed bodies per version and require the existing owners to match.
     before = { ...before, functions: [...before.functions] };
-    for (const name of stage === 45
-      ? ["reschedule_operator_appointment"]
-      : stage === 44
-        ? ["appointment_move_day", "move_scheduled_appointment"]
-        : stage === 43
-          ? ["reschedule_operator_appointment", "workspace_context"]
-          : stage === 41
-            ? ["cancel_operator_appointment", "workspace_context"]
-            : [
-                "appointment_detail",
-                "today_agenda",
-                "transition_operator_appointment",
-              ]) {
+    for (const name of stage === 46
+      ? ["resolve_booking_assignment", "named_move_day"]
+      : stage === 45
+        ? ["reschedule_operator_appointment"]
+        : stage === 44
+          ? ["appointment_move_day", "move_scheduled_appointment"]
+          : stage === 43
+            ? ["reschedule_operator_appointment", "workspace_context"]
+            : stage === 41
+              ? ["cancel_operator_appointment", "workspace_context"]
+              : [
+                  "appointment_detail",
+                  "today_agenda",
+                  "transition_operator_appointment",
+                ]) {
       const prefix = priv + name + "(";
       const old = before.functions.filter((row) => row.startsWith(prefix));
       const fresh = after.functions.filter((row) => row.startsWith(prefix));

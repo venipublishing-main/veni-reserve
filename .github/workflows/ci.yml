@@ -254,6 +254,12 @@ jobs:
       - name: Adopt receipt-only rescheduling for current operator and public journeys
         if: matrix.mode == 'complete' || matrix.mode == 'workspace'
         run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261127110650_reserve_reschedule_receipt_only.sql
+      - name: Install named preview candidate after receipt-only rescheduling
+        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261128035927_reserve_named_preview_snapshot.sql
+      - name: Verify independent operator creation against the optimized resolver
+        if: matrix.mode == 'complete'
+        run: node local/practitioner-schedules/operator-booking.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify published catalogue authority, privacy and dependent selections
         if: matrix.mode == 'complete'
         run: node local/published-catalogue/acceptance.mjs "$RUNNER_TEMP/reserve-m32" --installed-catalogue --appointment-detail --workspace-confirmation --workspace-check-in --workspace-start-service --workspace-completion --workspace-no-show --workspace-reschedule --reassignment
@@ -281,6 +287,7 @@ jobs:
             echo 20261127045452 >> "$stack/expected-final"
             echo 20261127101022 >> "$stack/expected-final"
             echo 20261127110650 >> "$stack/expected-final"
+            echo 20261128035927 >> "$stack/expected-final"
           fi
           diff -u "$stack/expected-final" "$stack/installed"
           cat "$stack/installed"

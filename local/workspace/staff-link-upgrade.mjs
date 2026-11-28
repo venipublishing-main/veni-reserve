@@ -440,6 +440,36 @@ try {
       {args:{target:f.target,booking,...original},receipt},
       {args:{target:f.target,booking,...reassignment},receipt:reassigned}
     ]);
+    const catalog45=authority(), data45=snapshot(tables43);
+    const probe=async()=>{
+      const args={expected:4,on_date:day.date,destination:second};
+      const authorized=await rpcOk("named_move_day",args);
+      assert.ok(authorized.starts.length);
+      // The day is evaluated at the same fixed instant while the commit clock advances.
+      const firstStart=authorized.starts[0];
+      const clock=sql("select pg_get_functiondef('reserve_internal.operator_commit_time()'::regprocedure)");
+      try{
+        await fixedCommitClock(async()=>{
+          assert.deepEqual(await rpcOk("named_move_day",args),authorized);
+        },firstStart);
+        await fixedCommitClock(async()=>{
+          const response=await rpc(f.token,"named_move_day",{target:f.target,booking,...args});
+          assert.equal(response.status,409);
+          assert.equal((await response.json()).message,"booking_window");
+        },firstStart+1);
+      }finally{sql(clock)}
+      for(const {args,receipt} of historical)
+        assert.deepEqual(await ok(await rpc(f.token,"reschedule_operator_appointment",args)),receipt);
+      for(const [args,saved] of [[original,receipt],[reassignment,reassigned]])
+        assert.deepEqual(await rpcOk("move_scheduled_appointment",{...args,receipt_only:true}),saved);
+      return authorized;
+    };
+    const accepted=await probe();
+    install("20261128035927_reserve_named_preview_snapshot.sql");
+    checkAuthority(catalog45,46);
+    assert.deepEqual(await probe(),accepted);
+    assert.equal(snapshot(tables43),data45);
+    console.log("PASS populated v46 exact data and authority delta, complete preview and digest parity, live notice boundary and five historical receipts");
   }),client);
 } finally {
   withdrawClient(client);
