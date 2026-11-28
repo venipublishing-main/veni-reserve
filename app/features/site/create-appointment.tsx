@@ -1,3 +1,4 @@
+import { RegisterCustomer } from "./register-customer";
 import { useEffect, useRef, useState } from "react";
 import {
   creationDecision,
@@ -121,7 +122,8 @@ export function CreateAppointment({
       current = false;
     };
   }, [request, receipt, tenant.id, caps]);
-  const canSelect =
+  const [registering, setRegistering] = useState(false);
+  const canSelect = caps.includes("appointments.create") &&
     ["customers.read_all", "services.read", "staff.read"].every((c) =>
       caps.includes(c),
     ) &&
@@ -315,6 +317,10 @@ export function CreateAppointment({
           <button onClick={reset}>Start another booking</button>
         </section>
       )}
+      {step==="customer" && !receipt && !pending.length && ready && tenant.status==="ACTIVE" && caps.includes("customers.create") && (
+        <RegisterCustomer subject={subject} tenant={tenant.id} canBook={canSelect} active={registering} setActive={setRegistering}
+          select={id=>{setRegistering(false);choose({id,label:""});}}/>
+      )}
       {pending.length > 0 ? (
         <section>
           <h2>Recover a booking</h2>
@@ -332,10 +338,9 @@ export function CreateAppointment({
             </div>
           ))}
         </section>
-      ) : !ready || receipt ? null : !canSelect ? (
+      ) : !ready || receipt || registering ? null : !canSelect ? (
         <p>
-          Your role needs Customer, Service, Staff and availability read
-          permissions to select a booking.
+          Booking requires independent Appointment creation and Customer, Service, Staff and availability permissions.
         </p>
       ) : (
         <>
@@ -393,7 +398,7 @@ export function CreateAppointment({
               {searched && !rows.length && (
                 <p>
                   {step === "customer"
-                    ? "No matching customer. New customer registration is not available in this workflow."
+                    ? "No matching customer found in this business."
                     : "No eligible options for this selection."}
                 </p>
               )}

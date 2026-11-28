@@ -24,7 +24,7 @@ type Destination = {
   staged?: boolean;
 };
 export const destinations: Destination[] = [
-  { id:"booking",label:"New appointment",group:"Operate",all:["appointments.create"] },
+  { id:"booking",label:"New appointment",group:"Operate",any:["appointments.create","customers.create"] },
   {
     id: "today",
     label: "Today",
