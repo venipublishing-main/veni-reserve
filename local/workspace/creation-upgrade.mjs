@@ -1,3 +1,4 @@
+import { registrationUpgrade } from "./registration-upgrade.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import console from "node:console";
@@ -174,4 +175,5 @@ export async function creationUpgrade({ f, booking, install, snapshot, previewAr
   console.log(
     "PASS populated v47 exact function owners, ACLs, policies, memberships, operational records and historical M4 creation receipt after reassignment",
   );
+  await registrationUpgrade({f,install,snapshot,legacy:args,original:old,previewArgs});
 }

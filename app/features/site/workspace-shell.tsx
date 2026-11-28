@@ -45,7 +45,7 @@ export function WorkspaceShell({
   const scoped = tenant ? destinations.filter((d) => permitted(tenant, d)) : [],
     current = scoped.find((d) => d.id === page);
   const label = (id: string, name: string) =>
-    id === "staff" ? (tenant?.staffPlural ?? name) : name;
+    id === "booking" && !tenant?.capabilities.includes("appointments.create") ? "Register customer" : id === "staff" ? (tenant?.staffPlural ?? name) : name;
   const restricted =
     tenant && ["SUSPENDED", "ARCHIVED"].includes(tenant.status);
   const title =

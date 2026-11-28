@@ -78,7 +78,7 @@ export function useWorkspaceDocument(
   const request = useCallback<typeof fetch>(async (input, init = {}) => {
     const path = String(input),
       state = life.current,
-      write = (init.method ?? "GET") !== "GET" && (!path.startsWith(prefix+"creation/") || path===prefix+"creation/commit");
+      write = (init.method ?? "GET") !== "GET" && (!path.startsWith(prefix+"creation/") || path===prefix+"creation/commit" || path===prefix+"creation/register");
     const scoped = !!tenant && path.startsWith(prefix);
     if (
       state.retired ||

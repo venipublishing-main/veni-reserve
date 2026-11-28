@@ -286,6 +286,10 @@ export async function rescheduleBrowser({
     if (sql("select to_regprocedure('public.reserve_commit_creation(uuid,uuid,uuid,bigint,uuid,uuid,uuid,text,boolean)') is not null")==="t"){
       const {creationBrowser}=await import("./creation-browser.mjs");
       await creationBrowser({page,sql,first,second,path,out,a,b,authenticate,date:startDay,service:service_id,location:location_id,practitioner:alternate});
+      if(sql("select to_regprocedure('public.reserve_register_customer(uuid,uuid,jsonb,text)') is not null")==="t"){
+        const {registrationBrowser}=await import("./registration-browser.mjs");
+        await registrationBrowser({page,sql,first,second,path,out,a,b,authenticate,date:startDay,service:service_id,location:location_id,practitioner:alternate});
+      }
     }
     await page.goto(path(first));
     console.log(

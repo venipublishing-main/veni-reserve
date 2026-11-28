@@ -338,9 +338,22 @@ jobs:
         run: |
           node local/workspace/creation-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/creation-contention.mjs "$RUNNER_TEMP/reserve-m32"
+      - name: Install tenant-private Customer registration after v47 acceptance
+        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261128104000_reserve_customer_registration.sql
+      - name: Verify registration, duplicate review, atomic recovery and booking latency
+        if: matrix.mode == 'complete'
+        run: node local/workspace/registration-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify responsive workspace, Reserve and Arcana sessions
         if: matrix.mode == 'workspace'
         run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
+      - name: Retain customer registration browser evidence
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: customer-registration
+          path: .tmp/workspace-edge/registration-*.png
+          if-no-files-found: error
       - name: Retain responsive creation evidence
         if: matrix.mode == 'workspace'
         uses: actions/upload-artifact@v4

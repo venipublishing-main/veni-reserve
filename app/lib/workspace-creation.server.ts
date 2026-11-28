@@ -1,3 +1,4 @@
+import { customerRegistration } from "./customer-registration.server";
 import {
   creationDecision,
   creationReceipt,
@@ -32,6 +33,7 @@ export async function workspaceCreation(
   }
   if (!body || typeof body !== "object" || Array.isArray(body))
     return json({ error: "invalid_input" }, 400);
+  if (["register-review", "register-receipt", "register"].includes(op)) return customerRegistration(target, op, body, call);
   const fields = (...keys: string[]) =>
     Object.keys(body).length === keys.length &&
     keys.every((k) => Object.hasOwn(body, k));
