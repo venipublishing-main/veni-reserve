@@ -40,6 +40,33 @@ The new adapter distinguishes database cancellation, serialization exhaustion, d
 
 Operator and public registration both keep the same profile model. Public principal attribution, booking-time contact destination and participant names, form answers, consent, outbox, history and receipts stay with the original booking. Current contact changes establish neither verification nor consent. A v47 booking offer remains valid across contact-only corrections when all independently bound terms, authority and evidence requirements still hold. Future communication delivery needs a reviewed policy for choosing a destination.
 
+## Local acceptance on 28 November 2026
+
+The clean installation contained 49 distinct versions ending in `20261128113500`. On a populated v48 database, the forward migration preserved every compared operational row and all historical contact values, initialized profile revisions to 1 and created zero correction events. The catalogue comparison verified the intended function definitions, owners, grants, policies and role memberships. The rehearsal recovered the original registration and creation receipts and committed an offer issued before the correction.
+
+Genuine Auth/PostgREST and direct database checks exercised standard and custom roles, withdrawn authority, duplicate and competing writes, and rollback after the profile update and event insertion. A separately booked public Customer retained the principal, participant, original destination, answers, consent, outbox and guest receipt after correction. Local checks passed 909 application tests, 345 standalone Auth/PostgREST assertions, 720 historical demo comparisons and three shared Account checks. The integrated database security advisor returned zero findings.
+
+The longer populated replay through v49 also passed in a disposable Windows copy. Its GoTrue v2.197 fixture returned HTTP 204 for local logout. The fixture verified deletion of the exact session before asserting that the old token lost access. The repository CI fixture retains its v2.198 logout expectation. The standalone Worker rehearsal used a separate loopback port.
+
+Microsoft Edge 158.0.4370.45 exercised review and discard on three viewport sizes. The browser test interrupted delivery before a write, lost the response after a committed write, switched accounts, recovered the original receipt, handled a competing revision and continued into booking. Screenshots capture the synthetic profile at review. [Desktop](evidence/m6-17/contacts-desktop.png) · [Tablet](evidence/m6-17/contacts-tablet.png) · [Mobile](evidence/m6-17/contacts-mobile.png)
+
+### Local RPC latency
+
+Elapsed milliseconds include the local HTTP and PostgREST round trip. Each scenario had two warmups and 30 measured calls on disposable Windows-hosted stacks. The contact scenarios ran in a dedicated synthetic tenant on v49. Registration and operator booking ran after the populated v49 rehearsal.
+
+| Scenario | Median ms | p95 ms | Maximum ms | Timeouts | Retries |
+|---|---:|---:|---:|---:|---:|
+| Customer search | 103 | 465 | 1267 | 0 | 0 |
+| Profile detail | 71 | 486 | 625 | 0 | 0 |
+| Contact review | 103 | 836 | 881 | 0 | 0 |
+| Contact correction | 500 | 2989 | 4052 | 0 | 0 |
+| Revision conflict | 190 | 890 | 2159 | 0 | 0 |
+| Correction receipt | 89 | 557 | 1033 | 0 | 0 |
+| Existing registration | 295 | 676 | 696 | 0 | 0 |
+| Existing operator booking | 2929 | 4831 | 5229 | 0 | 0 |
+
+An earlier Windows pass through the unchanged booking benchmark stopped on HTTP 503 with `transaction_unavailable`. The populated-v49 repeat completed all 30 measured bookings with zero HTTP 503 responses. The original cause remains open. These figures describe synthetic fixtures and include the slow samples.
+
 ## Adoption and next slice
 
 Rehearse the single Website-owned v49 migration against populated v48, verify the exact grant and data delta, and retain the receipt reader if new corrections must be closed. Preserve committed profiles, revisions and evidence during a forward compensation. Independent engineering/security review precedes canonical adoption.
