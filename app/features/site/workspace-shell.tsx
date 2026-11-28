@@ -11,6 +11,7 @@ import { Bootstrap, WorkspaceEditor } from "./workspace-editors";
 import { useWorkspaceDocument } from "./use-workspace-document";
 import { OperationalCalendar } from "./operational-calendar";
 import { AppointmentDetail } from "./appointment-detail";
+import { CreateAppointment } from "./create-appointment";
 import { TodayAgenda } from "./today-agenda";
 import "./workspace.css";
 
@@ -177,6 +178,8 @@ export function WorkspaceShell({
           </nav>
           <main id="workspace-main" tabIndex={-1}>
             <h1>{title}</h1>
+            {tenant?.status==="ACTIVE" && ["today","calendar"].includes(page) && tenant.capabilities.includes("appointments.create") &&
+              <a className="ws-choice" href={workspacePath(tenant.id,"booking")}>New appointment</a>}
             {tenant && (page !== "today" || restricted) && (
               <p className="ws-context">
                 {tenant.status} · {tenant.timezone ?? "Timezone unconfigured"}
@@ -236,7 +239,7 @@ export function WorkspaceShell({
               onChangeCapture={(e) => {
                 const el = e.target as HTMLInputElement;
                 const form = el.closest("form");
-                if (form) {
+                if (form && page !== "booking") {
                   form.dataset.resource =
                     "/api/workspace/tenants/" +
                     tenant?.id +
@@ -258,6 +261,8 @@ export function WorkspaceShell({
                   tenant={tenant}
                   id={appointment}
                 />
+              ) : tenant && page === "booking" ? (
+                <CreateAppointment key={subject+tenant.id} tenant={tenant} subject={subject}/>
               ) : tenant && page === "calendar" ? (
                 <OperationalCalendar
                   subject={subject}
@@ -327,7 +332,7 @@ export function WorkspaceShell({
           </main>
         </div>
         <nav className="ws-mobile" aria-label="Primary mobile navigation">
-          {scoped.filter((d) => d.group === "Operate").map(navItem)}
+          {scoped.filter((d) => d.group === "Operate" && d.id !== "booking").map(navItem)}
           <button
             aria-expanded={drawer}
             aria-controls="ws-navigation"

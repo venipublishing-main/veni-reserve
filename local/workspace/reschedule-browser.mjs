@@ -283,6 +283,10 @@ export async function rescheduleBrowser({
     console.log(
       "PASS desktop/tablet/mobile reassignment, stale selection discarded, same-time explicit confirmation, lost request/response, own journal and refreshed workspace",
     );
+    if (sql("select to_regprocedure('public.reserve_commit_creation(uuid,uuid,uuid,bigint,uuid,uuid,uuid,text,boolean)') is not null")==="t"){
+      const {creationBrowser}=await import("./creation-browser.mjs");
+      await creationBrowser({page,sql,first,second,path,out,a,b,authenticate,date:startDay,service:service_id,location:location_id,practitioner:alternate});
+    }
     await page.goto(path(first));
     console.log(
       "PASS responsive reschedule review, selection, dismissal, lost request and response, exact retry, subject switch, moved Today and Calendar",

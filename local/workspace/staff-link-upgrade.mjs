@@ -1,3 +1,4 @@
+import { creationUpgrade } from "./creation-upgrade.mjs";
 import {historicalMoves, verifyUpgrade} from "./reschedule-receipts-upgrade.mjs";
 import { withEngine, fixedCommitClock, at, committed } from "../practitioner-schedules/engine-fixture.mjs";
 import { prepareDecision } from "./staff-decision-fixture.mjs";
@@ -451,6 +452,7 @@ try {
     assert.deepEqual(await probe(46),accepted);
     assert.equal(snapshot(tables43),data45);
     console.log("PASS populated v46 exact data and authority delta, complete preview and digest parity, live notice boundary and five historical receipts");
+    await creationUpgrade({f,booking,install,previewArgs:{target:f.target,booking,expected:4,on_date:day.date,destination:second},snapshot:()=>snapshot(tables43)});
   }),client);
 } finally {
   withdrawClient(client);

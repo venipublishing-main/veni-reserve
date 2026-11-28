@@ -330,9 +330,24 @@ jobs:
       - name: Verify fixed-assignment moves, contention, rollback and performance
         if: matrix.mode == 'complete'
         run: node local/workspace/reschedule-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --reassignment
+      - name: Install reviewed operator creation after the complete v46 regression
+        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261128073416_reserve_reviewed_operator_creation.sql
+      - name: Verify reviewed creation, competing writes, lifecycle and bounded latency
+        if: matrix.mode == 'complete'
+        run: |
+          node local/workspace/creation-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/creation-contention.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Verify responsive workspace, Reserve and Arcana sessions
         if: matrix.mode == 'workspace'
         run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
+      - name: Retain responsive creation evidence
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: operator-appointment-creation
+          path: .tmp/workspace-edge/creation-*.png
+          if-no-files-found: error
       - name: Retain synthetic Today screenshots
         if: matrix.mode == 'workspace'
         uses: actions/upload-artifact@v4
