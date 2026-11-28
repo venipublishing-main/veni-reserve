@@ -44,8 +44,10 @@ const install = (defs) =>
       ";revoke reserve_lifecycle_executor from postgres;commit",
   );
 assert.equal(
-  sql("select count(*) from supabase_migrations.schema_migrations"),
-  "45",
+  sql(
+    "select count(*),max(version) from supabase_migrations.schema_migrations",
+  ),
+  "45|20261127110650",
 );
 assert.equal(sql("select count(*) from reserve_internal.appointments"), "0");
 const baseline = definitions();
@@ -285,10 +287,8 @@ async function compare(small, moderate) {
     if (!blockSamples.has(label)) blockSamples.set(label, []);
     blockSamples.get(label).push(result.ms);
   }
-  // Capture comparison definitions only after both tenants have genuine legacy
-  // receipts. Replacing two function bodies preserves rows, sessions and grants.
-  sql(candidate);
-  const optimized = definitions();
+  // Both tenants already hold genuine reviewed receipts. Swapping only function
+  // definitions preserves all measured identities, sessions and operational rows.
   const db = new pg.Client({
     host: "127.0.0.1",
     port: 59422,
@@ -298,6 +298,13 @@ async function compare(small, moderate) {
   });
   await db.connect();
   try {
+    sql(candidate);
+  } catch (error) {
+    await db.end();
+    throw error;
+  }
+  try {
+    const optimized = definitions();
     for (const [block, arm] of [
       "v45",
       "candidate",
@@ -408,11 +415,14 @@ async function compare(small, moderate) {
       });
     }
   } finally {
-    await db.end();
-    install(baseline);
-    sql(
-      "drop function reserve_internal.named_preview_projection(uuid,uuid,integer,date,uuid),reserve_internal.booking_assignment_snapshot(uuid,uuid,uuid,uuid,bigint,jsonb,text,integer),reserve_internal.require_live_booking_window(bigint,text,integer,integer)",
-    );
+    try {
+      install(
+        baseline +
+          ";drop function reserve_internal.named_preview_projection(uuid,uuid,integer,date,uuid),reserve_internal.booking_assignment_snapshot(uuid,uuid,uuid,uuid,bigint,jsonb,text,integer),reserve_internal.require_live_booking_window(bigint,text,integer,integer)",
+      );
+    } finally {
+      await db.end();
+    }
   }
 }
 

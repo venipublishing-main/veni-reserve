@@ -32,6 +32,20 @@ grant execute on function reserve_internal.public_booking_scope(uuid),reserve_in
   reserve_internal.unique_booking_instant(timestamp,text),reserve_internal.wall_instants(timestamp,text),reserve_internal.consumes_capacity(reserve_internal.appointment_status),reserve_internal.operator_commit_time(),
   reserve_internal.booking_window(timestamptz,text,integer,integer),reserve_internal.new_unverified_customer(uuid,text,text,text,text)
   to reserve_sample_commit_executor;
+-- Older rehearsal ledgers inline these reads in the M4 resolver. On v46 the
+-- same invoker needs its two private dependencies under the existing guest RLS.
+do $$begin
+  if to_regprocedure('reserve_internal.booking_assignment_snapshot(uuid,uuid,uuid,uuid,bigint,jsonb,text,integer)') is not null then
+    grant execute on function reserve_internal.booking_assignment_snapshot(uuid,uuid,uuid,uuid,bigint,jsonb,text,integer),
+      reserve_internal.require_live_booking_window(bigint,text,integer,integer) to reserve_sample_commit_executor;
+    if has_function_privilege('reserve_sample_commit_transport',
+        'reserve_internal.booking_assignment_snapshot(uuid,uuid,uuid,uuid,bigint,jsonb,text,integer)','execute')
+      or has_function_privilege('reserve_sample_commit_transport',
+        'reserve_internal.require_live_booking_window(bigint,text,integer,integer)','execute') then
+      raise exception 'Guest transport must not execute trusted helpers';
+    end if;
+  end if;
+end$$;
 grant execute on function reserve_sample.catalogue(text,uuid,uuid,uuid,uuid,boolean),reserve_sample.form_context(text,uuid,uuid,uuid,uuid,boolean)
   to reserve_sample_commit_executor;
 grant select(tenant_id,id,service_id,staff_id,status,occupied) on reserve_internal.appointments to reserve_sample_commit_executor;
