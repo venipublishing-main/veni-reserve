@@ -289,6 +289,10 @@ export async function rescheduleBrowser({
       if(sql("select to_regprocedure('public.reserve_register_customer(uuid,uuid,jsonb,text)') is not null")==="t"){
         const {registrationBrowser}=await import("./registration-browser.mjs");
         await registrationBrowser({page,sql,first,second,path,out,a,b,authenticate,date:startDay,service:service_id,location:location_id,practitioner:alternate});
+        if(sql("select to_regprocedure('public.reserve_correct_contacts(uuid,uuid,integer,uuid,jsonb,text)') is not null")==="t"){
+          const {contactBrowser}=await import("./contact-browser.mjs");
+          await contactBrowser({page,sql,first,second,path,out,a,b,authenticate});
+        }
       }
     }
     await page.goto(path(first));

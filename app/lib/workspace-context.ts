@@ -46,10 +46,9 @@ export const destinations: Destination[] = [
   },
   {
     id: "clients",
-    label: "Clients",
+    label: "Customers",
     group: "Operate",
-    any: ["customers.read_all", "customers.read_assigned"],
-    staged: true,
+    all: ["customers.read_all"],
   },
   {
     id: "staff",
@@ -119,7 +118,7 @@ export const destinations: Destination[] = [
 ];
 export function permitted(t: WorkspaceTenant, d: Destination) {
   return (
-    (d.id !== "booking" || t.status==="ACTIVE") && t.capabilities.includes("tenant.read") &&
+    (!["clients","booking"].includes(d.id) || t.status==="ACTIVE") && t.capabilities.includes("tenant.read") &&
     (d.all ?? []).every((c) => t.capabilities.includes(c)) &&
     (!d.any || d.any.some((c) => t.capabilities.includes(c)))
   );

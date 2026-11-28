@@ -1,3 +1,4 @@
+import {workspaceContacts} from "../lib/customer-contacts.server";
 import {
   projectMoveDay,
   projectMovePractitioners,
@@ -86,6 +87,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
+    if (scoped && parts.length === 5 && parts[3] === "contacts")
+      return await workspaceContacts(request,parts[2],parts[4],(name,args)=>workspaceRpc(env,session.token,name,args));
     if (scoped && parts.length === 5 && parts[3] === "creation")
       return await workspaceCreation(request,parts[2],parts[4],(name,args)=>workspaceRpc(env,session.token,name,args));
     if (

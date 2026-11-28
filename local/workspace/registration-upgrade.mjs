@@ -1,3 +1,4 @@
+import {contactUpgrade} from "./contact-upgrade.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import console from "node:console";
@@ -177,4 +178,5 @@ export async function registrationUpgrade({
   console.log(
     "PASS populated v48 data, profiles, receipt, function owners/definitions, exact ACL and policy delta, memberships, historical v1 and reviewed v2 receipts and pre-upgrade signed offer",
   );
+  await contactUpgrade({send,install,assign,date:previewArgs.on_date,legacy,original,saved,receipt});
 }

@@ -443,3 +443,10 @@
 .ws-create dt {color:#475c52;}
 .ws-create dd {margin:0;font-weight:600;}
 .ws-create button:disabled {opacity:.65;}
+
+.ws-contacts table {width:100%;table-layout:fixed;border-collapse:collapse;margin:1rem 0;}
+.ws-contacts th,.ws-contacts td {text-align:left;vertical-align:top;padding:.5rem .25rem;border-bottom:1px solid #d1ddd6;overflow-wrap:anywhere;}
+.ws-contacts th:first-child {width:22%;}
+.ws-contacts dd,.ws-contacts li {overflow-wrap:anywhere;}
+.ws-contacts .contact-remove {display:flex;align-items:center;gap:.5rem;}
+.ws-contacts .contact-remove input {min-height:0;}

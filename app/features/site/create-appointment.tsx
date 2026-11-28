@@ -33,9 +33,11 @@ function clock(ms: number, zone: string) {
 export function CreateAppointment({
   tenant,
   subject,
+  suggested,
 }: {
   tenant: WorkspaceTenant;
   subject: string;
+  suggested?: BookingChoice;
 }) {
   const request = useWorkspaceRequest(),
     root = "/api/workspace/tenants/" + tenant.id + "/creation/";
@@ -346,6 +348,7 @@ export function CreateAppointment({
         <>
           {step === "customer" && (
             <>
+              {suggested && <button disabled={busy} onClick={()=>choose(suggested)}>Book for {suggested.label}</button>}
               <h2>Find an existing customer</h2>
               <form
                 onSubmit={(e) => {
