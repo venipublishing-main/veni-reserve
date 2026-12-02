@@ -153,7 +153,8 @@ jobs:
           - {check: workspace-journeys, mode: workspace, project: reserve_m61_local}
           - {check: account-disconnection, mode: disconnect, project: veni_disconnect_1118}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # The complete M3–M6 regression can exceed 40 minutes on a standard runner.
+    timeout-minutes: ${{ matrix.mode == 'complete' && 55 || 40 }}
     env:
       SUPABASE_EXPERIMENTAL_STACK: "0"
       WRANGLER_SEND_METRICS: "false"
