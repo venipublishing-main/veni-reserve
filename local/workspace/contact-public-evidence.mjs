@@ -5,16 +5,12 @@ import { dirname } from "node:path";
 import { readFileSync } from "node:fs";
 import {
   seed,
-  install,
   keyFile,
   decision,
   configureHours,
 } from "../published-catalogue/fixture.mjs";
-import {
-  installFormReader,
-  seedForm,
-} from "../published-catalogue/form-fixture.mjs";
-import { installCommit } from "../published-catalogue/commit-fixture.mjs";
+import { seedForm } from "../published-catalogue/form-fixture.mjs";
+import { ensurePublicBookingFixture } from "./contact-public-fixture.mjs";
 import { catalogue } from "../published-catalogue/contract.mjs";
 import {
   bookingTransport,
@@ -23,20 +19,34 @@ import {
 import { dayReader } from "../published-catalogue/day-reader.mjs";
 import { futureMonday } from "../published-catalogue/proposal-acceptance.mjs";
 import { rpc, ok, sql } from "../practitioner-schedules/fixture.mjs";
-if (sql("select to_regnamespace('reserve_sample') is null") === "t") {
-  install();
-  installFormReader();
-  installCommit();
-}
-const f = await seed(false),
-  slug = "contact-" + randomUUID().slice(0, 8);
-decision(f.target);
-const { version } = await configureHours(f, slug);
-seedForm(f);
-const stack = dirname(keyFile),
-  reader = dayReader(stack),
-  writer = bookingTransport(stack);
+const stack = dirname(keyFile);
+ensurePublicBookingFixture(stack);
+let reader, writer, closed;
 try {
+  reader = dayReader(stack);
+  writer = bookingTransport(stack);
+  assert.ok(
+    reader && writer,
+    "Local public booking reader and writer are required",
+  );
+  const slug = "contact-" + randomUUID().slice(0, 8);
+  // Unknown selections and receipt keys exercise both restricted connections before seeding.
+  assert.equal(
+    await reader.form({
+      slug,
+      version: randomUUID(),
+      location: randomUUID(),
+      service: randomUUID(),
+      staff: randomUUID(),
+      automatic: false,
+    }),
+    null,
+  );
+  assert.equal(await writer.recover(slug, randomUUID(), randomUUID()), null);
+  const f = await seed(false);
+  decision(f.target);
+  const { version } = await configureHours(f, slug);
+  seedForm(f);
   const q = {
       slug,
       version,
@@ -110,10 +120,11 @@ try {
     (await call("correct_contacts", { ...d, review: offer.review })).revision,
     2,
   );
-  assert.equal(
-    (await call("customer_profile", { customer })).email,
-    d.contacts.email,
-  );
+  assert.deepEqual(await call("customer_profile", { customer }), {
+    ...profile,
+    email: d.contacts.email,
+    revision: profile.revision + 1,
+  });
   assert.deepEqual(evidence(), before);
   assert.deepEqual(
     await writer.recover(slug, proof.key, proof.secret),
@@ -132,6 +143,8 @@ try {
     "PASS genuine public-origin profile correction retained principal, receipt, participant, original destination/name, answers, consent, history and outbox; mandatory booking evidence remains enforced",
   );
 } finally {
-  await reader.close();
-  await writer.close();
+  closed = await Promise.allSettled([reader?.close(), writer?.close()]);
 }
+// Reached only when the evidence assertions succeeded.
+const failure = closed.find((result) => result.status === "rejected");
+if (failure) throw failure.reason;

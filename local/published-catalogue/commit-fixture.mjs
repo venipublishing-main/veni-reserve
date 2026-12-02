@@ -2,7 +2,7 @@ import { futureMonday, takeTime } from "./proposal-acceptance.mjs";
 import { dayReader } from "./day-reader.mjs";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { URL } from "node:url";
@@ -110,9 +110,20 @@ export function installCommit() {
         read("./commit-validation.sql"),
       ),
   );
+  provisionCommitCredential();
+}
+
+// Called with exclusive creation when the installed fixture has lost only its key.
+export function provisionCommitCredential(exclusive = false) {
+  const path = join(process.argv[2], "commit-transport-key");
   const password = randomBytes(32).toString("hex");
-  sql("alter role reserve_sample_commit_transport password '" + password + "'");
-  writeFileSync(join(process.argv[2], "commit-transport-key"), password, {
-    mode: 0o600,
-  });
+  writeFileSync(path, password, { mode: 0o600, flag: exclusive ? "wx" : "w" });
+  try {
+    sql(
+      "alter role reserve_sample_commit_transport password '" + password + "'",
+    );
+  } catch (error) {
+    unlinkSync(path);
+    throw error;
+  }
 }
