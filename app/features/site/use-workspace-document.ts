@@ -78,7 +78,9 @@ export function useWorkspaceDocument(
   const request = useCallback<typeof fetch>(async (input, init = {}) => {
     const path = String(input),
       state = life.current,
-      write = (init.method ?? "GET") !== "GET" && ((!path.startsWith(prefix+"contacts/") && !path.startsWith(prefix+"creation/")) || path===prefix+"contacts/commit" || path===prefix+"creation/commit" || path===prefix+"creation/register");
+      operation = path.slice(prefix.length),
+      reviewedResource = path.startsWith(prefix) && /^(?:contacts|creation|capture-policies)\//.test(operation),
+      write = (init.method ?? "GET") !== "GET" && (!reviewedResource || ["contacts/commit","creation/commit","creation/register","capture-policies/commit"].includes(operation));
     const scoped = !!tenant && path.startsWith(prefix);
     if (
       state.retired ||
@@ -92,7 +94,7 @@ export function useWorkspaceDocument(
       throw Error("Save already pending");
     // Appointment commands reconcile their subject-bound operation key against an M4 receipt.
     const configurationWrite =
-      scoped && !path.startsWith(prefix+"contacts/") && !path.startsWith(prefix+"creation/") && !mutationResource.test(path.slice(prefix.length));
+      scoped && !reviewedResource && !mutationResource.test(operation);
     const collection = scoped
       ? prefix + path.slice(prefix.length).split("/")[0]
       : "";

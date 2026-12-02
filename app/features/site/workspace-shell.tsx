@@ -1,3 +1,4 @@
+import { CapturePolicies } from "./capture-policies";
 import {CustomerContacts} from "./customer-contacts";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -283,7 +284,10 @@ export function WorkspaceShell({
                   tenant={tenant}
                 />
               ) : tenant && page !== "overview" ? (
-                <WorkspaceEditor tenant={tenant} page={page} />
+                <>
+                  <WorkspaceEditor tenant={tenant} page={page} />
+                  {ready && page==="settings" && tenant.status==="ACTIVE" && tenant.capabilities.includes("tenant.settings_manage") && <CapturePolicies key={subject+tenant.id} subject={subject} tenant={tenant.id}/>}
+                </>
               ) : (
                 <>
                   {!tenant && (

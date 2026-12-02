@@ -217,6 +217,7 @@ export async function contactUpgrade({
     "registration-acceptance",
     "contact-public-evidence",
     "assisted-upgrade",
+    "capture-upgrade",
   ]) {
     const child = spawn(
       process.execPath,
@@ -246,6 +247,6 @@ export async function contactUpgrade({
   });
   assert.deepEqual(corrected, correctionReceipt);
   console.log(
-    "PASS authenticated recovery of populated v1/v2 creation, registration and correction receipts on v50",
+    "PASS authenticated recovery of populated v1/v2 creation, registration and correction receipts after v50 and v51",
   );
 }
