@@ -1,3 +1,4 @@
+import { captureBrowser } from "./capture-browser.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import console from "node:console";
@@ -219,6 +220,8 @@ export async function creationBrowser({
   console.log(
     "PASS responsive assisted capture, exact re-entry after reload, lost response and subject isolation",
   );
+  if (sql("select to_regprocedure('public.reserve_capture_configuration(uuid)') is not null")==="t")
+    await captureBrowser({page,first,second,path,out,a,b,authenticate});
   await page.goto(path(first));
   console.log(
     "PASS responsive operator creation, dismissal, exact lost request/response recovery, account switching, real detail, Today and Calendar",
