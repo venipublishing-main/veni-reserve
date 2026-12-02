@@ -89,6 +89,16 @@ for (const key of Object.keys(previous)) {
         ...[...helpers, ...apis].map((x) => "reserve_internal." + x),
       ].sort(),
     );
+    for (const row of added.filter((x) => !removedFns.includes(routine(x)))) {
+      const name = routine(row),
+        owner = row.split("|")[1];
+      assert.equal(
+        owner,
+        apis.some((n) => name === "reserve_internal." + n)
+          ? "reserve_booking_executor"
+          : "postgres",
+      );
+    }
     continue;
   }
   assert.deepEqual(removed, []);
@@ -110,15 +120,45 @@ for (const key of Object.keys(previous)) {
       helpers.map((x) => "reserve_internal." + x).sort(),
     );
     assert.equal(added.length, 2 * apis.length + helpers.length);
-  } else if (key === "columns" || key === "grants") {
-    assert.ok(
-      added.every(
-        (x) =>
-          x.startsWith("reserve_internal.") &&
-          x.includes("|reserve_booking_executor|") &&
-          x.endsWith("|f"),
-      ),
+  } else if (key === "columns") {
+    const expected = [
+      ["booking_form_items", "SELECT", "family customer_visible"],
+      ["booking_form_revisions", "SELECT", "family kind wording rules"],
+      ["booking_form_settings", "SELECT", "tenant_id destination_kind"],
+      [
+        "booking_people_context",
+        "INSERT",
+        "tenant_id appointment_id primary_customer_id booker_customer_id destination_kind destination booker_name participant_name channel recording_user_id recording_membership_id",
+      ],
+      [
+        "booking_answers",
+        "INSERT",
+        "tenant_id appointment_id item_id revision answer channel",
+      ],
+      [
+        "booking_consent_evidence",
+        "INSERT",
+        "tenant_id appointment_id item_id revision choice channel",
+      ],
+    ].flatMap(([table, op, cols]) =>
+      cols
+        .split(" ")
+        .map(
+          (c) =>
+            "reserve_internal." +
+            table +
+            "." +
+            c +
+            "|reserve_booking_executor|" +
+            op +
+            "|f",
+        ),
     );
+    assert.deepEqual(added.sort(), expected.sort());
+  } else if (key === "grants") {
+    assert.deepEqual(added, [
+      "reserve_internal.assisted_capture_policy|reserve_booking_executor|SELECT|f",
+    ]);
   } else if (key === "policies") {
     assert.deepEqual(added.map((x) => x.split("|")[1]).sort(), [
       "assisted_answer",

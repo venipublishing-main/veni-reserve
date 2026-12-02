@@ -67,6 +67,16 @@ await withEngine((f) =>
       receipt_only: false,
     };
     pass(await query("commit_creation", legacy));
+    const optionalOnly = randomUUID();
+    sql(
+      publish(optionalOnly, "question", "yes_no", "Optional assistance", false),
+    );
+    assert.equal((await form()).items.length, 1);
+    sql(`delete from reserve_internal.booking_form_settings ${where}`);
+    assert.deepEqual((await form()).items, []);
+    pass(await query("creation_review", { ...assignment, start_ms: at(3) }));
+    sql(`update reserve_internal.booking_form_items set archived=true ${where} and id='${optionalOnly}';
+      insert into reserve_internal.booking_form_settings values('${target}',false,'email')`);
     sql(
       publish(id, "question", "single_choice", "Choose a colour", true, {
         options: [{ id: "red", label: "Red" }],
@@ -99,6 +109,83 @@ await withEngine((f) =>
     const args = { ...assignment, start_ms: at(3) },
       review = (c = capture, a = args, who = token) =>
         query("review_booking", { ...a, capture: c }, who);
+    const kinds = [
+      ["short_text", { maxLength: 4 }, "Late", "Oversize"],
+      ["long_text", { maxLength: 20 }, "Call on arrival", "x".repeat(21)],
+      [
+        "multiple_choice",
+        { options: [{ id: "blue", label: "Blue" }], maxSelections: 1 },
+        ["blue"],
+        ["blue", "blue"],
+      ],
+      ["yes_no", {}, false, "no"],
+      ["number", { min: 0, max: 5 }, 4.5, 6],
+      [
+        "date",
+        { min: "2026-11-01", max: "2026-11-30" },
+        "2026-11-10",
+        "2026-11-31",
+      ],
+      ["acknowledgement", {}, false, "false"],
+    ].map(([kind, rules, valid, invalid]) => ({
+      item: randomUUID(),
+      kind,
+      rules,
+      valid,
+      invalid,
+    }));
+    const marketing = randomUUID();
+    sql(
+      kinds
+        .map((t) =>
+          publish(
+            t.item,
+            "question",
+            t.kind,
+            "Synthetic " + t.kind,
+            false,
+            t.rules,
+          ),
+        )
+        .join("") +
+        publish(marketing, "policy", "marketing", "Optional marketing", false),
+    );
+    const extended = await form();
+    assert.ok(!extended.items.some((i) => i.id === marketing));
+    const all = kinds.map((t) => ({
+      key: "item_" + t.item + "_1",
+      value: t.valid,
+    }));
+    const withResponses = (extra) =>
+      review({
+        ...capture,
+        version: extended.version,
+        responses: [...responses, ...extra],
+      });
+    pass(await withResponses(all));
+    for (const [i, t] of kinds.entries())
+      deny(
+        await withResponses([{ ...all[i], value: t.invalid }]),
+        "invalid_input",
+      );
+    sql(
+      `update reserve_internal.booking_form_items set archived=true ${where} and id in (${kinds.map((t) => "'" + t.item + "'").join(",")})`,
+    );
+    const malformed = randomUUID();
+    sql(
+      publish(
+        malformed,
+        "question",
+        "short_text",
+        "Malformed synthetic definition",
+        false,
+        { extra: "private" },
+      ),
+    );
+    deny(await query("creation_requirements", scope), "evidence_required");
+    sql(
+      `update reserve_internal.booking_form_items set archived=true ${where} and id='${malformed}'`,
+    );
     const d = {
       ...args,
       request_key: randomUUID(),

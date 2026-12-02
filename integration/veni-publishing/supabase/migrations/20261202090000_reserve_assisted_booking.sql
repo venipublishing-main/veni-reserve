@@ -106,6 +106,9 @@ begin
  foreach rel in array array['booking_form_settings','booking_form_items','booking_form_revisions','assisted_capture_policy'] loop
   execute format('create trigger operator_booking_fence after insert or update or delete on reserve_internal.%I for each row execute function reserve_internal.advance_booking_fence()',rel);
  end loop;
+ foreach rel in array array['booking_form_settings','booking_form_items','assisted_capture_policy'] loop
+  execute format('create trigger require_scoped_form_change before truncate on reserve_internal.%I for each statement execute function reserve_internal.reject_mutation()',rel);
+ end loop;
 end$$;
 
 -- Actor and membership come from the transaction's immutable operator request. The responding
@@ -128,7 +131,8 @@ begin
     references reserve_internal.booking_people_context(tenant_id,appointment_id,channel)',rel,rel||'_channel_check');
  end loop;
 end$$;
-grant insert on reserve_internal.booking_people_context to reserve_booking_executor;
+grant insert(tenant_id,appointment_id,primary_customer_id,booker_customer_id,destination_kind,destination,booker_name,
+ participant_name,channel,recording_user_id,recording_membership_id) on reserve_internal.booking_people_context to reserve_booking_executor;
 create policy assisted_people on reserve_internal.booking_people_context for insert to reserve_booking_executor
  with check(channel in ('telephone','in_person') and recording_user_id=reserve_internal.schedule_actor()
  and recording_membership_id=reserve_internal.current_membership_id(tenant_id) and reserve_internal.operator_can_book(tenant_id));
@@ -192,9 +196,18 @@ begin
    else items:=items||jsonb_build_array((to_jsonb(row)-'customer_visible')||jsonb_build_object('channels',channels)); end if;
  end loop;
  select s.destination_kind into dest from reserve_internal.booking_form_settings s where s.tenant_id=target;
- if items<>'[]' and dest is null then raise exception using errcode='PT409',message='evidence_required'; end if;
+ if dest is null then
+   if exists(select from jsonb_array_elements(items) i where (i->>'required')::boolean) then
+     raise exception using errcode='PT409',message='evidence_required'; end if;
+   items:='[]';
+ end if;
+ -- Validate the whole definition (including rule keys and option shapes) before returning it
+ -- to any client. Suppress only the requirement to supply values during discovery.
+ perform reserve_internal.validate_booking_answers('{}',coalesce((select jsonb_agg(i||'{"required":false}'::jsonb)
+   from jsonb_array_elements(items) i),'[]'));
  form:=jsonb_build_object('items',items,'contact',dest);
  return form||jsonb_build_object('version',reserve_internal.assisted_mac(jsonb_build_array('requirements',target,customer,service,location,form)));
+exception when sqlstate 'P5400' or data_exception then raise exception using errcode='PT409',message='evidence_required';
 end$$;
 
 create function reserve_internal.check_capture(form jsonb,capture jsonb) returns jsonb

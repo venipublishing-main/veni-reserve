@@ -586,6 +586,13 @@ export function CreateAppointment({
               label="Review appointment"
             />
           )}
+          {step === "requirements" &&
+            day.form &&
+            day.form.items.every((item) => !item.required) && (
+              <button disabled={busy} onClick={() => review()}>
+                Continue without optional responses
+              </button>
+            )}
           {step === "review" && offer && (
             <>
               <h2>Review appointment</h2>

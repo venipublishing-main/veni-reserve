@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import process from "node:process";
 import assert from "node:assert/strict";
 import console from "node:console";
@@ -217,11 +218,13 @@ export async function contactUpgrade({
     "contact-public-evidence",
     "assisted-upgrade",
   ]) {
-    execFileSync(
+    const child = spawn(
       process.execPath,
       ["local/workspace/" + suite + ".mjs", process.argv[2]],
       { stdio: "inherit" },
     );
+    const [code] = await once(child, "close");
+    assert.equal(code, 0, suite + " failed");
   }
   assert.deepEqual(await send("create_operator_appointment", legacy), original);
   assert.deepEqual(
