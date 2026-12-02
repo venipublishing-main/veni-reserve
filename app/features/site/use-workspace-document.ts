@@ -78,7 +78,7 @@ export function useWorkspaceDocument(
   const request = useCallback<typeof fetch>(async (input, init = {}) => {
     const path = String(input),
       state = life.current,
-      write = (init.method ?? "GET") !== "GET" && (!path.startsWith(prefix+"creation/") || path===prefix+"creation/commit" || path===prefix+"creation/register");
+      write = (init.method ?? "GET") !== "GET" && ((!path.startsWith(prefix+"contacts/") && !path.startsWith(prefix+"creation/")) || path===prefix+"contacts/commit" || path===prefix+"creation/commit" || path===prefix+"creation/register");
     const scoped = !!tenant && path.startsWith(prefix);
     if (
       state.retired ||
@@ -92,7 +92,7 @@ export function useWorkspaceDocument(
       throw Error("Save already pending");
     // Appointment commands reconcile their subject-bound operation key against an M4 receipt.
     const configurationWrite =
-      scoped && !path.startsWith(prefix+"creation/") && !mutationResource.test(path.slice(prefix.length));
+      scoped && !path.startsWith(prefix+"contacts/") && !path.startsWith(prefix+"creation/") && !mutationResource.test(path.slice(prefix.length));
     const collection = scoped
       ? prefix + path.slice(prefix.length).split("/")[0]
       : "";
@@ -114,7 +114,9 @@ export function useWorkspaceDocument(
         signal: write ? undefined : init.signal ? AbortSignal.any([state.controller.signal,init.signal]) : state.controller.signal,
       });
       if (state.retired) throw Error("Inactive workspace");
-      if ([401, 403, 404].includes(res.status)) {
+      const missingProfile = res.status === 404 && path.startsWith(prefix+"contacts/") &&
+        (await res.clone().json<{error?:string}>().catch(()=>null))?.error === "profile_unavailable";
+      if ([401, 403, 404].includes(res.status) && !missingProfile) {
         if (write && configurationWrite) marker("");
         retire(window.location.href, true);
         throw Error("Workspace access changed");
