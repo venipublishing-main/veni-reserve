@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import process from "node:process";
 import console from "node:console";
 import {
   install,
@@ -26,7 +27,9 @@ if (sql("select to_regnamespace('reserve_sample') is null") === "t") {
   installFormReader();
   installCommit();
 }
-const slug = "creation-studio",
+const assisted = process.argv.includes("--assisted"),
+  item = randomUUID();
+const slug = assisted ? "assisted-" + item.slice(0, 8) : "creation-studio",
   f = await seed(false);
 decision(f.target);
 const { customer, version } = await configureHours(f, slug);
@@ -59,11 +62,40 @@ const call = async (name, args) => {
   }
   throw Error("Unresolved transaction");
 };
+let capture;
+if (assisted) {
+  sql(`insert into reserve_internal.booking_form_items(tenant_id,id,family,customer_visible) values('${f.target}','${item}','question',true);
+ insert into reserve_internal.booking_form_revisions(tenant_id,item_id,revision,family,kind,wording,required) values('${f.target}','${item}',1,'question','yes_no','Synthetic arrival question',true);
+ update reserve_internal.booking_form_items set published_revision=1 where tenant_id='${f.target}' and id='${item}'`);
+  const { version } = await ok(
+    await rpc(f.token, "creation_requirements", {
+      target: f.target,
+      customer,
+      service: f.wheel,
+      location: f.river,
+    }),
+  );
+  capture = {
+    version,
+    channel: "in_person",
+    destination: "desk@example.invalid",
+    responses: [{ key: "item_" + item + "_1", value: false }],
+  };
+}
+const commitName = assisted ? "commit_assisted_creation" : "commit_creation";
 const offer = async (start_ms) => {
-  const args = { ...rpcArgs, start_ms };
+  const args = { ...rpcArgs, start_ms, ...(assisted ? { capture } : {}) };
   return {
     ...args,
-    review: (await ok(await rpc(f.token, "creation_review", args))).review,
+    review: (
+      await ok(
+        await rpc(
+          f.token,
+          assisted ? "review_booking" : "creation_review",
+          args,
+        ),
+      )
+    ).review,
     request_key: randomUUID(),
     receipt_only: false,
   };
@@ -83,7 +115,7 @@ try {
           last: "Guest",
           email: "guest@example.invalid",
         },
-        answers: {},
+        answers: assisted ? { ["item_" + item + "_1"]: true } : {},
       },
       dto,
       form,
@@ -91,7 +123,7 @@ try {
   const ticket = await writer.prepare(slug, request);
   const results = await Promise.all([
     writer.commit(slug, ticket),
-    call("commit_creation", op),
+    call(commitName, op),
   ]);
   assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
   const occupied = (ms) =>
@@ -99,7 +131,7 @@ try {
       `select count(*) from reserve_internal.appointments where tenant_id='${f.target}' and staff_id='${f.mara}' and occupied @> ${ms}::bigint`,
     );
   assert.equal(occupied(first), "1");
-  const original = await call("commit_creation", await offer(last));
+  const original = await call(commitName, await offer(last));
   assert.ok(original.ok, JSON.stringify(original.v));
   const booking = original.v.appointment_id,
     mid = day.starts.find((ms) => ms > first + 7200000 && ms < last - 3600000);
@@ -128,7 +160,7 @@ try {
   };
   const race = await Promise.all([
     call("move_scheduled_appointment", moved),
-    call("commit_creation", creation),
+    call(commitName, creation),
   ]);
   assert.equal(race.filter((r) => r.ok).length, 1, JSON.stringify(race));
   assert.equal(occupied(mid), "1");

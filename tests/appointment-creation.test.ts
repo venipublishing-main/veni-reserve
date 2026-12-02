@@ -45,6 +45,104 @@ describe("workspace operator creation", () => {
     expect(creationReceipt({ ...receipt, price: 100 }, d)).toEqual(receipt);
     expect(creationReceipt({ ...receipt, staff_id: "other" }, d)).toBeNull();
   });
+  const evidenceProof =
+    "3.1234567890." + Array(3).fill("a".repeat(64)).join(".");
+  const assisted = { ...d, review: evidenceProof };
+  it("keeps only assignment identifiers, operation key and protected offer in recovery storage", () => {
+    expect(creationDecision(assisted)).toEqual(assisted);
+    expect(
+      creationDecision({
+        ...assisted,
+        capture: { destination: "sky@example.invalid" },
+      }),
+    ).toBeNull();
+  });
+  it("routes assisted receipt lookup without supplying or requesting evidence", async () => {
+    const r = await workspaceCreation(
+      request(assisted),
+      id,
+      "receipt",
+      async (name, args) => {
+        expect(name).toBe("commit_assisted_creation");
+        expect(args).toEqual({
+          target: id,
+          ...assisted,
+          capture: null,
+          receipt_only: true,
+        });
+        return Response.json(receipt);
+      },
+    );
+    expect(await r.json()).toEqual(receipt);
+    expect(r.headers.get("Cache-Control")).toContain("no-store");
+  });
+  it("requires re-entry for an assisted commit and rejects capture on legacy offers", async () => {
+    for (const decision of [assisted, { ...d, capture: {} }]) {
+      const r = await workspaceCreation(request(decision), id, "commit", () => {
+        throw Error("Unexpected database call");
+      });
+      expect(r.status).toBe(400);
+    }
+  });
+  it("closes only a database-confirmed expired attempt or returns the original receipt", async () => {
+    for (const v of [{ expired: true }, receipt]) {
+      const r = await workspaceCreation(
+        request(assisted),
+        id,
+        "close-expired",
+        async (name, args) => {
+          expect(name).toBe("commit_assisted_creation");
+          expect(args).toEqual({
+            target: id,
+            ...assisted,
+            capture: null,
+            receipt_only: false,
+          });
+          return Response.json(v);
+        },
+      );
+      expect(await r.json()).toEqual(v);
+    }
+  });
+  it("bounds the discovery projection and excludes private database response fields", async () => {
+    const query = { customer: id, service: id, location: id };
+    const form = {
+      items: [
+        {
+          id,
+          revision: 1,
+          family: "question",
+          kind: "yes_no",
+          wording: "Synthetic",
+          required: true,
+          channels: ["telephone"],
+          rules: {},
+        },
+      ],
+      version: "a".repeat(64),
+      contact: "email",
+    };
+    const r = await workspaceCreation(
+      request(query),
+      id,
+      "requirements",
+      async () =>
+        Response.json({
+          ...form,
+          destination: "private",
+          items: [{ ...form.items[0], answer: true }],
+        }),
+    );
+    expect(await r.json()).toEqual(form);
+    const bad = await workspaceCreation(
+      request(query),
+      id,
+      "requirements",
+      async () =>
+        Response.json({ ...form, items: Array(25).fill(form.items[0]) }),
+    );
+    expect(bad.status).toBe(503);
+  });
   it("scopes booking access independently of editing and cancellation", () => {
     expect(workspaceRoute("/app/tenants/" + id + "/booking")?.page).toBe(
       "booking",
