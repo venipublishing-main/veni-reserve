@@ -44,7 +44,9 @@ Windows loopback timings below are milliseconds. The harness discarded two warmu
 | Stale revision | 60 | 772 | 1,209 | 1,704 |
 | Receipt | 60 | 54 | 94 | 168 |
 
-The populated CI job also measures assisted discovery and commitment after v51. The workspace job retains desktop, tablet and mobile screenshots of the exact review and checks interrupted requests, identity switching, receipt recovery and withdrawal. Commit-specific outcomes are recorded in the draft PR.
+A second Windows loopback run measured the v51 booking path with two warmups and 30 requests per scenario, all with zero timeouts and zero retries. Assisted discovery took 792 ms median, 1,299 ms p95 and 2,034 ms maximum. Assisted commitment took 2,773 ms median, 6,078 ms p95 and 6,505 ms maximum. These were direct Auth/PostgREST requests. Some commitments took longer than the workspace adapter’s five-second request budget, making exact-receipt recovery relevant to the latency investigation.
+
+The populated CI job independently measures assisted discovery and commitment after v51. The workspace job retains desktop, tablet and mobile screenshots of the exact review and checks interrupted requests, identity switching, receipt recovery and withdrawal. Commit-specific outcomes are recorded in the draft PR.
 
 ## Independent release gates
 

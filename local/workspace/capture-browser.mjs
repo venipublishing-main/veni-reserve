@@ -41,7 +41,8 @@ export async function captureBrowser({
     ["mobile", 390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await section.screenshot({
+    await section.evaluate(el => el.scrollIntoView({block:"start"}));
+    await page.screenshot({
       path: join(out, "capture-policy-" + name + ".png"),
     });
     assert.ok(

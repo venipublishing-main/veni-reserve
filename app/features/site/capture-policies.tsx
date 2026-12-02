@@ -224,9 +224,9 @@ export function CapturePolicies({
               <table>
                 <thead>
                   <tr>
-                    <th>Route</th>
-                    <th>Current</th>
-                    <th>Proposed</th>
+                    <th scope="col">Route</th>
+                    <th scope="col">Current</th>
+                    <th scope="col">Proposed</th>
                   </tr>
                 </thead>
                 <tbody>
