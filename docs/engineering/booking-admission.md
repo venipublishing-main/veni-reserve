@@ -46,3 +46,25 @@ Threats include repeated distinct valid submissions, distributed queue flooding,
 5. Store keyed tenant-scoped contact and network digests separately from operational evidence. Limit access to abuse operators, redact logs and return generic denials. Propose 24-hour attempt buckets, 7-day pseudonymous incident signals and 30-day aggregated counts. Independently retain necessary booking and consent evidence under the approved record policy. Exercise cleanup, key rotation, shared-household recovery and suspension before opening intake. Rehearse concurrent limits across independent workers, downtime, replays, unavailable verification and tenant/global saturation at R0.
 
 Retain separate release gates for Windows HTTP 503, Start Service timeout, contact-correction variability, commitment latency, No Preference scalability, same-tenant write contention, connected capacity, commercial disclosure, manager no-show configuration, manual accessibility and hosted Account integration. See [public commitment](public-booking-commitment.md) for the existing allocation and disclosure contract.
+
+## Windows verification
+
+Two disposable projects exercised a clean 52-version installation and a populated v51 upgrade. The populated rehearsal fingerprinted existing relations, compared routine definitions, owners, privileges, policies and role memberships, redeemed a pre-upgrade public receipt and rejected a pre-upgrade uncommitted ticket. Independent PostgreSQL connections observed the existing fence in both orders. The suite checked the public proposal over HTTP and used the restricted transport to test commitment and recovery. It also created ordinary and evidence-bearing operator Appointments during public suspension.
+
+The following Windows loopback measurements are milliseconds. Each scenario discarded two warmups and completed 30 measured operations with zero retries and timeouts. The policy and operator calls used real Auth/PostgREST. The public writer used its restricted database role.
+
+| Scenario | Median | p95 | Maximum |
+| --- | ---: | ---: | ---: |
+| Configuration read | 742 | 1,567 | 1,796 |
+| Manager review | 39 | 70 | 113 |
+| Policy commitment | 112 | 246 | 251 |
+| Conflict | 40 | 81 | 91 |
+| Receipt lookup | 63 | 126 | 200 |
+| Public booking | 75 | 102 | 113 |
+| Operator booking during suspension | 2,115 | 2,844 | 3,103 |
+
+A separate Windows run recorded a 5,972 ms operator commitment p95 and 6,224 ms maximum. These are direct database API observations and exceed the five-second workspace budget. Keep the commitment-latency release gate open.
+
+A focused Microsoft Edge journey used real OAuth sessions, the Worker and PostgreSQL. The test-only loopback proxy withheld one command before forwarding and one successful reply after PostgreSQL committed. The real workspace transport reached its 5,000 ms deadline on each. The first attempt left the Appointment count unchanged. Receipt lookup, exact retry and recovery after switching accounts retained the same key and produced one Appointment. The production timeout is unchanged. The full historical workspace journey runs separately in CI. An earlier local full-workspace pass lost its development-server connection during Appointment detail; the focused evidence does not classify that interruption.
+
+The Settings journey covered discard, confirmed change, lost-response recovery after a subject switch, Service override, inheritance, suspension, restoration and attributed history. [Desktop](evidence/m6-20/booking-admission-desktop.png) | [Tablet](evidence/m6-20/booking-admission-tablet.png) | [Mobile](evidence/m6-20/booking-admission-mobile.png).

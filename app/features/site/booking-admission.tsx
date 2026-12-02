@@ -27,7 +27,7 @@ const messages: Record<string, string> = {
 function describe(s: Setting) {
   const label = s.mode === null ? "Inherit business default" : modes[s.mode];
   return "suspended" in s
-    ? label + " · Public submission " + (s.suspended ? "suspended" : "enabled")
+    ? label + " · Suspension " + (s.suspended ? "on" : "off")
     : label;
 }
 export function BookingAdmission({

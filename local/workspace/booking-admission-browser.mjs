@@ -35,7 +35,7 @@ export async function admissionBrowser({
   await mode.selectOption("APPROVAL_REQUIRED");
   await review();
   await section
-    .getByText("Approval required · Public submission enabled", { exact: true })
+    .getByText("Approval required · Suspension off", { exact: true })
     .waitFor();
   for (const [device, width, height] of [
     ["desktop", 1280, 860],

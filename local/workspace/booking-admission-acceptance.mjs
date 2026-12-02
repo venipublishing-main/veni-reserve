@@ -9,6 +9,8 @@ import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
+import { URLSearchParams } from "node:url";
+import { listen } from "../published-catalogue/server.mjs";
 import {
   rpc,
   ok,
@@ -16,6 +18,7 @@ import {
   newUser,
   authorize,
   request,
+  uuid,
   withdrawClient,
   approveClient,
 } from "../practitioner-schedules/fixture.mjs";
@@ -258,7 +261,34 @@ try {
   assert.equal(empty.business.revision, 0);
   assert.equal(empty.services.length, 3);
   assert.deepEqual(empty.history, []);
+  const checkPublicPage = async (start, status, message) => {
+    const server = await listen(readFileSync(keyFile, "utf8").trim(), 0, stack);
+    try {
+      const params = new URLSearchParams({
+        version,
+        service: q.service,
+        location: q.location,
+        staff: q.staff,
+        date,
+        start,
+      });
+      const r = await globalThis.fetch(
+        "http://127.0.0.1:" +
+          server.address().port +
+          "/proposal/" +
+          slug +
+          "?" +
+          params,
+        { redirect: "manual" },
+      );
+      assert.equal(r.status, status);
+      if (message) assert.match(await r.text(), message);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  };
   const blocked = operational();
+  await checkPublicPage(day.starts[2], 409, /Contact the practice/);
   await assert.rejects(prepared(day.starts[2]), /admission_changed/);
   assert.equal(operational(), blocked);
   const peerUser = await newUser(),
@@ -273,6 +303,28 @@ try {
     body: JSON.stringify({ target, after_service: null }),
   });
   assert.ok([401, 403].includes(anon.status));
+  const { SERVICE_ROLE_KEY: localServiceRole } = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "node_modules/supabase/dist/supabase.js",
+        "status",
+        "--workdir",
+        stack,
+        "-o",
+        "json",
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ),
+  );
+  assert.equal((await config(localServiceRole)).status, 403);
+  const serviceDecision = await decide(
+    "review",
+    proposal(0, business("INSTANT")),
+    localServiceRole,
+  );
+  assert.equal(serviceDecision.ok, false);
+  assert.equal(serviceDecision.v.code, "42501");
   transactions(`insert into reserve.users(id) values('${peerUser.id}');
     insert into reserve.memberships(id,tenant_id,user_id,status) values('${member}','${target}','${peerUser.id}','ACTIVE');
     insert into reserve.roles(id,tenant_id,kind,code,display_name) values('${role}','${target}','CUSTOM','admission_manager','Admission manager')`);
@@ -309,6 +361,7 @@ try {
   const unknown = proposal(1, { service: randomUUID(), mode: "INSTANT" });
   deny(await decide("review", unknown), "service_unavailable");
   const foreign = await seed(false);
+  assert.equal((await config(token, foreign.target)).status, 403);
   deny(
     await decide(
       "review",
@@ -373,6 +426,9 @@ try {
     approveClient(f.client);
   }
   await change(override("INSTANT"), peer);
+  const peerSession=uuid(JSON.parse(Buffer.from(peer.split(".")[1],"base64url")).session_id);
+  assert.equal(sql(`delete from auth.sessions where id='${peerSession}' and user_id='${peerUser.id}' and oauth_client_id='${f.client.client_id}' returning id`),peerSession);
+  deny(await decide("receipt", admin, peer), "unauthorized");
   const cfg = await configValue(),
     d = await offer(cfg.business.revision, override("STAFF_ONLY"));
   for (const [table, verb] of [
@@ -396,6 +452,7 @@ try {
   const start = day.starts.at(-1),
     legit = await prepared(start),
     changeFirst = await offer(cfg.business.revision, override("STAFF_ONLY"));
+  await checkPublicPage(start, 303);
   const [receipt, changed] = await hold(
     new pg.Client({
       ...dayConnection(stack),
@@ -452,6 +509,7 @@ try {
     () => writer.commit(slug, pending),
   );
   assert.equal(denied.reason, "admission_changed");
+  await checkPublicPage(day.starts.at(-3), 409, /temporarily suspended/);
   assert.equal(operational(), prior);
   assert.deepEqual(
     await writer.recover(slug, legit.key, legit.secret),
@@ -475,6 +533,13 @@ try {
   for (const mode of ["APPROVAL_REQUIRED", "STAFF_ONLY"]) {
     await change(override(mode));
     assert.equal((await writer.admission(q)).effective, mode);
+    await checkPublicPage(
+      day.starts.at(-3),
+      409,
+      mode === "APPROVAL_REQUIRED"
+        ? /Public requests are not yet available/
+        : /Contact the practice/,
+    );
     await assert.rejects(prepared(day.starts.at(-3)), /admission_changed/);
     assert.equal(operational(), prior);
   }
