@@ -1,3 +1,9 @@
+import { BookingRequirements, CaptureSummary } from "./booking-requirements";
+import {
+  assistedProof,
+  type BookingForm,
+  type AssistedCapture,
+} from "../../lib/assisted-booking";
 import { RegisterCustomer } from "./register-customer";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -20,9 +26,15 @@ type Step =
   | "service"
   | "location"
   | "practitioner"
+  | "requirements"
   | "time"
   | "review";
-const emptyDay = { starts: [] as number[], timezone: "", date: "" };
+const emptyDay = {
+  starts: [] as number[],
+  timezone: "",
+  date: "",
+  form: undefined as BookingForm | undefined,
+};
 function clock(ms: number, zone: string) {
   return new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium",
@@ -57,6 +69,8 @@ export function CreateAppointment({
   const [day, setDay] = useState(emptyDay),
     [start, setStart] = useState(""),
     [offer, setOffer] = useState<CreationReview | null>(null);
+  const [capture, setCapture] = useState<AssistedCapture | null>(null),
+    [recoveryForm, setRecoveryForm] = useState<BookingForm | null>(null);
   const [receipt, setReceipt] = useState<CreationReceipt | null>(null),
     [pending, setPending] = useState<CreationDecision[]>([]);
   const [ready, setReady] = useState(false),
@@ -125,7 +139,8 @@ export function CreateAppointment({
     };
   }, [request, receipt, tenant.id, caps]);
   const [registering, setRegistering] = useState(false);
-  const canSelect = caps.includes("appointments.create") &&
+  const canSelect =
+    caps.includes("appointments.create") &&
     ["customers.read_all", "services.read", "staff.read"].every((c) =>
       caps.includes(c),
     ) &&
@@ -150,6 +165,8 @@ export function CreateAppointment({
     setMore(false);
     setSearched(false);
     setOffer(null);
+    setCapture(null);
+    setRecoveryForm(null);
     setStart("");
     setDay(emptyDay);
     setMessage("");
@@ -195,7 +212,7 @@ export function CreateAppointment({
     );
   }
   function choose(row: BookingChoice) {
-    if (step === "time" || step === "review") return;
+    if (step === "time" || step === "review" || step === "requirements") return;
     const next = { ...selected, [step]: row.id };
     select(next);
     clearRead();
@@ -220,7 +237,8 @@ export function CreateAppointment({
   }
   async function submit(
     d: CreationDecision,
-    kind: "new" | "receipt" | "retry",
+    kind: "new" | "receipt" | "retry" | "close-expired",
+    supplied?: AssistedCapture,
   ) {
     if (writing.current) return;
     writing.current = true;
@@ -247,13 +265,32 @@ export function CreateAppointment({
         throw Error("storage");
       persisted = true;
       setPending(saved);
-      const v = await post<{ recorded?: boolean }>(
-        kind === "receipt" ? "receipt" : "commit",
-        d,
+      const v = await post<{ recorded?: boolean; expired?: boolean }>(
+        kind === "receipt" || kind === "close-expired" ? kind : "commit",
+        supplied && kind !== "receipt" ? { ...d, capture: supplied } : d,
       );
       if (!alive.current) return;
+      if (kind === "close-expired" && v.expired === true) {
+        localStorage.removeItem(prefix + d.request_key);
+        setPending(journal());
+        setMiss("");
+        reset();
+        setMessage(
+          "The expired attempt was closed. You can review a new booking.",
+        );
+        return;
+      }
       if (kind === "receipt" && v.recorded === false) {
         setMiss(d.request_key);
+        if (assistedProof.test(d.review)) {
+          const f = await post<BookingForm>("requirements", {
+            customer: d.customer,
+            service: d.service,
+            location: d.location,
+          });
+          if (!alive.current) return;
+          setRecoveryForm(f);
+        }
         setMessage(
           "No receipt was found. Retry this exact booking to resolve it.",
         );
@@ -264,6 +301,8 @@ export function CreateAppointment({
       localStorage.removeItem(prefix + d.request_key);
       setPending(journal());
       setReceipt(confirmed);
+      setCapture(null);
+      setRecoveryForm(null);
       setMiss("");
       setOffer(null);
     } catch (e) {
@@ -272,6 +311,7 @@ export function CreateAppointment({
       if (
         persisted &&
         kind !== "receipt" &&
+        kind !== "close-expired" &&
         Object.hasOwn(creationErrors, reason) &&
         !["access_denied", "idempotency_conflict"].includes(reason)
       ) {
@@ -291,6 +331,21 @@ export function CreateAppointment({
       writing.current = false;
       if (alive.current) setBusy(false);
     }
+  }
+  function review(supplied?: AssistedCapture) {
+    void read<CreationReview>(
+      "review",
+      {
+        ...selected,
+        start_ms: Number(start),
+        ...(supplied ? { capture: supplied } : {}),
+      },
+      (v) => {
+        setCapture(supplied ?? null);
+        setOffer(v);
+        setStep("review");
+      },
+    );
   }
   return (
     <section className="ws-create" aria-label="Operator booking">
@@ -319,10 +374,24 @@ export function CreateAppointment({
           <button onClick={reset}>Start another booking</button>
         </section>
       )}
-      {step==="customer" && !receipt && !pending.length && ready && tenant.status==="ACTIVE" && caps.includes("customers.create") && (
-        <RegisterCustomer subject={subject} tenant={tenant.id} canBook={canSelect} active={registering} setActive={setRegistering}
-          select={id=>{setRegistering(false);choose({id,label:""});}}/>
-      )}
+      {step === "customer" &&
+        !receipt &&
+        !pending.length &&
+        ready &&
+        tenant.status === "ACTIVE" &&
+        caps.includes("customers.create") && (
+          <RegisterCustomer
+            subject={subject}
+            tenant={tenant.id}
+            canBook={canSelect}
+            active={registering}
+            setActive={setRegistering}
+            select={(id) => {
+              setRegistering(false);
+              choose({ id, label: "" });
+            }}
+          />
+        )}
       {pending.length > 0 ? (
         <section>
           <h2>Recover a booking</h2>
@@ -332,7 +401,27 @@ export function CreateAppointment({
               <button disabled={busy} onClick={() => void submit(d, "receipt")}>
                 Check booking receipt
               </button>
-              {miss === d.request_key && (
+              {miss === d.request_key && assistedProof.test(d.review) && (
+                <button
+                  disabled={busy}
+                  onClick={() => void submit(d, "close-expired")}
+                >
+                  Close expired attempt
+                </button>
+              )}
+              {miss === d.request_key &&
+                assistedProof.test(d.review) &&
+                recoveryForm && (
+                  <BookingRequirements
+                    key={d.request_key}
+                    form={recoveryForm}
+                    initial={capture}
+                    busy={busy}
+                    label="Retry exact booking"
+                    submit={(v) => void submit(d, "retry", v)}
+                  />
+                )}
+              {miss === d.request_key && !assistedProof.test(d.review) && (
                 <button disabled={busy} onClick={() => void submit(d, "retry")}>
                   Retry exact booking
                 </button>
@@ -342,13 +431,18 @@ export function CreateAppointment({
         </section>
       ) : !ready || receipt || registering ? null : !canSelect ? (
         <p>
-          Booking requires independent Appointment creation and Customer, Service, Staff and availability permissions.
+          Booking requires independent Appointment creation and Customer,
+          Service, Staff and availability permissions.
         </p>
       ) : (
         <>
           {step === "customer" && (
             <>
-              {suggested && <button disabled={busy} onClick={()=>choose(suggested)}>Book for {suggested.label}</button>}
+              {suggested && (
+                <button disabled={busy} onClick={() => choose(suggested)}>
+                  Book for {suggested.label}
+                </button>
+              )}
               <h2>Find an existing customer</h2>
               <form
                 onSubmit={(e) => {
@@ -472,14 +566,9 @@ export function CreateAppointment({
                     <button
                       disabled={!start || busy}
                       onClick={() =>
-                        void read<CreationReview>(
-                          "review",
-                          { ...selected, start_ms: Number(start) },
-                          (v) => {
-                            setOffer(v);
-                            setStep("review");
-                          },
-                        )
+                        day.form?.items.length
+                          ? setStep("requirements")
+                          : review()
                       }
                     >
                       Review booking
@@ -488,6 +577,22 @@ export function CreateAppointment({
                 ))}
             </>
           )}
+          {step === "requirements" && day.form && (
+            <BookingRequirements
+              form={day.form}
+              initial={capture}
+              busy={busy}
+              submit={review}
+              label="Review appointment"
+            />
+          )}
+          {step === "requirements" &&
+            day.form &&
+            day.form.items.every((item) => !item.required) && (
+              <button disabled={busy} onClick={() => review()}>
+                Continue without optional responses
+              </button>
+            )}
           {step === "review" && offer && (
             <>
               <h2>Review appointment</h2>
@@ -534,6 +639,20 @@ export function CreateAppointment({
                   </div>
                 ))}
               </dl>
+              {capture && day.form && (
+                <>
+                  <CaptureSummary capture={capture} form={day.form} />
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      setOffer(null);
+                      setStep("requirements");
+                    }}
+                  >
+                    Edit responses
+                  </button>
+                </>
+              )}
               <p>This time remains available to others until you confirm.</p>
               <button
                 disabled={busy}
@@ -546,6 +665,7 @@ export function CreateAppointment({
                       request_key: crypto.randomUUID(),
                     },
                     "new",
+                    capture ?? undefined,
                   )
                 }
               >
@@ -555,7 +675,9 @@ export function CreateAppointment({
           )}
           {step !== "customer" && (
             <button disabled={writing.current} onClick={reset}>
-              Change selection
+              {step === "requirements" || capture
+                ? "Discard and change selection"
+                : "Change selection"}
             </button>
           )}
           <a href={workspacePath(tenant.id)}>Exit booking</a>

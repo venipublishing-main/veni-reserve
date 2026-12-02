@@ -28,9 +28,12 @@ export async function creationBrowser({
       ),
     );
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const review = async (surface) => {
+  const review = async (surface, assisted) => {
     await page.goto(path(first, surface));
-    await page.getByRole("main").getByRole("link", { name: "New appointment", exact: true }).click();
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "New appointment", exact: true })
+      .click();
     await page
       .getByLabel("Full name, email, phone or customer ID")
       .fill(customer);
@@ -50,6 +53,7 @@ export async function creationBrowser({
     await button("Find times").click();
     await page.getByLabel(/Available time/).selectOption({ index: 1 });
     await button("Review booking").click();
+    if (assisted) await assisted();
     await page.getByRole("heading", { name: "Review appointment" }).waitFor();
   };
   for (const [name, width, height] of [
@@ -127,6 +131,94 @@ export async function creationBrowser({
       .first()
       .waitFor();
   }
+  const question = randomUUID(),
+    policy = randomUUID();
+  sql(`begin;insert into reserve_internal.booking_form_settings values('${first}',false,'email') on conflict(tenant_id) do update set destination_kind='email';
+    insert into reserve_internal.booking_form_items(tenant_id,id,family,customer_visible) values('${first}','${question}','question',true),('${first}','${policy}','policy',true);
+    insert into reserve_internal.booking_form_revisions(tenant_id,item_id,revision,family,service_id,kind,wording,required)
+    values('${first}','${question}',1,'question','${service}','short_text','Arrival instruction',true),
+    ('${first}','${policy}',1,'policy','${service}','booking_terms','Read the booking terms',true);
+    update reserve_internal.booking_form_items set published_revision=1 where tenant_id='${first}' and id in ('${question}','${policy}');
+    insert into reserve_internal.assisted_capture_policy values('${first}','booking_terms','telephone');commit`);
+  const fill = async () => {
+    await page.getByLabel("Capture channel").selectOption("telephone");
+    await page
+      .getByLabel("Booking email address")
+      .fill("arrival@example.invalid");
+    await page.getByLabel(/Arrival instruction/).fill("Use the north door");
+    const choice = page.getByLabel(/Read the booking terms/);
+    assert.equal(await choice.inputValue(), "");
+    await choice.selectOption("true");
+  };
+  for (const [name, width, height] of [
+    ["desktop", 1280, 860],
+    ["tablet", 768, 1024],
+    ["mobile", 390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await review("calendar", async () => {
+      await fill();
+      await page.screenshot({
+        path: join(out, "assisted-" + name + ".png"),
+        fullPage: true,
+      });
+      assert.ok(
+        await page.evaluate(
+          () =>
+            globalThis.document.documentElement.scrollWidth <=
+            globalThis.innerWidth,
+        ),
+      );
+      await button("Review appointment").click();
+    });
+    await page.getByText("Use the north door", { exact: true }).waitFor();
+    if (name !== "mobile")
+      await page.getByRole("link", { name: "Exit booking" }).click();
+  }
+  await page.route(endpoint, (r) => r.abort("failed"), { times: 1 });
+  await button("Confirm booking").click();
+  await button("Check booking receipt").waitFor();
+  const journal = await page.evaluate(() =>
+    JSON.stringify(globalThis.localStorage),
+  );
+  for (const secret of [
+    "arrival@example.invalid",
+    "Use the north door",
+    "telephone",
+    question,
+    policy,
+  ])
+    assert.ok(!journal.includes(secret));
+  await page.reload();
+  await button("Check booking receipt").click();
+  await fill();
+  await page.route(
+    endpoint,
+    async (r) => {
+      const response = await r.fetch();
+      assert.equal(response.status(), 200, await response.text());
+      await r.abort("failed");
+    },
+    { times: 1 },
+  );
+  await button("Retry exact booking").click();
+  await page
+    .getByText("Booking outcome is unconfirmed.", { exact: false })
+    .waitFor();
+  await authenticate(page, b);
+  await page.goto(path(second, "booking"));
+  assert.equal(await button("Check booking receipt").count(), 0);
+  await authenticate(page, a);
+  await page.goto(path(first, "booking"));
+  await button("Check booking receipt").click();
+  await page.getByRole("heading", { name: "Appointment booked" }).waitFor();
+  assert.equal(count(), 2);
+  sql(
+    `update reserve_internal.booking_form_items set archived=true where tenant_id='${first}' and id in ('${question}','${policy}')`,
+  );
+  console.log(
+    "PASS responsive assisted capture, exact re-entry after reload, lost response and subject isolation",
+  );
   await page.goto(path(first));
   console.log(
     "PASS responsive operator creation, dismissal, exact lost request/response recovery, account switching, real detail, Today and Calendar",

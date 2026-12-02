@@ -1,3 +1,4 @@
+import { assistedProof } from "./assisted-booking";
 import { tenantIdPattern } from "./workspace-context";
 
 export type CreationAssignment = {
@@ -40,6 +41,9 @@ export type CreationReceipt = {
   start_ms: number;
 };
 export const creationErrors: Record<string, string> = {
+  offer_still_current:
+    "The reviewed booking is still valid. Re-enter the exact responses, or check again after its ten-minute review period.",
+  invalid_input: "Check the booking responses and contact destination.",
   evidence_required:
     "This booking requires answers or consent that the operator workflow cannot collect.",
   offer_changed:
@@ -73,7 +77,8 @@ export function creationDecision(value: unknown): CreationDecision | null {
     ) ||
     !isStart(d.start_ms) ||
     typeof d.review !== "string" ||
-    !/^[0-9]{1,12}\.[0-9a-f]{64}$/.test(d.review)
+    (!/^[0-9]{1,12}\.[0-9a-f]{64}$/.test(d.review) &&
+      !assistedProof.test(d.review))
   )
     return null;
   return d;

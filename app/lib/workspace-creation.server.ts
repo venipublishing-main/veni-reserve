@@ -1,3 +1,4 @@
+import { assistedProof, bookingForm } from "./assisted-booking";
 import { customerRegistration } from "./customer-registration.server";
 import {
   creationDecision,
@@ -24,7 +25,8 @@ export async function workspaceCreation(
   if (!request.headers.get("Content-Type")?.startsWith("application/json"))
     return json({ error: "invalid_input" }, 400);
   const raw = await request.text();
-  if (raw.length > 2048) return json({ error: "invalid_input" }, 400);
+  if (raw.length > (["review", "commit"].includes(op) ? 32768 : 2048))
+    return json({ error: "invalid_input" }, 400);
   let body;
   try {
     body = JSON.parse(raw);
@@ -33,7 +35,8 @@ export async function workspaceCreation(
   }
   if (!body || typeof body !== "object" || Array.isArray(body))
     return json({ error: "invalid_input" }, 400);
-  if (["register-review", "register-receipt", "register"].includes(op)) return customerRegistration(target, op, body, call);
+  if (["register-review", "register-receipt", "register"].includes(op))
+    return customerRegistration(target, op, body, call);
   const fields = (...keys: string[]) =>
     Object.keys(body).length === keys.length &&
     keys.every((k) => Object.hasOwn(body, k));
@@ -51,11 +54,41 @@ export async function workspaceCreation(
     if (status === 400) return json({ error: "invalid_input" }, 400);
     return json({ error: "outcome_unverified" }, 503);
   };
-  if (op === "commit" || op === "receipt") {
-    const d = creationDecision(body);
-    if (!d) return json({ error: "invalid_input" }, 400);
+  if (op === "commit" || op === "receipt" || op === "close-expired") {
+    const { capture, ...decision } = body;
+    const d = creationDecision(decision);
+    if (
+      !d ||
+      (capture !== undefined &&
+        (op === "receipt" || !assistedProof.test(d.review))) ||
+      (op === "commit" && assistedProof.test(d.review) && !record(capture))
+    )
+      return json({ error: "invalid_input" }, 400);
+    if (
+      op === "close-expired" &&
+      (!assistedProof.test(d.review) || capture !== undefined)
+    )
+      return json({ error: "invalid_input" }, 400);
     const invoke = () =>
-      call("commit_creation", { target, ...d, receipt_only: op === "receipt" });
+      call(
+        assistedProof.test(d.review)
+          ? "commit_assisted_creation"
+          : "commit_creation",
+        {
+          target,
+          ...d,
+          receipt_only: op === "receipt",
+          ...(assistedProof.test(d.review) ? { capture: capture ?? null } : {}),
+        },
+      );
+    if (op === "close-expired") {
+      const r = await invoke(),
+        v = await r.json<{ expired?: boolean; message?: string }>();
+      if (!r.ok) return fail(v.message, r.status);
+      if (v.expired === true) return json({ expired: true });
+      const receipt = creationReceipt(v, d);
+      return receipt ? json(receipt) : fail(null, 503);
+    }
     if (op === "receipt") {
       const r = await invoke(),
         v = await r.json<{ message?: string; recorded?: boolean }>();
@@ -79,6 +112,17 @@ export async function workspaceCreation(
           result.reason,
           Object.hasOwn(creationErrors, result.reason) ? 409 : 503,
         );
+  }
+  if (
+    op === "requirements" &&
+    fields("customer", "service", "location") &&
+    ids("customer", "service", "location")
+  ) {
+    const r = await call("creation_requirements", { target, ...body }),
+      v = await r.json<unknown>();
+    if (!r.ok) return fail(record(v) ? v.message : null, r.status);
+    const form = bookingForm(v);
+    return form ? json(form) : fail(null, 503);
   }
   const valid =
     op === "customers"
@@ -110,11 +154,15 @@ export async function workspaceCreation(
               "location",
               "practitioner",
               "start_ms",
+              ...(record(body.capture) ? ["capture"] : []),
             ) &&
             ids("customer", "service", "location", "practitioner") &&
             isStart(body.start_ms);
   if (!valid) return json({ error: "invalid_input" }, 400);
-  const response = await call("creation_" + op, { target, ...body }),
+  const response = await call(
+      op === "review" && body.capture ? "review_booking" : "creation_" + op,
+      { target, ...body },
+    ),
     v = await response.json<unknown>();
   if (!response.ok) return fail(record(v) ? v.message : null, response.status);
   if (op === "choices" || op === "customers") {
@@ -150,7 +198,14 @@ export async function workspaceCreation(
       v.date !== body.on_date
     )
       return fail(null, 503);
-    return json({ starts: v.starts, date: v.date, timezone: v.timezone });
+    const form = v.form === undefined ? undefined : bookingForm(v.form);
+    if (form === null) return fail(null, 503);
+    return json({
+      starts: v.starts,
+      date: v.date,
+      timezone: v.timezone,
+      ...(form ? { form } : {}),
+    });
   }
   const allowed = [
     "service_name",
@@ -174,7 +229,9 @@ export async function workspaceCreation(
     !allowed.every((k) => typeof v[k] === "string") ||
     !minutes.every((k) => Number.isSafeInteger(v[k]) && Number(v[k]) >= 0) ||
     typeof v.review !== "string" ||
-    !/^[0-9]{1,12}\.[0-9a-f]{64}$/.test(v.review)
+    (body.capture
+      ? !assistedProof.test(v.review)
+      : !/^[0-9]{1,12}\.[0-9a-f]{64}$/.test(v.review))
   )
     return fail(null, 503);
   return json(

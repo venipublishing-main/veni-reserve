@@ -106,8 +106,16 @@ export function installCommit() {
   const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
   sql(
     "set reserve.local_catalogue_fixture='reserve_m32_local';\n" +
-      read("./commit.sql").replace("-- VALIDATION_FUNCTIONS", () =>
-        read("./commit-validation.sql"),
+      read("./commit.sql").replace(
+        "-- VALIDATION_FUNCTIONS",
+        () =>
+          read(
+            "../../integration/veni-publishing/supabase/migrations/20261202090000_reserve_assisted_booking.sql",
+          )
+            .split("-- BEGIN shared immutable answer validation")[1]
+            .split("-- END shared immutable answer validation")[0]
+            .replaceAll("reserve_internal.", "reserve_sample.") +
+          read("./commit-validation.sql"),
       ),
   );
   provisionCommitCredential();

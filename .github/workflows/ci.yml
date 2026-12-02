@@ -153,7 +153,8 @@ jobs:
           - {check: workspace-journeys, mode: workspace, project: reserve_m61_local}
           - {check: account-disconnection, mode: disconnect, project: veni_disconnect_1118}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # The complete M3–M6 regression can exceed 40 minutes on a standard runner.
+    timeout-minutes: ${{ matrix.mode == 'complete' && 55 || 40 }}
     env:
       SUPABASE_EXPERIMENTAL_STACK: "0"
       WRANGLER_SEND_METRICS: "false"
@@ -347,15 +348,24 @@ jobs:
       - name: Install Customer contact management after accepted v48
         if: matrix.mode == 'workspace' || matrix.mode == 'complete'
         run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261128113500_reserve_customer_contact_management.sql
-      - name: Verify v49 contact authority, recovery, historical evidence and regression latency
+      - name: Install assisted evidence for operator and browser journeys
+        if: matrix.mode == 'complete' || matrix.mode == 'workspace'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261202090000_reserve_assisted_booking.sql
+      - name: Verify assisted booking, rollback, authority, recovery and latency
         if: matrix.mode == 'through-m42'
         run: |
-          node local/workspace/contact-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
-          node local/workspace/registration-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
-          node local/workspace/contact-public-evidence.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/assisted-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/creation-contention.mjs "$RUNNER_TEMP/reserve-m32" --assisted
       - name: Verify responsive workspace, Reserve and Arcana sessions
         if: matrix.mode == 'workspace'
         run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
+      - name: Retain assisted booking screenshots
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: assisted-booking
+          path: .tmp/workspace-edge/assisted-*.png
+          if-no-files-found: error
       - name: Retain Customer contact review screenshots
         if: matrix.mode == 'workspace'
         uses: actions/upload-artifact@v4

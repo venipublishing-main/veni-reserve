@@ -1,3 +1,6 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import process from "node:process";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
@@ -179,7 +182,10 @@ export async function contactUpgrade({
     contacts: { email: "after@example.invalid", telephone: null },
   };
   const review = await send("review_contacts", correction);
-  await send("correct_contacts", { ...correction, review: review.review });
+  const correctionReceipt = await send("correct_contacts", {
+    ...correction,
+    review: review.review,
+  });
   assert.deepEqual(
     await send("registration_receipt", {
       request_key: key,
@@ -204,5 +210,42 @@ export async function contactUpgrade({
   );
   console.log(
     "PASS populated v49 data, unchanged historical evidence, revision-one profiles, exact function/owner/ACL/policy/membership delta, historical registration and booking receipts and outstanding signed offer",
+  );
+  // Exercise the accepted v49 suites before adoption, retaining this real actor's historical receipts.
+  for (const suite of [
+    "contact-acceptance",
+    "registration-acceptance",
+    "contact-public-evidence",
+    "assisted-upgrade",
+  ]) {
+    const child = spawn(
+      process.execPath,
+      ["local/workspace/" + suite + ".mjs", process.argv[2]],
+      { stdio: "inherit" },
+    );
+    const [code] = await once(child, "close");
+    assert.equal(code, 0, suite + " failed");
+  }
+  assert.deepEqual(await send("create_operator_appointment", legacy), original);
+  assert.deepEqual(
+    await send("commit_creation", { ...saved, receipt_only: true }),
+    receipt,
+  );
+  assert.deepEqual(
+    await send("registration_receipt", {
+      request_key: key,
+      review: reg.review,
+    }),
+    registered,
+  );
+  const corrected = await send("contact_receipt", {
+    customer,
+    expected: 1,
+    request_key: correction.request_key,
+    review: review.review,
+  });
+  assert.deepEqual(corrected, correctionReceipt);
+  console.log(
+    "PASS authenticated recovery of populated v1/v2 creation, registration and correction receipts on v50",
   );
 }
