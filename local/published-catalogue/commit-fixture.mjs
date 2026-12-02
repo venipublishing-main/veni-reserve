@@ -118,7 +118,14 @@ export function installCommit() {
           read("./commit-validation.sql"),
       ),
   );
+  connectAdmission();
   provisionCommitCredential();
+}
+
+// The canonical ledger never references this disposable role.
+export function connectAdmission() {
+  if (sql("select to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is not null and to_regrole('reserve_sample_commit_executor') is not null") === "t")
+    sql("begin; grant reserve_admission_reader to postgres; grant execute on function reserve_internal.booking_admission(uuid,uuid) to reserve_sample_commit_executor; revoke reserve_admission_reader from postgres; commit");
 }
 
 // Called with exclusive creation when the installed fixture has lost only its key.

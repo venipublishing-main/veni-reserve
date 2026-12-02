@@ -46,7 +46,7 @@ const ok = async (r, label) => {
   }
   return r.json();
 };
-let server, client, ownsVars = false;
+let server, client, budgetProxy, ownsVars = false;
 try {
   client = await ok(await auth(clientPath, { method: 'POST', headers: admin,
     body: JSON.stringify({ name: 'Disposable Reserve ' + randomUUID(), redirect_uris: [callback],
@@ -59,8 +59,9 @@ try {
   writeFileSync('.dev.vars', Object.entries(vars).map(([k, v]) => k + '=' + JSON.stringify(v)).join('\n'),
     { flag: 'wx', mode: 0o600 });
   ownsVars = true;
+  if(process.argv.includes('--budget')) budgetProxy=await (await import('./workspace/budget-proxy.mjs')).startBudgetProxy();
   server = spawn(process.execPath, [resolve('node_modules/vite/bin/vite.js'), '--host', '127.0.0.1',
-    '--port', '5193', '--strictPort'], { stdio: 'ignore', windowsHide: true });
+    '--port', '5193', '--strictPort',...(budgetProxy?['--config','local/workspace/budget.vite.config.ts']:[])], { stdio: 'ignore', windowsHide: true,env:{...process.env,RESERVE_TEST_PROXY_PORT:String(budgetProxy?.port??'')} });
   for (let i = 0; i < 90; i++) {
     assert.equal(server.exitCode, null, 'local Worker exited');
     try { if ((await local('/health')).ok) break; } catch { /* Server is starting. */ }
@@ -163,6 +164,7 @@ try {
 } finally {
   if (client?.client_id) sql(`delete from reserve_internal.oauth_clients where client_id='${client.client_id}'`);
   server?.kill();
+  budgetProxy?.close();
   if (ownsVars) unlinkSync('.dev.vars');
   if (client?.client_id) await auth(clientPath + '/' + client.client_id, { method: 'DELETE', headers: admin });
 }

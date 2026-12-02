@@ -362,9 +362,22 @@ jobs:
         run: |
           node local/workspace/assisted-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/creation-contention.mjs "$RUNNER_TEMP/reserve-m32" --assisted
+      - name: Verify populated booking admission upgrade, authority and booking fence
+        if: matrix.mode == 'through-m42'
+        run: node local/workspace/booking-admission-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade
+      - name: Install canonical booking admission candidate
+        if: matrix.mode == 'workspace' || matrix.mode == 'complete'
+        run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261202150858_reserve_booking_admission.sql
       - name: Verify responsive workspace, Reserve and Arcana sessions
         if: matrix.mode == 'workspace'
-        run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge
+        run: node local/shared-workspace-smoke.mjs "$RUNNER_TEMP/reserve-m32" --account-compat --edge --budget
+      - name: Retain responsive admission review screenshots
+        if: matrix.mode == 'workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: booking-admission
+          path: .tmp/workspace-edge/booking-admission-*.png
+          if-no-files-found: error
       - name: Retain capture policy review screenshots
         if: matrix.mode == 'workspace'
         uses: actions/upload-artifact@v4

@@ -10,6 +10,7 @@ export function reviewedRequest(draft, dto, form) {
   const service = dto.services.find((i) => i.id === q.service);
   const location = dto.locations.find((i) => i.id === q.location);
   return {
+    ...(draft.admissionRevision === undefined ? {} : {admission:draft.admissionRevision}),
     version: q.version,
     service: q.service,
     location: q.location,
@@ -47,6 +48,7 @@ export function resultCode(err) {
   if (
     err.code === "P5400" &&
     [
+      "admission_changed",
       "self_only",
       "terms_changed",
       "invalid_input",
@@ -73,6 +75,11 @@ export function bookingTransport(stack) {
   pool.on("error", () => {});
   return {
     close: () => pool.end(),
+    async admission(q) {
+      const {rows}=await pool.query("select reserve_sample.proposal_admission($1,$2,$3,$4,$5,$6) as policy",
+        [q.slug,q.version,q.service,q.location,q.staff??null,q.automatic]);
+      return rows[0].policy;
+    },
     async prepare(slug, p) {
       const actor = randomUUID(),
         key = randomUUID(),
