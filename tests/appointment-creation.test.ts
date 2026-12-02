@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import type { BookingForm } from "../app/lib/assisted-booking";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BookingRequirements } from "../app/features/site/booking-requirements";
+import { describe, expect, it, vi } from "vitest";
 import {
   creationDecision,
   creationReceipt,
@@ -142,6 +146,49 @@ describe("workspace operator creation", () => {
         Response.json({ ...form, items: Array(25).fill(form.items[0]) }),
     );
     expect(bad.status).toBe(503);
+  });
+  it("starts an optional multiple-choice response empty and restores only supplied selections", () => {
+    const form: BookingForm = {
+      version: "a".repeat(64),
+      contact: "email",
+      items: [
+        {
+          id,
+          revision: 1,
+          family: "question",
+          kind: "multiple_choice",
+          required: false,
+          wording: "Arrival arrangements",
+          channels: ["telephone"],
+          rules: { options: [{ id: "desk", label: "Call desk" }] },
+        },
+      ],
+    };
+    const error = vi.spyOn(globalThis.console, "error");
+    try {
+      const render = (selected: string[]) =>
+        renderToStaticMarkup(
+          createElement(BookingRequirements, {
+            form,
+            initial: {
+              version: form.version,
+              channel: "telephone",
+              destination: "",
+              responses: selected.length
+                ? [{ key: "item_" + id + "_1", value: selected }]
+                : [],
+            },
+            busy: false,
+            submit: () => {},
+            label: "Review appointment",
+          }),
+        );
+      expect(render([])).not.toMatch(/<option[^>]*value="desk"[^>]*selected/);
+      expect(render(["desk"])).toMatch(/<option[^>]*value="desk"[^>]*selected/);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
   });
   it("scopes booking access independently of editing and cancellation", () => {
     expect(workspaceRoute("/app/tenants/" + id + "/booking")?.page).toBe(

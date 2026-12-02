@@ -42,4 +42,19 @@ Receipt lookup is read-only and actor-scoped. A matching committed retry returns
 
 The populated rehearsal compares existing operational rows, public evidence, registration/correction history, old receipt recovery and authorization metadata. The assisted suite exercises real OAuth/PostgREST, rollback at three new write boundaries, competing requests and publication withdrawal. The workspace journey captures each viewport and verifies recovery across reload and account switching. The performance suite reports two warmups and 30 measured requests per scenario. The draft PR records commit-specific results.
 
+### Windows loopback measurements
+
+Each scenario used two warmups and 30 measured Auth/PostgREST requests. The public-competition fixture and browser rehearsal ran on a second disposable database during part of this sample. Values are milliseconds. Each scenario completed with zero timeouts and zero retries.
+
+| Scenario | Median | p95 | Maximum |
+| --- | ---: | ---: | ---: |
+| Applicable form discovery | 873 | 1,930 | 1,966 |
+| Validated evidence review | 2,170 | 3,112 | 3,499 |
+| Evidence-bearing commit | 2,746 | 4,045 | 4,681 |
+| Capacity conflict | 2,241 | 3,502 | 3,648 |
+| Exact receipt lookup | 98 | 266 | 387 |
+| No-evidence commit | 2,270 | 3,162 | 3,302 |
+
+An earlier Windows benchmark run received an unclassified HTTP 503. A broad Windows browser rehearsal timed out waiting for an existing Start Service history row. The focused Edge journey subsequently passed all three viewport sizes, lost-request re-entry, lost-response recovery and subject switching. The draft PR links the complete GitHub workspace journey and its screenshots.
+
 Canonical adoption, hosted Account integration, booking admission, abuse protection, commercial disclosure, global Customer identity, manager no-show settings, No Preference scalability, shared-resource and connected-location capacity, same-tenant contention, manual assistive technology and VVB release remain separate decisions. The Windows HTTP 503, correction latency variability and commitment performance remain open investigations. Recommended next bounded milestone is a tenant-authorized review and withdrawal workflow for assisted capture policy, with actor-attributed configuration history.

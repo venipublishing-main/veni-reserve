@@ -173,7 +173,13 @@ export function BookingRequirements({
                           name={k}
                           required={i.required}
                           multiple={i.kind === "multiple_choice"}
-                          defaultValue={Array.isArray(v) ? v : String(v ?? "")}
+                          defaultValue={
+                            i.kind === "multiple_choice"
+                              ? Array.isArray(v)
+                                ? v
+                                : []
+                              : String(v ?? "")
+                          }
                         >
                           {i.kind === "single_choice" && (
                             <option value="">Choose an option</option>
