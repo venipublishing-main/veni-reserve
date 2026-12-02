@@ -1,3 +1,7 @@
+import process from "node:process";
+import { performance } from "node:perf_hooks";
+import { delayCommit } from "./budget-proxy.mjs";
+import { admissionBrowser } from "./booking-admission-browser.mjs";
 import { captureBrowser } from "./capture-browser.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -176,9 +180,17 @@ export async function creationBrowser({
     if (name !== "mobile")
       await page.getByRole("link", { name: "Exit booking" }).click();
   }
-  await page.route(endpoint, (r) => r.abort("failed"), { times: 1 });
+  const budget=process.argv.includes("--budget");
+  const pre=budget?delayCommit("before"):null;
+  if(!budget) await page.route(endpoint, (r) => r.abort("failed"), { times: 1 });
+  const beforeResponse=budget?page.waitForResponse(r=>r.url().endsWith("/creation/commit")):null;
   await button("Confirm booking").click();
   await button("Check booking receipt").waitFor();
+  if(pre){
+    assert.equal((await beforeResponse).status(),503);
+    assert.ok(performance.now()-pre.started>=4800 && performance.now()-pre.started<8200,"actual before-commit deadline");
+    assert.equal(count(),1);
+  }
   const journal = await page.evaluate(() =>
     JSON.stringify(globalThis.localStorage),
   );
@@ -193,7 +205,8 @@ export async function creationBrowser({
   await page.reload();
   await button("Check booking receipt").click();
   await fill();
-  await page.route(
+  const post=budget?delayCommit("after"):null;
+  if(!budget) await page.route(
     endpoint,
     async (r) => {
       const response = await r.fetch();
@@ -206,6 +219,13 @@ export async function creationBrowser({
   await page
     .getByText("Booking outcome is unconfirmed.", { exact: false })
     .waitFor();
+  if(post){
+    assert.ok(post.committed);
+    assert.equal(post.key,pre.key);
+    assert.ok(performance.now()-post.started>=4800 && performance.now()-post.started<8200,"actual lost-response deadline");
+    assert.equal(count(),2);
+    console.log("PASS five-second workspace transport before commit and after durable commit, original key retained");
+  }
   await authenticate(page, b);
   await page.goto(path(second, "booking"));
   assert.equal(await button("Check booking receipt").count(), 0);
@@ -222,6 +242,8 @@ export async function creationBrowser({
   );
   if (sql("select to_regprocedure('public.reserve_capture_configuration(uuid)') is not null")==="t")
     await captureBrowser({page,first,second,path,out,a,b,authenticate});
+  if (sql("select to_regprocedure('public.reserve_admission_configuration(uuid,uuid)') is not null")==="t")
+    await admissionBrowser({page,first,second,path,out,a,b,authenticate});
   await page.goto(path(first));
   console.log(
     "PASS responsive operator creation, dismissal, exact lost request/response recovery, account switching, real detail, Today and Calendar",

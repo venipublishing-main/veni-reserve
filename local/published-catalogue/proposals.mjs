@@ -155,7 +155,7 @@ export function proposals(
       sessions.delete(draft.id);
       return { status: 404 };
     }
-    if (outcome.reason === "requirements_changed") {
+    if (outcome.reason === "requirements_changed" || outcome.reason === "admission_changed") {
       draft.prepared = null;
       draft.step = "questions";
       return location(path);
@@ -414,18 +414,25 @@ export function proposals(
           }
         }
         const { q } = selected;
-        let day, form, dto;
+        let day, form, dto, admission;
         try {
           day = await reader.read(selected);
           form = await reader.form(q);
           dto = await catalogue(key, q);
+          if (writer?.admission) admission = await writer.admission(q);
         } catch {
           discard();
           return fail(503);
         }
-        if (!dto || !validForm(form) || !day) {
+        if (!dto || !validForm(form) || !day || (writer?.admission && !admission)) {
           discard();
           return fail(404);
+        }
+        if (admission && admission.effective !== "INSTANT") {
+          discard();
+          const message = admission.effective === "APPROVAL_REQUIRED" ? "Approval is required. Public requests are not yet available." :
+            admission.effective === "SUSPENDED" ? "Public booking is temporarily suspended." : "Contact the practice to arrange this service.";
+          return send(409, "<!doctype html><html lang=en><title>Booking unavailable</title><main><h1>Booking unavailable</h1><p>"+message+"</p></main></html>");
         }
         if (
           draft &&
@@ -459,8 +466,9 @@ export function proposals(
           res.setHeader("Set-Cookie", cookie(draft.id, 600));
         }
         draft.selected = selected;
+        draft.admissionRevision = admission?.revision;
         const signature = createHash("sha256")
-          .update(JSON.stringify(form))
+          .update(JSON.stringify([form, draft.admissionRevision]))
           .digest("hex");
         const changed = draft.signature && draft.signature !== signature;
         draft.signature = signature;

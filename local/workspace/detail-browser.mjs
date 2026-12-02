@@ -250,8 +250,20 @@ export async function detailBrowser({
 export function seedPublicVisit(txn,t,id) {
   const principal = randomUUID(),
     publicId = randomUUID();
-  txn(`insert into reserve_internal.public_booking_principals(tenant_id,id) values('${t}','${principal}');
+  // These detail/lifecycle fixtures create a synthetic historical visit. Provision
+  // its business explicitly on v52 and use a scoped principal in the same transaction.
+  const current = txn("select to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is not null")==="t";
+  const issue = current ? `insert into reserve_internal.booking_admission_changes(tenant_id,revision,default_mode,suspended,previous,actor_user_id,membership_id,request_key)
+    select '${t}',1,'INSTANT',false,'{"mode":"STAFF_ONLY","suspended":false}',m.user_id,m.id,gen_random_uuid()
+    from reserve.memberships m join reserve.membership_roles mr on mr.membership_id=m.id join reserve.roles r on r.id=mr.role_id
+    where m.tenant_id='${t}' and m.status='ACTIVE' and r.code='owner' and not exists(select from reserve_internal.booking_admission_changes where tenant_id='${t}') limit 1;
+    insert into reserve_internal.public_booking_principals(tenant_id,id,active_transaction,reviewed_service,admission_revision)
+    select tenant_id,'${principal}',pg_current_xact_id(),service_id,(select max(revision) from reserve_internal.booking_admission_changes where tenant_id='${t}')
+    from reserve_internal.appointments where id='${id}'` :
+    `insert into reserve_internal.public_booking_principals(tenant_id,id) values('${t}','${principal}')`;
+  txn(`${issue};
     insert into reserve_internal.appointments(id,tenant_id,booking_ref,staff_id,service_id,location_id,status,confirmation,booking_source,action_source,origin_principal_id,revision,service_name,staff_name,location_name,practitioner_timezone,location_timezone,duration_minutes,buffer_before_minutes,buffer_after_minutes,notice_minutes,horizon_days,grid_minutes,start_ms)
-    select '${publicId}',tenant_id,upper(substr(gen_random_uuid()::text,1,22)),staff_id,service_id,location_id,'SCHEDULED','PENDING','PUBLIC_BOOKING','PUBLIC_BOOKING','${principal}',1,service_name,staff_name,location_name,practitioner_timezone,location_timezone,duration_minutes,buffer_before_minutes,buffer_after_minutes,notice_minutes,horizon_days,grid_minutes,start_ms+864000000 from reserve_internal.appointments where id='${id}'`);
+    select '${publicId}',tenant_id,upper(substr(gen_random_uuid()::text,1,22)),staff_id,service_id,location_id,'SCHEDULED','PENDING','PUBLIC_BOOKING','PUBLIC_BOOKING','${principal}',1,service_name,staff_name,location_name,practitioner_timezone,location_timezone,duration_minutes,buffer_before_minutes,buffer_after_minutes,notice_minutes,horizon_days,grid_minutes,start_ms+864000000 from reserve_internal.appointments where id='${id}';
+    update reserve_internal.public_booking_principals set active_transaction=null where id='${principal}'`);
   return publicId;
 }

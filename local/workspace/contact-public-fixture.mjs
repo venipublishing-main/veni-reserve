@@ -11,6 +11,7 @@ import {
 
 const signature = "text,uuid,uuid,uuid,uuid,boolean";
 const commands = [
+  `reserve_sample.proposal_admission(${signature})`,
   "reserve_sample.prepare_booking(text,uuid,uuid,text,jsonb)",
   "reserve_sample.commit_booking(text,uuid,uuid,text,jsonb,jsonb)",
   "reserve_sample.recover_booking(text,uuid,text)",

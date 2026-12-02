@@ -82,18 +82,45 @@ revoke all on function reserve_sample.submission_time() from public,anon,authent
 grant execute on function reserve_sample.submission_time() to reserve_sample_commit_executor;
 -- VALIDATION_FUNCTIONS
 
+-- Historical rehearsal ledgers predate admission. Once v52 exists this helper
+-- always uses the installed canonical decision and requires an explicit grant.
+create function reserve_sample.admission_for(business uuid,service uuid) returns jsonb
+language plpgsql stable security invoker set search_path='' as $$begin
+  if to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is null then
+    return '{"revision":0,"effective":"INSTANT"}';
+  end if;
+  return reserve_internal.booking_admission(business,service);
+end$$;
+create function reserve_sample.proposal_admission(slug text,version uuid,service uuid,location uuid,staff uuid,automatic boolean) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare business uuid; policy jsonb;
+begin
+  if reserve_sample.catalogue(slug,version,service,location,staff,automatic) is null then return null; end if;
+  select p.tenant_id into strict business from reserve_sample.publication p
+    where p.slug=proposal_admission.slug and p.version=proposal_admission.version;
+  policy:=reserve_sample.admission_for(business,service);
+  return jsonb_build_object('revision',policy->'revision','effective',policy->'effective');
+end$$;
 create function reserve_sample.submission_mac(business uuid,slug text,actor uuid,key uuid,secret text,deadline bigint,p jsonb) returns text
 language sql stable security invoker set search_path='' as $$
  select encode(extensions.hmac(convert_to(jsonb_build_array('public_create_v1',business,slug,actor,key,secret,deadline,p)::text,'UTF8'),s.secret,'sha256'),'hex') from reserve_sample.booking_seal s
 $$;
 create function reserve_sample.prepare_booking(slug text,actor uuid,key uuid,secret text,p jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare business uuid;deadline bigint:=floor(extract(epoch from reserve_sample.submission_time()))+600;
+declare policy jsonb; business uuid;deadline bigint:=floor(extract(epoch from reserve_sample.submission_time()))+600;
 begin
   perform reserve_sample.require_booking(actor is not null and key is not null and secret ~ '^[a-f0-9]{64}$' and octet_length(p::text)<=24576,'invalid_input');
   select tenant_id into business from reserve_sample.publication w where w.slug=prepare_booking.slug and w.version=(p->>'version')::uuid;
   perform reserve_sample.require_booking(business is not null and reserve_sample.catalogue(slug,(p->>'version')::uuid,(p->>'service')::uuid,(p->>'location')::uuid,(p->>'staff')::uuid,p->>'staff' is null) is not null,'authority_unavailable');
-  return jsonb_build_object('business',business,'deadline',deadline,'signature',reserve_sample.submission_mac(business,slug,actor,key,secret,deadline,p));
+  policy:=reserve_sample.admission_for(business,(p->>'service')::uuid);
+  perform reserve_sample.require_booking(policy->>'effective'='INSTANT' and
+    ((policy->>'revision'='0' and not (p ? 'admission')) or p->'admission'=policy->'revision'),'admission_changed');
+  if policy->>'revision'='0' then
+    return jsonb_build_object('business',business,'deadline',deadline,'signature',reserve_sample.submission_mac(business,slug,actor,key,secret,deadline,p));
+  end if;
+  return jsonb_build_object('business',business,'deadline',deadline,'revision',policy->'revision',
+    'signature',reserve_sample.submission_mac(business,slug,actor,key,secret,deadline,jsonb_build_array(p,policy->'revision')));
+
 end$$;
 create function reserve_sample.recover_booking(business_slug text,key uuid,secret text) returns jsonb
 language plpgsql volatile security definer set search_path='' as $$
@@ -124,17 +151,24 @@ begin
     perform reserve_sample.require_booking(prior.credential_hash=cred and prior.slug=slug and prior.recovery_until>reserve_sample.submission_time(),'authority_unavailable');
     perform reserve_sample.require_booking(prior.fingerprint=finger,'idempotency_conflict');return prior.confirmation;
   end if;
-  perform reserve_sample.require_booking(ticket->>'signature'=reserve_sample.submission_mac(target,slug,actor,key,secret,deadline,p)
+  perform reserve_sample.require_booking(ticket ? 'revision' or to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is null,'admission_changed');
+  perform reserve_sample.require_booking(ticket->>'signature'=reserve_sample.submission_mac(target,slug,actor,key,secret,deadline,
+    case when ticket ? 'revision' then jsonb_build_array(p,ticket->'revision') else p end)
     and deadline>extract(epoch from reserve_sample.submission_time()),'authority_unavailable');
   perform set_config('reserve.public_commit_scope','active',true);
-  insert into reserve_internal.public_booking_principals values(target,actor,pg_current_xact_id());
+  if to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is null then
+    insert into reserve_internal.public_booking_principals(tenant_id,id,active_transaction) values(target,actor,pg_current_xact_id());
+  else
+    insert into reserve_internal.public_booking_principals(tenant_id,id,active_transaction,reviewed_service,admission_revision)
+      values(target,actor,pg_current_xact_id(),service,(ticket->>'revision')::int);
+  end if;
   update reserve_internal.operator_booking_gates set generation=generation+1 where tenant_id=target;
   perform reserve_sample.require_booking(found,'source_unavailable');
   perform reserve_sample.require_booking(exists(select from reserve_sample.publication w where w.tenant_id=target and w.slug=commit_booking.slug and w.version=(p->>'version')::uuid),'authority_unavailable');
   dto:=reserve_sample.catalogue(slug,version,service,location,staff,staff is null);
   perform reserve_sample.require_booking(dto is not null,'authority_unavailable');
   form:=reserve_sample.form_context(slug,version,service,location,staff,staff is null);
-  perform reserve_sample.validate_submission(p,form);
+  perform reserve_sample.validate_submission(p-'admission',form);
   a:=reserve_internal.resolve_booking_assignment(target,service,location,start_ms,selection,staff,null);
   perform reserve_sample.require_booking((to_timestamp(start_ms/1000.0) at time zone a.location_timezone)::date::text=p->>'date','invalid_input');
   select i into strict offering from jsonb_array_elements(dto->'services') i where i->>'id'=service::text;
@@ -182,14 +216,14 @@ end$$;
 create constraint trigger confirm_booking_authority after insert on reserve_internal.public_booking_receipts
   deferrable initially deferred for each row execute function reserve_sample.confirm_booking_authority();
 do $$declare f regprocedure;begin
-  foreach f in array array['reserve_sample.confirm_booking_authority()'::regprocedure,'reserve_sample.require_booking(boolean,text)'::regprocedure,'reserve_sample.validate_booking_answers(jsonb,jsonb)'::regprocedure,'reserve_sample.validate_submission(jsonb,jsonb)'::regprocedure,
+  foreach f in array array['reserve_sample.admission_for(uuid,uuid)'::regprocedure,'reserve_sample.proposal_admission(text,uuid,uuid,uuid,uuid,boolean)'::regprocedure,'reserve_sample.confirm_booking_authority()'::regprocedure,'reserve_sample.require_booking(boolean,text)'::regprocedure,'reserve_sample.validate_booking_answers(jsonb,jsonb)'::regprocedure,'reserve_sample.validate_submission(jsonb,jsonb)'::regprocedure,
     'reserve_sample.submission_mac(uuid,text,uuid,uuid,text,bigint,jsonb)'::regprocedure,'reserve_sample.prepare_booking(text,uuid,uuid,text,jsonb)'::regprocedure,
     'reserve_sample.recover_booking(text,uuid,text)'::regprocedure,'reserve_sample.commit_booking(text,uuid,uuid,text,jsonb,jsonb)'::regprocedure] loop
     execute format('alter function %s owner to reserve_sample_commit_executor',f);
     execute format('revoke all on function %s from public,anon,authenticated,service_role',f);
   end loop;
 end$$;
-grant execute on function reserve_sample.prepare_booking(text,uuid,uuid,text,jsonb),reserve_sample.commit_booking(text,uuid,uuid,text,jsonb,jsonb),
+grant execute on function reserve_sample.proposal_admission(text,uuid,uuid,uuid,uuid,boolean),reserve_sample.prepare_booking(text,uuid,uuid,text,jsonb),reserve_sample.commit_booking(text,uuid,uuid,text,jsonb,jsonb),
   reserve_sample.recover_booking(text,uuid,text) to reserve_sample_commit_transport;
 revoke create on schema reserve_sample from reserve_sample_commit_executor;
 revoke reserve_sample_commit_executor,reserve_sample_catalogue_reader,reserve_public_scope_reader,reserve_schedule_executor from postgres;

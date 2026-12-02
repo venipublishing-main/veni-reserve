@@ -451,15 +451,15 @@
 .ws-contacts .contact-remove {display:flex;align-items:center;gap:.5rem;}
 .ws-contacts .contact-remove input {min-height:0;}
 
-.capture-settings { max-width: 48rem; margin-block-start: 2rem; padding: clamp(.75rem, 2vw, 1.25rem); border: 1px solid #c9d6cf; border-radius: .6rem; background: white; overflow-wrap: anywhere; }
-.capture-settings h2 { margin: 0 0 .6rem; }
-.capture-settings h3 { margin: 1rem 0 .5rem; font-weight: 650; }
-.capture-settings p { margin-block: .5rem; }
-.capture-settings td, .capture-settings th[scope="col"] { white-space: nowrap; }
-.capture-settings th:first-child { width: 100%; }
-.capture-settings fieldset { min-width: 0; margin: .65rem 0; border: 1px solid #a4b5ad; border-radius: .4rem; padding: .6rem .9rem; }
-.capture-settings fieldset fieldset { display: flex; flex-wrap: wrap; gap: 1.25rem; }
-.capture-settings label { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
-.capture-settings table { width: 100%; border-collapse: collapse; margin-block: 1rem; }
-.capture-settings td, .capture-settings th { padding: .45rem; text-align: left; border-bottom: 1px solid #afbeb5; }
-.capture-settings button { margin: .25rem .35rem .25rem 0; }
+:is(.capture-settings,.admission-settings) { max-width: 48rem; margin-block-start: 2rem; padding: clamp(.75rem, 2vw, 1.25rem); border: 1px solid #c9d6cf; border-radius: .6rem; background: white; overflow-wrap: anywhere; }
+:is(.capture-settings,.admission-settings) h2 { margin: 0 0 .6rem; }
+:is(.capture-settings,.admission-settings) h3 { margin: 1rem 0 .5rem; font-weight: 650; }
+:is(.capture-settings,.admission-settings) p { margin-block: .5rem; }
+:is(.capture-settings,.admission-settings) td, :is(.capture-settings,.admission-settings) th[scope="col"] { white-space: nowrap; }
+:is(.capture-settings,.admission-settings) th:first-child { width: 100%; }
+:is(.capture-settings,.admission-settings) fieldset { min-width: 0; margin: .65rem 0; border: 1px solid #a4b5ad; border-radius: .4rem; padding: .6rem .9rem; }
+:is(.capture-settings,.admission-settings) fieldset fieldset { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+:is(.capture-settings,.admission-settings) label { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+:is(.capture-settings,.admission-settings) table { width: 100%; border-collapse: collapse; margin-block: 1rem; }
+:is(.capture-settings,.admission-settings) td, :is(.capture-settings,.admission-settings) th { padding: .45rem; text-align: left; border-bottom: 1px solid #afbeb5; }
+:is(.capture-settings,.admission-settings) button { margin: .25rem .35rem .25rem 0; }
