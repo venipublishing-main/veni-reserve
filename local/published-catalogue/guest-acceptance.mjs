@@ -453,7 +453,7 @@ try {
     "1",
   );
   sql(
-    `update reserve_internal.booking_form_items set customer_visible=false where tenant_id='${t}' and id in ('${note}','${terms}')`,
+    `update reserve_internal.booking_form_items set archived=true where tenant_id='${t}' and id in ('${note}','${terms}')`,
   );
   await policy("APPROVAL_REQUIRED");
   resetAttempts();
