@@ -119,13 +119,20 @@ export function installCommit() {
       ),
   );
   connectAdmission();
+  connectGuestIntake();
   provisionCommitCredential();
 }
 
 // The canonical ledger never references this disposable role.
 export function connectAdmission() {
-  if (sql("select to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is not null and to_regrole('reserve_sample_commit_executor') is not null") === "t")
-    sql("begin; grant reserve_admission_reader to postgres; grant execute on function reserve_internal.booking_admission(uuid,uuid) to reserve_sample_commit_executor; revoke reserve_admission_reader from postgres; commit");
+  if (
+    sql(
+      "select to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is not null and to_regrole('reserve_sample_commit_executor') is not null",
+    ) === "t"
+  )
+    sql(
+      "begin; grant reserve_admission_reader to postgres; grant execute on function reserve_internal.booking_admission(uuid,uuid) to reserve_sample_commit_executor; revoke reserve_admission_reader from postgres; commit",
+    );
 }
 
 // Called with exclusive creation when the installed fixture has lost only its key.
@@ -140,5 +147,24 @@ export function provisionCommitCredential(exclusive = false) {
   } catch (error) {
     unlinkSync(path);
     throw error;
+  }
+}
+
+export function connectGuestIntake() {
+  if (
+    sql(
+      "select to_regclass('reserve_internal.booking_requests') is not null and to_regrole('reserve_sample_commit_transport') is not null",
+    ) !== "t"
+  )
+    return;
+  if (
+    sql("select to_regrole('reserve_sample_guest_delivery') is null") === "t"
+  ) {
+    sql(readFileSync(new URL("./guest.sql", import.meta.url), "utf8"));
+    const password = randomBytes(32).toString("hex");
+    sql("alter role reserve_sample_guest_delivery password '" + password + "'");
+    writeFileSync(join(process.argv[2], "guest-delivery-key"), password, {
+      mode: 0o600,
+    });
   }
 }

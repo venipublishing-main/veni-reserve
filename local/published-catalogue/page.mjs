@@ -19,10 +19,15 @@ export const shell = (
   content,
 ) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Reserve</title><link rel="stylesheet" href="/catalogue.css"><script src="/catalogue-history.js" defer></script></head><body>
 <header><span class="mast">Veni Reserve</span><span>Local booking preview</span></header><main>${content}</main></body></html>`;
-export const unavailable = (slug) =>
+export const unavailable = (
+  slug,
+  message = "This business or selection is unavailable.",
+) =>
   shell(
     "Page unavailable",
-    '<section class="empty"><h1>Booking page unavailable</h1><p>This business or selection is unavailable.</p>' +
+    '<section class="empty"><h1>Booking page unavailable</h1><p>' +
+      esc(message) +
+      "</p>" +
       (slug
         ? '<a href="/catalogue/' +
           esc(slug) +
