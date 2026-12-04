@@ -1,3 +1,4 @@
+import { workspaceRequests } from "../lib/reception-requests.server";
 import { workspaceBookingAdmission } from "../lib/booking-admission.server";
 import { workspaceCapturePolicy } from "../lib/capture-policy.server";
 import {workspaceContacts} from "../lib/customer-contacts.server";
@@ -89,6 +90,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
+    if (scoped && parts.length === 5 && parts[3] === "requests")
+      return workspaceRequests(request,parts[2],parts[4],(name,args,budget)=>workspaceRpc(env,session.token,name,args,budget));
     if (scoped && parts.length === 5 && parts[3] === "admission")
       return await workspaceBookingAdmission(request,parts[2],parts[4],(name,args)=>workspaceRpc(env,session.token,name,args));
     if (scoped && parts.length === 5 && parts[3] === "capture-policies")

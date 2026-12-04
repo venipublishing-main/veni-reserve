@@ -463,3 +463,12 @@
 :is(.capture-settings,.admission-settings) table { width: 100%; border-collapse: collapse; margin-block: 1rem; }
 :is(.capture-settings,.admission-settings) td, :is(.capture-settings,.admission-settings) th { padding: .45rem; text-align: left; border-bottom: 1px solid #afbeb5; }
 :is(.capture-settings,.admission-settings) button { margin: .25rem .35rem .25rem 0; }
+
+.reception-requests { max-width: 64rem; overflow-wrap: anywhere; }
+.reception-requests section, .request-list li { margin: 1rem 0; padding: 1rem; border: 1px solid currentColor; border-radius: .45rem; }
+.request-list { list-style: none; padding: 0; }
+.request-list li { display: grid; gap: .35rem; }
+.reception-requests button, .reception-requests select { margin: .35rem; padding: .45rem .7rem; }
+.request-list button { justify-self: start; }
+.request-terms { display: grid; grid-template-columns: minmax(7rem,auto) 1fr; gap: .35rem 1rem; }
+.request-terms dd { margin: 0; }

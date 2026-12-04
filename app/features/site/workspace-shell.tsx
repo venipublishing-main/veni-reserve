@@ -1,3 +1,4 @@
+import {ReceptionRequests} from "./reception-requests";
 import {BookingAdmission} from "./booking-admission";
 import { CapturePolicies } from "./capture-policies";
 import {CustomerContacts} from "./customer-contacts";
@@ -242,7 +243,7 @@ export function WorkspaceShell({
               onChangeCapture={(e) => {
                 const el = e.target as HTMLInputElement;
                 const form = el.closest("form");
-                if (form && page !== "booking" && page !== "clients") {
+                if (form && page !== "booking" && page !== "clients" && page !== "requests") {
                   form.dataset.resource =
                     "/api/workspace/tenants/" +
                     tenant?.id +
@@ -264,6 +265,8 @@ export function WorkspaceShell({
                   tenant={tenant}
                   id={appointment}
                 />
+              ) : tenant && page === "requests" ? (
+                <ReceptionRequests key={JSON.stringify([subject,tenant.id,tenant.capabilities])} subject={subject} tenant={tenant}/>
               ) : tenant && page === "clients" ? (
                 <CustomerContacts key={JSON.stringify([subject,tenant.id,tenant.capabilities])} tenant={tenant} subject={subject}/>
               ) : tenant && page === "booking" ? (
@@ -340,7 +343,7 @@ export function WorkspaceShell({
           </main>
         </div>
         <nav className="ws-mobile" aria-label="Primary mobile navigation">
-          {scoped.filter((d) => d.group === "Operate" && d.id !== "booking").map(navItem)}
+          {scoped.filter((d) => d.group === "Operate" && !["booking","requests"].includes(d.id)).map(navItem)}
           <button
             aria-expanded={drawer}
             aria-controls="ws-navigation"
