@@ -16,6 +16,7 @@ export async function guestBrowser({
   policy,
   resetAttempts,
   mailbox,
+  count,
   deliver,
 }) {
   const { chromium } = createRequire(resolve(".tmp/edge/package.json"))(
@@ -29,9 +30,10 @@ export async function guestBrowser({
   mkdirSync(out, { recursive: true });
   const key = readFileSync(keyFile, "utf8").trim();
   try {
-    for (const [device, width, height] of [
-      ["desktop", 1280, 860],
-      ["mobile", 390, 844],
+    for (const [device, width, height, recoverAfterLoss] of [
+      ["desktop", 1280, 860, false],
+      ["desktop", 1280, 860, true],
+      ["mobile", 390, 844, true],
     ]) {
       const request = device === "desktop";
       if (!request) await policy("INSTANT");
@@ -40,7 +42,7 @@ export async function guestBrowser({
         page = await ctx.newPage(),
         errors = [];
       page.on("pageerror", () => errors.push("page error"));
-      let drop = !request;
+      let drop = recoverAfterLoss;
       const open = (port) =>
         listen(
           key,
@@ -79,7 +81,8 @@ export async function guestBrowser({
         });
       };
       try {
-        const email = device + "@example.invalid",
+        const email =
+            device + (recoverAfterLoss ? "-loss" : "") + "@example.invalid",
           start = day.starts.at(-2);
         const params = new URLSearchParams({
           version: q.version,
@@ -95,6 +98,10 @@ export async function guestBrowser({
         await page.getByLabel("Booking email").fill(email);
         await button("Continue to questions").click();
         await button("Send verification code").click();
+        assert.ok(
+          mailbox.has(email),
+          "protected send must reach the injected delivery adapter",
+        );
         await page.getByLabel("Verification code", { exact: true }).waitFor();
         await snap("verify");
         await page
@@ -107,12 +114,29 @@ export async function guestBrowser({
         );
         await submit.waitFor();
         if (request) {
-          // Simulate a confirmed submit that never reached the original worker.
+          const total = count("booking_requests"),
+            appointments = count("appointments");
+          const original = (await ctx.cookies()).find(
+            (c) => c.name === "reserve_recovery",
+          );
+          assert.ok(original?.httpOnly && original.sameSite === "Strict");
+          if (recoverAfterLoss) {
+            await submit.click();
+            assert.equal(drop, false);
+          }
           await close();
           server = await open(port);
           await page.goto(origin + path);
-          await button("Retry reviewed submission").click();
+          if (!recoverAfterLoss)
+            await button("Retry reviewed submission").click();
           await page.getByText("Status: PENDING", { exact: true }).waitFor();
+          assert.ok(
+            (await ctx.cookies()).some(
+              (c) => c.name === original.name && c.value === original.value,
+            ),
+          );
+          assert.equal(count("booking_requests"), total + 1);
+          assert.equal(count("appointments"), appointments);
           await snap("pending");
           await page.getByLabel("I want to withdraw this request").check();
           await button("Withdraw booking request").click();

@@ -200,6 +200,21 @@ try {
   await second.issue(related, identity(), "default@example.invalid", "INSTANT");
   assert.equal(mailbox.has("default@example.invalid"), false);
   assert.equal(count("guest_challenges"), beforeIssue);
+  // More live workers than delivery slots must be able to issue sequentially
+  // without depending on an idle-pool timeout.
+  const third = bookingTransport(stack, deliver);
+  try {
+    for (const [i, worker] of [writer, second, third].entries()) {
+      const address = "sequence-" + i + "@example.invalid";
+      await worker.issue(q, identity(), address, kind);
+      assert.ok(
+        mailbox.has(address),
+        "sequential delivery from independent worker",
+      );
+    }
+  } finally {
+    await third.close();
+  }
   const challenge = await writer.issue(q, fresh, email, kind);
   assert.equal(
     await second.verify(

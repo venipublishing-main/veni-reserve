@@ -14,6 +14,8 @@ export function guestTransport(stack, pool, base, deliver) {
     user: "reserve_sample_guest_delivery",
     password: readFileSync(join(stack, "guest-delivery-key"), "utf8").trim(),
     max: 2,
+    // Two delivery sessions are shared by every worker. Release each after its command.
+    maxUses: 1,
     connectionTimeoutMillis: 800,
   });
   delivery.on("error", () => {});
