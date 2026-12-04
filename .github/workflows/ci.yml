@@ -367,7 +367,17 @@ jobs:
         run: node local/workspace/booking-admission-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade
       - name: Verify v53 protected guest intake and public transaction compatibility
         if: matrix.mode == 'through-m42'
-        run: node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade --browser
+        run: node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade --browser --retain-reception-fixture
+      - name: Rehearse populated v54 reception decisions, rollback, competition and browser recovery
+        if: matrix.mode == 'through-m42'
+        run: node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade --browser --verify-v52
+      - name: Retain responsive reception decisions and recovery evidence
+        if: matrix.mode == 'through-m42'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reception-decisions
+          path: .tmp/request-evidence/
+          if-no-files-found: error
       - name: Retain protected public journey evidence
         if: matrix.mode == 'through-m42'
         uses: actions/upload-artifact@v4
@@ -507,6 +517,15 @@ jobs:
           pnpm exec supabase db reset --local --workdir "$RUNNER_TEMP/reserve-m32"
           test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(*) from supabase_migrations.schema_migrations')" = '53'
           node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --quick
+      - name: Rehearse clean v54, measure reception decisions and compare protected booking paths
+        if: matrix.mode == 'complete'
+        run: |
+          cp integration/veni-publishing/supabase/migrations/20261204135308_reserve_reception_decisions.sql "$RUNNER_TEMP/reserve-m32/supabase/migrations/"
+          pnpm exec supabase db reset --local --workdir "$RUNNER_TEMP/reserve-m32"
+          test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(distinct version) from supabase_migrations.schema_migrations')" = '54'
+          node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --bench
+          node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()

@@ -24,6 +24,7 @@ type Destination = {
   staged?: boolean;
 };
 export const destinations: Destination[] = [
+  {id:"requests",label:"Booking requests",group:"Operate",any:["requests.list","requests.read"]},
   { id:"booking",label:"New appointment",group:"Operate",any:["appointments.create","customers.create"] },
   {
     id: "today",
@@ -118,7 +119,7 @@ export const destinations: Destination[] = [
 ];
 export function permitted(t: WorkspaceTenant, d: Destination) {
   return (
-    (!["clients","booking"].includes(d.id) || t.status==="ACTIVE") && t.capabilities.includes("tenant.read") &&
+    (!["clients","booking","requests"].includes(d.id) || t.status==="ACTIVE") && t.capabilities.includes("tenant.read") &&
     (d.all ?? []).every((c) => t.capabilities.includes(c)) &&
     (!d.any || d.any.some((c) => t.capabilities.includes(c)))
   );

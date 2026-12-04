@@ -1,4 +1,4 @@
-import { setTimeout,clearTimeout } from "node:timers";
+import { setTimeout, clearTimeout } from "node:timers";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -13,8 +13,14 @@ export function delayCommit(side) {
   armed = sample;
   return sample;
 }
-export async function startBudgetProxy() {
-  const path = "/rest/v1/rpc/reserve_commit_assisted_creation";
+export async function startBudgetProxy(
+  provider = "http://127.0.0.1:56321",
+  decision = false,
+) {
+  assert.match(provider, /^http:\/\/127\.0\.0\.1:\d+$/);
+  const path = decision
+    ? "/rest/v1/rpc/reserve_request_decision"
+    : "/rest/v1/rpc/reserve_commit_assisted_creation";
   const server = createServer(async (req, res) => {
     if (req.method !== "POST" || req.url !== path) {
       res.writeHead(404).end();
@@ -25,10 +31,16 @@ export async function startBudgetProxy() {
       for await (const p of req) parts.push(p);
       const body = Buffer.concat(parts),
         args = JSON.parse(body);
-      const sample = args.capture && args.receipt_only === false ? armed : null;
+      const sample = (
+        decision
+          ? args.action === "commit"
+          : args.capture && args.receipt_only === false
+      )
+        ? armed
+        : null;
       if (sample) {
         armed = null;
-        sample.key = args.request_key;
+        sample.key = decision ? args.operation : args.request_key;
         sample.started = performance.now();
       }
       function withhold() {
@@ -42,7 +54,7 @@ export async function startBudgetProxy() {
         withhold();
         return;
       }
-      const upstream = await globalThis.fetch("http://127.0.0.1:56321" + path, {
+      const upstream = await globalThis.fetch(provider + path, {
         method: "POST",
         body,
         headers: {

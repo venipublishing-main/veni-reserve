@@ -79,8 +79,8 @@ export function useWorkspaceDocument(
     const path = String(input),
       state = life.current,
       operation = path.slice(prefix.length),
-      reviewedResource = path.startsWith(prefix) && /^(?:contacts|creation|capture-policies|admission)\//.test(operation),
-      write = (init.method ?? "GET") !== "GET" && (!reviewedResource || ["contacts/commit","creation/commit","creation/register","capture-policies/commit","admission/commit"].includes(operation));
+      reviewedResource = path.startsWith(prefix) && /^(?:contacts|creation|capture-policies|admission|requests)\//.test(operation),
+      write = (init.method ?? "GET") !== "GET" && (!reviewedResource || ["contacts/commit","creation/commit","creation/register","capture-policies/commit","admission/commit","requests/commit"].includes(operation));
     const scoped = !!tenant && path.startsWith(prefix);
     if (
       state.retired ||

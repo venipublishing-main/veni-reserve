@@ -13,11 +13,12 @@ export function workspaceRpc(
   token: string,
   name: string,
   body: object = {},
+  timeoutMs = 5000,
 ) {
   return fetch(env.SUPABASE_URL + "/rest/v1/rpc/reserve_" + name, {
     method: "POST",
     redirect: "manual",
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       apikey: env.SUPABASE_PUBLISHABLE_KEY!,
       Authorization: "Bearer " + token,

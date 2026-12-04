@@ -1,0 +1,134 @@
+{
+  "functions": {
+    "removed": [
+      "reserve_internal.enforce_public_admission()|reserve_admission_reader",
+      "reserve_internal.guard_appointment()|postgres",
+      "reserve_internal.guest_begin(uuid, text, uuid, uuid, text, jsonb, text, uuid, jsonb)|reserve_guest_executor",
+      "reserve_internal.guest_receipt(text, uuid, text, integer, jsonb)|reserve_guest_executor",
+      "reserve_internal.require_guest_operation()|reserve_guest_executor",
+      "reserve_internal.workspace_context(uuid)|reserve_workspace_reader"
+    ],
+    "added": [
+      "public.reserve_request_decision(uuid, uuid, integer, text, text, uuid, text, text)|postgres",
+      "public.reserve_request_detail(uuid, uuid)|postgres",
+      "public.reserve_request_queue(uuid, text, timestamp with time zone, uuid)|postgres",
+      "reserve_internal.check_request_offer(reserve_internal.guest_operations, reserve_internal.booking_requests)|reserve_request_executor",
+      "reserve_internal.confirm_request_terminal()|reserve_request_executor",
+      "reserve_internal.conversion_matches(uuid, uuid, uuid, integer, uuid, uuid, bigint)|reserve_request_executor",
+      "reserve_internal.enforce_public_admission()|reserve_admission_reader",
+      "reserve_internal.guard_appointment()|postgres",
+      "reserve_internal.guest_begin(uuid, text, uuid, uuid, text, jsonb, text, uuid, jsonb)|reserve_guest_executor",
+      "reserve_internal.guest_limits(uuid, bytea, bytea, bytea, boolean, uuid, timestamp with time zone)|reserve_guest_executor",
+      "reserve_internal.guest_receipt(text, uuid, text, integer, jsonb)|reserve_guest_executor",
+      "reserve_internal.request_allowed(uuid, text)|reserve_request_executor",
+      "reserve_internal.request_assignment(uuid, uuid, uuid, uuid, bigint)|reserve_booking_executor",
+      "reserve_internal.request_decision(uuid, uuid, integer, text, text, uuid, text, text)|reserve_request_executor",
+      "reserve_internal.request_detail(uuid, uuid)|reserve_request_executor",
+      "reserve_internal.request_public_context(uuid, text, uuid, uuid, uuid, uuid)|postgres",
+      "reserve_internal.request_queue(uuid, text, timestamp with time zone, uuid)|reserve_request_executor",
+      "reserve_internal.request_stamp(jsonb)|reserve_booking_executor",
+      "reserve_internal.require_guest_operation()|reserve_guest_executor",
+      "reserve_internal.workspace_context(uuid)|reserve_workspace_reader"
+    ]
+  },
+  "execute": {
+    "removed": [],
+    "added": [
+      "public.reserve_request_decision(uuid, uuid, integer, text, text, uuid, text, text)|authenticated|EXECUTE|f",
+      "public.reserve_request_detail(uuid, uuid)|authenticated|EXECUTE|f",
+      "public.reserve_request_queue(uuid, text, timestamp with time zone, uuid)|authenticated|EXECUTE|f",
+      "reserve_internal.booking_admission(uuid, uuid)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.consumes_capacity(reserve_internal.appointment_status)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.conversion_matches(uuid, uuid, uuid, integer, uuid, uuid, bigint)|reserve_admission_reader|EXECUTE|f",
+      "reserve_internal.conversion_matches(uuid, uuid, uuid, integer, uuid, uuid, bigint)|reserve_guest_executor|EXECUTE|f",
+      "reserve_internal.current_membership_id(uuid)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.guest_limits(uuid, bytea, bytea, bytea, boolean, uuid, timestamp with time zone)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.guest_time()|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.has_capability(uuid, text)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.new_unverified_customer(uuid, text, text, text, text)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.request_assignment(uuid, uuid, uuid, uuid, bigint)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.request_decision(uuid, uuid, integer, text, text, uuid, text, text)|authenticated|EXECUTE|f",
+      "reserve_internal.request_detail(uuid, uuid)|authenticated|EXECUTE|f",
+      "reserve_internal.request_public_context(uuid, text, uuid, uuid, uuid, uuid)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.request_queue(uuid, text, timestamp with time zone, uuid)|authenticated|EXECUTE|f",
+      "reserve_internal.request_stamp(jsonb)|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.schedule_actor()|reserve_request_executor|EXECUTE|f",
+      "reserve_internal.tenant_access_enabled(uuid)|reserve_request_executor|EXECUTE|f"
+    ]
+  },
+  "grants": {
+    "removed": [],
+    "added": [
+      "reserve_internal.appointment_history|reserve_request_executor|INSERT|f",
+      "reserve_internal.appointment_outbox|reserve_request_executor|INSERT|f",
+      "reserve_internal.appointments|reserve_request_executor|INSERT|f",
+      "reserve_internal.booking_answers|reserve_request_executor|INSERT|f",
+      "reserve_internal.booking_consent_evidence|reserve_request_executor|INSERT|f",
+      "reserve_internal.booking_participants|reserve_request_executor|INSERT|f",
+      "reserve_internal.booking_people_context|reserve_request_executor|INSERT|f",
+      "reserve_internal.booking_request_events|reserve_request_executor|INSERT|f",
+      "reserve_internal.booking_request_events|reserve_request_executor|SELECT|f",
+      "reserve_internal.booking_requests|reserve_request_executor|SELECT|f",
+      "reserve_internal.customer_profiles|reserve_request_executor|INSERT|f",
+      "reserve_internal.customers|reserve_request_executor|INSERT|f",
+      "reserve_internal.guest_operations|reserve_request_executor|SELECT|f",
+      "reserve_internal.operator_booking_gates|reserve_request_executor|SELECT|f",
+      "reserve_internal.public_booking_principals|reserve_request_executor|INSERT|f",
+      "reserve_internal.request_decisions|reserve_guest_executor|SELECT|f",
+      "reserve_internal.request_decisions|reserve_request_executor|INSERT|f",
+      "reserve_internal.request_decisions|reserve_request_executor|SELECT|f"
+    ]
+  },
+  "columns": {
+    "removed": [],
+    "added": [
+      "reserve.tenants.id|reserve_request_executor|SELECT|f",
+      "reserve.tenants.status|reserve_request_executor|SELECT|f",
+      "reserve_internal.booking_requests.expires|reserve_request_executor|UPDATE|f",
+      "reserve_internal.customers.id|reserve_request_executor|SELECT|f",
+      "reserve_internal.customers.tenant_id|reserve_request_executor|SELECT|f",
+      "reserve_internal.operator_booking_gates.generation|reserve_request_executor|UPDATE|f"
+    ]
+  },
+  "schemas": {
+    "removed": [],
+    "added": [
+      "extensions|reserve_request_executor|USAGE|f",
+      "reserve_internal|reserve_request_executor|USAGE|f",
+      "reserve|reserve_request_executor|USAGE|f"
+    ]
+  },
+  "policies": {
+    "removed": [],
+    "added": [
+      "reserve.tenants|request_active_tenant|r|t|reserve_request_executor|a809f5274b60bba5f8fd9beb200ccbce",
+      "reserve_internal.appointment_history|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.appointment_outbox|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.appointments|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.booking_answers|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.booking_consent_evidence|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.booking_participants|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.booking_people_context|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.booking_request_events|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.booking_request_events|reception_read|r|t|reserve_request_executor|cb8974ffab61b2509554e4661120cf14",
+      "reserve_internal.booking_requests|reception_lock|w|t|reserve_request_executor|1a1489e1e070de2af1bdc4212f201719",
+      "reserve_internal.booking_requests|reception_read|r|t|reserve_request_executor|cb8974ffab61b2509554e4661120cf14",
+      "reserve_internal.customer_profiles|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.customers|reception_customer|r|t|reserve_request_executor|cb8974ffab61b2509554e4661120cf14",
+      "reserve_internal.customers|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.guest_operations|reception_read|r|t|reserve_request_executor|cb8974ffab61b2509554e4661120cf14",
+      "reserve_internal.operator_booking_gates|reception_fence|w|t|reserve_request_executor|965d6d62ff6b69f2e46e1021c056d2f4",
+      "reserve_internal.operator_booking_gates|reception_read|r|t|reserve_request_executor|cb8974ffab61b2509554e4661120cf14",
+      "reserve_internal.public_booking_principals|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.request_decisions|ledger_quota_link|r|t|reserve_guest_executor|cb8974ffab61b2509554e4661120cf14",
+      "reserve_internal.request_decisions|reception_insert|a|t|reserve_request_executor|793caab535d9a10cda42781b7aa76de5",
+      "reserve_internal.request_decisions|reception_read|r|t|reserve_request_executor|cb8974ffab61b2509554e4661120cf14"
+    ]
+  },
+  "memberships": {
+    "removed": [],
+    "added": [
+      "reserve_request_executor|postgres|supabase_admin|t|f|f"
+    ]
+  }
+}
