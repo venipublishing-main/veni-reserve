@@ -14,6 +14,7 @@ import { decision, withdrawDecision } from "../published-catalogue/fixture.mjs";
 
 export async function requestBoundaries({
   f,
+  q,
   t,
   submit,
   args,
@@ -164,15 +165,23 @@ export async function requestBoundaries({
       "assignment_changed",
     ],
   ]) {
+    // The catalogue fixture withdraws publication on every edit. Reinstall the same
+    // synthetic generation to exercise independent protection against adapter drift.
+    const publish = () =>
+      txn(`insert into reserve_sample.publication(tenant_id,slug,version,profile_revision)
+      select tenant_id,'${q.slug}','${q.version}',revision from reserve_internal.tenant_business_settings where tenant_id='${t}'`);
     const update = (value) =>
       txn(
         `update reserve_internal.${table} set ${column}=${value} where tenant_id='${t}' and id='${id}'`,
       );
     update(updated);
     try {
+      await fail(await commit(reviewed), ["publication_unavailable"]);
+      publish();
       await fail(await commit(reviewed), [message]);
     } finally {
       update(originalValue);
+      publish();
     }
   }
   txn(`insert into reserve_internal.booking_form_revisions values('${t}','${note}','question',2,null,null,'short_text','Changed wording',true,'{}');

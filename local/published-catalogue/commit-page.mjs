@@ -37,7 +37,7 @@ export function confirmPage(r, slug, credential, unavailable = false) {
       r.state === "PENDING" && credential
         ? `<form method="post" action="/proposal/${esc(slug)}"><input type="hidden" name="nonce" value="${repeatToken(credential.secret, slug, "withdraw:1")}"><input type="hidden" name="revision" value="1"><label><input type="checkbox" required name="confirmed" value="yes">I want to withdraw this request</label><button name="action" value="withdraw">Withdraw booking request</button></form>`
         : "";
-    const outcome = r.state==="ACCEPTED" ? "Appointment confirmed · "+esc(r.appointment_reference)
+    const outcome = r.state==="ACCEPTED" ? "Appointment created · "+esc(r.appointment_reference)
       : r.state==="PENDING" ? "The requested time is not reserved."
       : "This request is closed. No appointment was created from it.";
     return shell(

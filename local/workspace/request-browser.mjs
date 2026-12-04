@@ -196,6 +196,21 @@ export async function requestBrowser({
       assert.equal((await response).status(), 503);
       assert.ok(performance.now() - sample.started >= 4800);
       assert.equal(!!sample.committed, device !== "mobile");
+      const envelopes = await page.evaluate(() =>
+        Object.keys(globalThis.localStorage)
+          .filter((k) => k.startsWith("reserve.request-decision."))
+          .map((k) => JSON.parse(globalThis.localStorage.getItem(k))),
+      );
+      assert.equal(envelopes.length, 1);
+      assert.deepEqual(Object.keys(envelopes[0]).sort(), [
+        "decision",
+        "expected",
+        "operation",
+        "reason",
+        "request_id",
+        "review",
+      ]);
+      assert.equal(envelopes[0].request_id, ticket.key);
       await page.reload();
       await panel
         .getByRole("button", { name: "Check recorded decision" })
@@ -216,6 +231,42 @@ export async function requestBrowser({
           .getByRole("link", { name: "Open resulting appointment" })
           .waitFor();
       await snap("receipt");
+      if (device === "desktop") {
+        const link = panel.getByRole("link", {
+            name: "Open resulting appointment",
+          }),
+          href = await link.getAttribute("href");
+        await link.click();
+        await page
+          .getByRole("region", { name: "Appointment detail" })
+          .getByText(/Booking reference/)
+          .waitFor();
+        await page.goto(
+          app + "/app/tenants/" + t + "/calendar?view=day&day=" + date,
+        );
+        await page
+          .getByRole("region", { name: "Operational calendar" })
+          .locator("a")
+          .filter({ hasText: "Wheel introduction" })
+          .first()
+          .waitFor();
+        assert.ok(
+          await page
+            .locator("a")
+            .evaluateAll(
+              (links, path) =>
+                links.some(
+                  (a) => a.getAttribute("href")?.split("?")[0] === path,
+                ),
+              href,
+            ),
+        );
+        const agenda = page.waitForResponse((r) =>
+          r.url().includes("/agenda?"),
+        );
+        await page.goto(app + "/app/tenants/" + t + "/today");
+        assert.equal((await agenda).status(), 200);
+      }
     }
     assert.deepEqual(errors, []);
     console.log(

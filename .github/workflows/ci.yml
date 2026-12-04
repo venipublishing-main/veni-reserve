@@ -367,16 +367,16 @@ jobs:
         run: node local/workspace/booking-admission-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade
       - name: Verify v53 protected guest intake and public transaction compatibility
         if: matrix.mode == 'through-m42'
-        run: node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade --browser
+        run: node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade --browser --retain-reception-fixture
       - name: Rehearse populated v54 reception decisions, rollback, competition and browser recovery
         if: matrix.mode == 'through-m42'
-        run: node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade --browser
+        run: node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade --browser --verify-v52
       - name: Retain responsive reception decisions and recovery evidence
         if: matrix.mode == 'through-m42'
         uses: actions/upload-artifact@v4
         with:
           name: reception-decisions
-          path: .tmp/request-evidence/*.png
+          path: .tmp/request-evidence/
           if-no-files-found: error
       - name: Retain protected public journey evidence
         if: matrix.mode == 'through-m42'

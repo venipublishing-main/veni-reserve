@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import pg from "pg";
+import {join} from "node:path";
 import { Buffer } from "node:buffer";
 import { setTimeout as delay } from "node:timers/promises";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import console from "node:console";
 import process from "node:process";
 import { rpc, ok, sql } from "../practitioner-schedules/fixture.mjs";
@@ -182,6 +183,9 @@ try {
   assert.ok(writer.protected);
   if (old)
     assert.deepEqual(await writer.recover(site, old.key, old.secret), saved);
+  if (old && process.argv.includes("--retain-reception-fixture")) {
+    writeFileSync(join(stack,"reception-v52-fixture.json"),JSON.stringify({site,key:old.key,secret:old.secret,saved}),{mode:0o600,flag:"wx"});
+  }
   const fresh = identity(),
     email = "test@example.invalid",
     p = payload(day.starts[Math.floor(day.starts.length / 2)], email);

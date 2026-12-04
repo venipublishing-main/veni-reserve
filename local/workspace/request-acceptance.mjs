@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import console from "node:console";
 import process from "node:process";
 import { URL } from "node:url";
+import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { rpc, ok, sql } from "../practitioner-schedules/fixture.mjs";
 import {
   seed,
@@ -300,6 +301,37 @@ try {
           );
       }
     }
+    const inventory = {};
+    for (const field of Object.keys(acl)) {
+      const normalize = (row) =>
+        field === "functions" ? row.split("|").slice(0, 2).join("|") : row;
+      inventory[field] = {
+        removed: acl[field]
+          .filter((r) => !after[field].includes(r))
+          .map(normalize)
+          .sort(),
+        added: after[field]
+          .filter((r) => !acl[field].includes(r))
+          .map(normalize)
+          .sort(),
+      };
+    }
+    const expectedInventory = JSON.parse(
+      readFileSync(
+        new URL("./request-upgrade-inventory.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    assert.deepEqual(
+      inventory,
+      expectedInventory,
+      "Installed v54 authority changes must exactly match the migration inventory",
+    );
+    mkdirSync(".tmp/request-evidence", { recursive: true });
+    writeFileSync(
+      ".tmp/request-evidence/v54-authority.json",
+      JSON.stringify(inventory, null, 2) + "\n",
+    );
     console.log(
       "PASS populated v53 upgrade, preserved pending, withdrawn, expired and instant records and authority deltas",
     );
@@ -311,6 +343,21 @@ try {
     await guest.recover(site, historic.key, historic.secret),
     historic.result,
   );
+  if (process.argv.includes("--verify-v52")) {
+    const fixture = join(stack, "reception-v52-fixture.json");
+    try {
+      const old = JSON.parse(readFileSync(fixture, "utf8"));
+      assert.deepEqual(
+        await guest.recover(old.site, old.key, old.secret),
+        old.saved,
+      );
+    } finally {
+      unlinkSync(fixture);
+    }
+    console.log(
+      "PASS original v52 protected receipt recovered after v54 adoption",
+    );
+  }
   const list = await ok(await queue());
   assert.ok(list.items.some((x) => x.id === live.key));
   assert.ok(!JSON.stringify(list).includes("@"));

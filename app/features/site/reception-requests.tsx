@@ -160,19 +160,24 @@ export function ReceptionRequests({
       if (mounted.current) setBusy(false);
     }
   }
+  const queueGeneration = useRef(0);
+  const canList = tenant.capabilities.includes("requests.list");
+  const [reference, setReference] = useState("");
   const load = useCallback(
     async (state: State, last?: Row) => {
+      if (!canList) return;
+      const generation = ++queueGeneration.current;
       const data = await post<{ items: Row[]; more: boolean }>("queue", {
         filter_state: state,
         before_time: last?.submitted ?? null,
         before_id: last?.id ?? null,
       });
-      if (mounted.current) {
+      if (mounted.current && generation === queueGeneration.current) {
         setRows((old) => (last ? [...old, ...data.items] : data.items));
         setMore(data.more);
       }
     },
-    [post],
+    [post, canList],
   );
   function recoverLocal() {
     const key = Object.keys(localStorage)
@@ -308,78 +313,103 @@ export function ReceptionRequests({
           Decision recorded · {labels[receipt.decision]} {receipt.reference}
         </p>
       )}
-      <label>
-        Request status{" "}
-        <select
-          disabled={busy}
-          value={filter}
-          onChange={(e) => {
-            const state = e.target.value as State;
-            setFilter(state);
-            setRows([]);
-            setDetail(null);
-            setReview(null);
-            void perform(() => load(state));
+      {canList ? (
+        <>
+          <label>
+            Request status{" "}
+            <select
+              disabled={busy}
+              value={filter}
+              onChange={(e) => {
+                const state = e.target.value as State;
+                setFilter(state);
+                setRows([]);
+                setDetail(null);
+                setReview(null);
+                void perform(() => load(state));
+              }}
+            >
+              {states.map((s) => (
+                <option key={s} value={s}>
+                  {labels[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            disabled={busy}
+            onClick={() =>
+              void perform(async () => {
+                await load(filter);
+                if (detail) await open(detail.id);
+              })
+            }
+          >
+            Refresh requests
+          </button>
+          <p>
+            {rows.length}
+            {more ? "+" : ""} {labels[filter].toLowerCase()}{" "}
+            {rows.length === 1 && !more ? "request" : "requests"}
+          </p>
+          <ul className="request-list">
+            {rows.map((r) => (
+              <li key={r.id}>
+                <strong>
+                  {r.service} · {r.participant}
+                </strong>
+                <span>
+                  {time(r.start_ms, r.zone)} · {r.zone}
+                </span>
+                <span>
+                  {r.location} · {r.practitioner}
+                </span>
+                <small>
+                  {r.id} · {labels[r.state]} · Revision {r.revision}
+                  <br />
+                  Submitted {time(r.submitted, r.zone)} · Expires{" "}
+                  {time(r.expires, r.zone)}
+                </small>
+                {canRead && (
+                  <button
+                    disabled={busy}
+                    onClick={() => void perform(() => open(r.id))}
+                  >
+                    Open request
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {more && (
+            <button
+              disabled={busy}
+              onClick={() => void perform(() => load(filter, rows.at(-1)))}
+            >
+              Load more requests
+            </button>
+          )}
+        </>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void perform(() => open(reference.trim()));
           }}
         >
-          {states.map((s) => (
-            <option key={s} value={s}>
-              {labels[s]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        disabled={busy}
-        onClick={() =>
-          void perform(async () => {
-            await load(filter);
-            if (detail) await open(detail.id);
-          })
-        }
-      >
-        Refresh requests
-      </button>
-      <p>
-        {rows.length}
-        {more ? "+" : ""} {labels[filter].toLowerCase()} requests
-      </p>
-      <ul className="request-list">
-        {rows.map((r) => (
-          <li key={r.id}>
-            <strong>
-              {r.service} · {r.participant}
-            </strong>
-            <span>
-              {time(r.start_ms, r.zone)} · {r.zone}
-            </span>
-            <span>
-              {r.location} · {r.practitioner}
-            </span>
-            <small>
-              {r.id} · {labels[r.state]} · Revision {r.revision}
-              <br />
-              Submitted {time(r.submitted, r.zone)} · Expires{" "}
-              {time(r.expires, r.zone)}
-            </small>
-            {canRead && (
-              <button
-                disabled={busy}
-                onClick={() => void perform(() => open(r.id))}
-              >
-                Open request
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {more && (
-        <button
-          disabled={busy}
-          onClick={() => void perform(() => load(filter, rows.at(-1)))}
-        >
-          Load more requests
-        </button>
+          <label>
+            Request reference{" "}
+            <input
+              required
+              value={reference}
+              maxLength={36}
+              onChange={(e) => setReference(e.target.value)}
+            />
+          </label>
+          <button disabled={busy} type="submit">
+            Open request
+          </button>
+        </form>
       )}
       {detail && (
         <section aria-label="Request detail">

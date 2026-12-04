@@ -276,10 +276,11 @@ export async function requestRaces({
     for (const quota of [false, true]) {
       const email = randomUUID() + "@example.invalid",
         d = localDate(quota ? 10 : 9);
+      const future = [];
       if (quota) {
         for (const n of [14, 15]) {
           const p = await create(localDate(n), email);
-          await ok(await commit(await offer(args(p.key))));
+          future.push(await ok(await commit(await offer(args(p.key)))));
         }
       }
       resetAttempts();
@@ -306,6 +307,45 @@ export async function requestRaces({
       assert.equal(loser.reason, quota ? "practice_contact" : "stale_time");
       assert.equal(count("guest_operations"), ops);
       assert.equal(count("appointments"), appts + 1);
+      if (quota) {
+        const admits = () =>
+          sql(
+            `select reserve_internal.guest_limits(o.tenant_id,o.guest,o.contact,decode('00','hex'),true,null,clock_timestamp()) from reserve_internal.guest_operations o where id='${pending.key}'`,
+          );
+        assert.equal(admits(), "f");
+        await ok(
+          await rpc(f.token, "cancel_scheduled_appointment", {
+            target: t,
+            booking: future[0].appointment,
+            expected: 1,
+            request_key: randomUUID(),
+            reason: "CUSTOMER_REQUEST",
+            receipt_only: false,
+          }),
+        );
+        assert.equal(admits(), "t");
+        assert.ok((await guest.commit(site, instant)).ok);
+        assert.equal(admits(), "f");
+        for (const [i, op] of [
+          "check_in_appointment",
+          "start_service_appointment",
+          "complete_service_appointment",
+        ].entries()) {
+          await ok(
+            await rpc(f.token, op, {
+              target: t,
+              booking: future[1].appointment,
+              expected: i + 1,
+              request_key: randomUUID(),
+              receipt_only: false,
+            }),
+          );
+          assert.equal(admits(), i === 2 ? "t" : "f");
+        }
+        console.log(
+          "PASS cancellation and completion release future contact quota; check-in and start retain it",
+        );
+      }
       console.log(
         "PASS observed acceptance versus instant booking at " +
           (quota ? "last verified-contact quota" : "same buffered capacity"),
