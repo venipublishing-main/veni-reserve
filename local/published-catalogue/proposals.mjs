@@ -1,6 +1,7 @@
 import {
   confirmPage,
   expiredPage,
+  retryPage,
   recoveryPage,
   recoveryCookie,
   recoveryCredential,
@@ -145,6 +146,20 @@ export function proposals(
       (draft.uncertain && outcome.reason === "draft_unavailable");
     if (draft.uncertain) return { status: 503 };
     if (outcome.reason === "draft_unavailable") return { status: 410 };
+    if (outcome.reason === "verification_required") {
+      draft.proof = null;
+      draft.challenge = null;
+      draft.prepared = null;
+      draft.step = "verify";
+      return location(path);
+    }
+    if (outcome.reason === "practice_contact") {
+      draft.prepared = null;
+      draft.step = "details";
+      draft.error =
+        "Public submission is unavailable. Please contact the practice.";
+      return location(path);
+    }
     if (outcome.reason === "stale_time") {
       draft.selected = { ...draft.selected, start: null };
       draft.prepared = null;
@@ -155,7 +170,10 @@ export function proposals(
       sessions.delete(draft.id);
       return { status: 404 };
     }
-    if (outcome.reason === "requirements_changed" || outcome.reason === "admission_changed") {
+    if (
+      outcome.reason === "requirements_changed" ||
+      outcome.reason === "admission_changed"
+    ) {
       draft.prepared = null;
       draft.step = "questions";
       return location(path);
@@ -190,7 +208,7 @@ export function proposals(
       sessions.clear();
       expired.clear();
     },
-    async handle(req, res) {
+    async handle(req, res, enteringGuest) {
       const fail = (status) => {
         res.statusCode = status;
         res.end(unavailable());
@@ -244,6 +262,30 @@ export function proposals(
         const action = post ? one(params, "action") : null;
         const book = action === "book";
         const again = action === "again";
+        if (action === "withdraw") {
+          allowFields(params, ["revision", "confirmed"]);
+          if (
+            !credential ||
+            !writer?.protected ||
+            one(params, "revision") !== "1" ||
+            one(params, "confirmed") !== "yes" ||
+            one(params, "nonce") !==
+              repeatToken(credential.secret, slug, "withdraw:1")
+          )
+            return fail(403);
+          try {
+            const receipt = await writer.withdraw(
+              slug,
+              credential.key,
+              credential.secret,
+              1,
+            );
+            if (!receipt) return fail(404);
+            return redirect(path);
+          } catch {
+            return send(503, recoveryPage(slug));
+          }
+        }
         if (again) {
           allowFields(params, []);
           if (
@@ -387,6 +429,22 @@ export function proposals(
               return send(202, recoveryPage(slug));
             draft.uncertain = false;
           }
+          if (writer.protected && !draft && !again && !recoveryOnly) {
+            if (action === "abandon") return fail(403);
+            if (book) {
+              try {
+                await writer.retry(slug, credential.key, credential.secret);
+                return redirect(path);
+              } catch {
+                return send(409, recoveryPage(slug));
+              }
+            }
+            if (
+              !post &&
+              (await writer.resume(slug, credential.key, credential.secret))
+            )
+              return send(200, retryPage(slug, credential));
+          }
           if (again || recoveryOnly || !draft)
             return send(202, recoveryPage(slug));
         }
@@ -400,6 +458,18 @@ export function proposals(
         if (post) {
           if (!draft || one(params, "nonce") !== draft.nonce) return fail(403);
 
+          if (
+            writer?.protected &&
+            draft.prepared &&
+            ["abandon", "editDetails", "editQuestions"].includes(action)
+          ) {
+            const prior = await writer.retire(
+              slug,
+              draft.prepared.key,
+              draft.prepared.secret,
+            );
+            if (prior) return redirect(path);
+          }
           if (action === "abandon") {
             allowFields(params, []);
             if (credential && !following)
@@ -413,6 +483,14 @@ export function proposals(
             return redirect("/catalogue/" + slug);
           }
         }
+        if (writer?.protected && query !== undefined && draft?.prepared) {
+          const prior = await writer.retire(
+            slug,
+            draft.prepared.key,
+            draft.prepared.secret,
+          );
+          if (prior) return redirect(path);
+        }
         const { q } = selected;
         let day, form, dto, admission;
         try {
@@ -424,15 +502,39 @@ export function proposals(
           discard();
           return fail(503);
         }
-        if (!dto || !validForm(form) || !day || (writer?.admission && !admission)) {
+        if (
+          !dto ||
+          !validForm(form) ||
+          !day ||
+          (writer?.admission && !admission)
+        ) {
           discard();
           return fail(404);
         }
-        if (admission && admission.effective !== "INSTANT") {
+        if (
+          admission &&
+          admission.effective !== "INSTANT" &&
+          !(
+            writer?.protected &&
+            admission.effective === "APPROVAL_REQUIRED" &&
+            q.staff
+          )
+        ) {
           discard();
-          const message = admission.effective === "APPROVAL_REQUIRED" ? "Approval is required. Public requests are not yet available." :
-            admission.effective === "SUSPENDED" ? "Public booking is temporarily suspended." : "Contact the practice to arrange this service.";
-          return send(409, "<!doctype html><html lang=en><title>Booking unavailable</title><main><h1>Booking unavailable</h1><p>"+message+"</p></main></html>");
+          const message =
+            admission.effective === "APPROVAL_REQUIRED"
+              ? writer?.protected
+                ? "Choose a named practitioner to submit a request, or contact the practice."
+                : "Approval is required. Public requests are not yet available."
+              : admission.effective === "SUSPENDED"
+                ? "Public booking is temporarily suspended. Contact the practice to arrange this service."
+                : "Contact the practice to arrange this service.";
+          return send(
+            409,
+            "<!doctype html><html lang=en><title>Booking unavailable</title><main><h1>Booking unavailable</h1><p>" +
+              message +
+              "</p></main></html>",
+          );
         }
         if (
           draft &&
@@ -464,8 +566,24 @@ export function proposals(
           }
           lockedDraft = draft;
           res.setHeader("Set-Cookie", cookie(draft.id, 600));
+          if (writer?.protected) {
+            const guest =
+              enteringGuest ?? writer.guestCookie(slug, req.headers.cookie);
+            draft.identity = guest.identity;
+            res.appendHeader(
+              "Set-Cookie",
+              `reserve_guest=${guest.value}; Path=/proposal/${slug}; HttpOnly; SameSite=Strict; Max-Age=${guest.maxAge}`,
+            );
+          }
         }
         draft.selected = selected;
+        if (writer?.protected) {
+          if (draft.guestKind !== admission.effective) {
+            draft.proof = null;
+            draft.challenge = null;
+          }
+          draft.guestKind = admission.effective;
+        }
         draft.admissionRevision = admission?.revision;
         const signature = createHash("sha256")
           .update(JSON.stringify([form, draft.admissionRevision]))
@@ -483,7 +601,11 @@ export function proposals(
             draft.people = undefined;
             draft.answers = {};
           }
-          draft.step = draft.people ? "questions" : "details";
+          draft.step = draft.people
+            ? writer?.protected && !draft.proof
+              ? "verify"
+              : "questions"
+            : "details";
           draft.nonce = random();
           draft.error =
             "Booking requirements changed. Please review your details and current choices.";
@@ -518,7 +640,55 @@ export function proposals(
           if (changed) return redirect(path);
           try {
             if (action === "details" && draft.step === "details") {
+              const previous = draft.people?.email;
               savePeople(draft, params, form);
+              if (writer?.protected && previous !== draft.people.email) {
+                draft.proof = null;
+                draft.challenge = null;
+              }
+              draft.step =
+                writer?.protected && !draft.proof ? "verify" : "questions";
+            } else if (action === "sendCode" && draft.step === "verify") {
+              allowFields(params, []);
+              if (form.contact !== "email" || draft.people.mode !== "self")
+                throw new InvalidForm(
+                  "Contact the practice to arrange this booking.",
+                );
+              try {
+                draft.challenge = await writer.issue(
+                  q,
+                  draft.identity,
+                  draft.people.email,
+                  draft.guestKind,
+                );
+              } catch {
+                throw new InvalidForm(
+                  "Verification is unavailable. Please contact the practice.",
+                );
+              }
+            } else if (
+              action === "verify" &&
+              draft.step === "verify" &&
+              draft.challenge
+            ) {
+              allowFields(params, ["code"]);
+              const code = one(params, "code") ?? "";
+              try {
+                draft.proof = await writer.verify(
+                  q,
+                  draft.identity,
+                  draft.people.email,
+                  draft.guestKind,
+                  draft.challenge,
+                  code,
+                );
+              } catch {
+                draft.proof = null;
+              }
+              if (!draft.proof)
+                throw new InvalidForm(
+                  "Verification was unsuccessful. Check the code or contact the practice.",
+                );
               draft.step = "questions";
             } else if (action === "questions" && draft.step === "questions") {
               draft.answers = answers(params, form);
@@ -552,7 +722,13 @@ export function proposals(
               JSON.stringify(draft.prepared?.request) !==
               JSON.stringify(request)
             ) {
-              draft.prepared = await writer.prepare(slug, request);
+              draft.prepared = await writer.prepare(
+                slug,
+                request,
+                draft.identity,
+                draft.proof,
+                draft.until,
+              );
             }
             res.appendHeader(
               "Set-Cookie",

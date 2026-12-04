@@ -1,4 +1,5 @@
 import pg from "pg";
+import { guestTransport } from "./guest-transport.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,7 +11,10 @@ export function reviewedRequest(draft, dto, form) {
   const service = dto.services.find((i) => i.id === q.service);
   const location = dto.locations.find((i) => i.id === q.location);
   return {
-    ...(draft.admissionRevision === undefined ? {} : {admission:draft.admissionRevision}),
+    ...(draft.admissionRevision === undefined
+      ? {}
+      : { admission: draft.admissionRevision }),
+    ...(draft.guestKind ? { kind: draft.guestKind } : {}),
     version: q.version,
     service: q.service,
     location: q.location,
@@ -61,7 +65,7 @@ export function resultCode(err) {
   if (err.code?.startsWith("22")) return "invalid_input";
   return "transaction_failed";
 }
-export function bookingTransport(stack) {
+export function bookingTransport(stack, deliver) {
   const path = join(stack, "commit-transport-key");
   if (!existsSync(path)) return null;
   const pool = new pg.Pool({
@@ -73,11 +77,20 @@ export function bookingTransport(stack) {
     idleTimeoutMillis: 1000,
   });
   pool.on("error", () => {});
-  return {
+  const base = {
     close: () => pool.end(),
     async admission(q) {
-      const {rows}=await pool.query("select reserve_sample.proposal_admission($1,$2,$3,$4,$5,$6) as policy",
-        [q.slug,q.version,q.service,q.location,q.staff??null,q.automatic]);
+      const { rows } = await pool.query(
+        "select reserve_sample.proposal_admission($1,$2,$3,$4,$5,$6) as policy",
+        [
+          q.slug,
+          q.version,
+          q.service,
+          q.location,
+          q.staff ?? null,
+          q.automatic,
+        ],
+      );
       return rows[0].policy;
     },
     async prepare(slug, p) {
@@ -140,4 +153,7 @@ export function bookingTransport(stack) {
       }
     },
   };
+  return existsSync(join(stack, "guest-delivery-key"))
+    ? guestTransport(stack, pool, base, deliver)
+    : base;
 }

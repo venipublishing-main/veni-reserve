@@ -32,6 +32,16 @@ export function expiredPage(slug, credential) {
   );
 }
 export function confirmPage(r, slug, credential, unavailable = false) {
+  if (r.state) {
+    const withdraw =
+      r.state === "PENDING" && credential
+        ? `<form method="post" action="/proposal/${esc(slug)}"><input type="hidden" name="nonce" value="${repeatToken(credential.secret, slug, "withdraw:1")}"><input type="hidden" name="revision" value="1"><label><input type="checkbox" required name="confirmed" value="yes">I want to withdraw this request</label><button name="action" value="withdraw">Withdraw booking request</button></form>`
+        : "";
+    return shell(
+      "Booking request",
+      `<section class="panel proposal request-receipt"><h1>Booking request</h1><p>Request reference ${esc(r.reference)}</p><p>Status: ${esc(r.state)}</p><p>The requested time is not reserved. Contact the practice if you need assistance.</p>${withdraw}</section>`,
+    );
+  }
   const time = new Intl.DateTimeFormat(r.locale, {
     timeZone: r.terms.zone,
     dateStyle: "full",
@@ -56,5 +66,12 @@ export function recoveryPage(slug) {
   return shell(
     "Check booking status",
     `<section class="panel"><h1>Check booking status</h1><p>We cannot confirm the outcome here. Check again before starting another booking. If this browser can no longer recover the confirmation, contact the business.</p><a href="/proposal/${esc(slug)}">Check this booking</a></section>`,
+  );
+}
+
+export function retryPage(slug, credential) {
+  return shell(
+    "Recover reviewed submission",
+    `<section class="panel"><h1>Recover reviewed submission</h1><p>No committed result was found. You can retry the original reviewed submission.</p><form method="post" action="/proposal/${esc(slug)}"><input type="hidden" name="nonce" value="${submissionNonce(credential.secret)}"><button name="action" value="book">Retry reviewed submission</button></form></section>`,
   );
 }

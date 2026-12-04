@@ -286,3 +286,10 @@ a {
 .recovery:not(:target) {
   display: none;
 }
+
+.request-receipt {
+  grid-column: 1 / -1;
+  width: min(100%, 42rem);
+  box-sizing: border-box;
+  justify-self: center;
+}

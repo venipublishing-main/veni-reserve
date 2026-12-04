@@ -113,7 +113,8 @@ begin
   select tenant_id into business from reserve_sample.publication w where w.slug=prepare_booking.slug and w.version=(p->>'version')::uuid;
   perform reserve_sample.require_booking(business is not null and reserve_sample.catalogue(slug,(p->>'version')::uuid,(p->>'service')::uuid,(p->>'location')::uuid,(p->>'staff')::uuid,p->>'staff' is null) is not null,'authority_unavailable');
   policy:=reserve_sample.admission_for(business,(p->>'service')::uuid);
-  perform reserve_sample.require_booking(policy->>'effective'='INSTANT' and
+  perform reserve_sample.require_booking((policy->>'effective'='INSTANT' or (to_regclass('reserve_internal.booking_requests') is not null and policy->>'effective'='APPROVAL_REQUIRED' and p->>'staff' is not null)) and
+    (to_regclass('reserve_internal.booking_requests') is null or p->>'kind'=policy->>'effective') and
     ((policy->>'revision'='0' and not (p ? 'admission')) or p->'admission'=policy->'revision'),'admission_changed');
   if policy->>'revision'='0' then
     return jsonb_build_object('business',business,'deadline',deadline,'signature',reserve_sample.submission_mac(business,slug,actor,key,secret,deadline,p));
@@ -151,12 +152,21 @@ begin
     perform reserve_sample.require_booking(prior.credential_hash=cred and prior.slug=slug and prior.recovery_until>reserve_sample.submission_time(),'authority_unavailable');
     perform reserve_sample.require_booking(prior.fingerprint=finger,'idempotency_conflict');return prior.confirmation;
   end if;
+  if to_regclass('reserve_internal.booking_requests') is not null then
+    result:=reserve_internal.guest_receipt(slug,key,secret,null,p);
+    if result is not null then return result;end if;
+  end if;
   perform reserve_sample.require_booking(ticket ? 'revision' or to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is null,'admission_changed');
   perform reserve_sample.require_booking(ticket->>'signature'=reserve_sample.submission_mac(target,slug,actor,key,secret,deadline,
     case when ticket ? 'revision' then jsonb_build_array(p,ticket->'revision') else p end)
     and deadline>extract(epoch from reserve_sample.submission_time()),'authority_unavailable');
   perform set_config('reserve.public_commit_scope','active',true);
-  if to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is null then
+  if to_regclass('reserve_internal.booking_requests') is not null then
+    perform reserve_internal.guest_begin(target,slug,actor,key,secret,p,p->>'kind',case when p->>'kind'='INSTANT' then booking end,ticket->'proof');
+  end if;
+  if to_regclass('reserve_internal.booking_requests') is not null and p->>'kind'='APPROVAL_REQUIRED' then
+    null; -- The scoped request operation supplies the M4 read authority.
+  elsif to_regprocedure('reserve_internal.booking_admission(uuid,uuid)') is null then
     insert into reserve_internal.public_booking_principals(tenant_id,id,active_transaction) values(target,actor,pg_current_xact_id());
   else
     insert into reserve_internal.public_booking_principals(tenant_id,id,active_transaction,reviewed_service,admission_revision)
@@ -168,7 +178,7 @@ begin
   dto:=reserve_sample.catalogue(slug,version,service,location,staff,staff is null);
   perform reserve_sample.require_booking(dto is not null,'authority_unavailable');
   form:=reserve_sample.form_context(slug,version,service,location,staff,staff is null);
-  perform reserve_sample.validate_submission(p-'admission',form);
+  perform reserve_sample.validate_submission(case when to_regclass('reserve_internal.booking_requests') is null then p-'admission' else p-array['admission','kind'] end,form);
   a:=reserve_internal.resolve_booking_assignment(target,service,location,start_ms,selection,staff,null);
   perform reserve_sample.require_booking((to_timestamp(start_ms/1000.0) at time zone a.location_timezone)::date::text=p->>'date','invalid_input');
   select i into strict offering from jsonb_array_elements(dto->'services') i where i->>'id'=service::text;
@@ -178,6 +188,9 @@ begin
     and (terms#>>'{price,minor}')::bigint=a.price_minor_units and terms#>>'{price,currency}'=a.currency,'terms_changed');
   perform reserve_sample.require_booking(reserve_sample.catalogue(slug,version,service,location,staff,staff is null) is not null
     and deadline>extract(epoch from reserve_sample.submission_time()),'authority_unavailable');
+  if to_regclass('reserve_internal.booking_requests') is not null and p->>'kind'='APPROVAL_REQUIRED' then
+    return reserve_internal.guest_finish(key,p,form,to_jsonb(a));
+  end if;
   person:=reserve_internal.new_unverified_customer(target,who->>'first',who->>'last',who->>'email',who->>'telephone');
   insert into reserve_internal.appointments(id,tenant_id,booking_ref,staff_id,service_id,location_id,status,confirmation,booking_source,action_source,actor_user_id,origin_principal_id,
     revision,service_name,staff_name,location_name,practitioner_timezone,location_timezone,price_minor_units,currency,duration_minutes,buffer_before_minutes,buffer_after_minutes,notice_minutes,horizon_days,grid_minutes,start_ms)

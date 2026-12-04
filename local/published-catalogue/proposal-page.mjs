@@ -79,6 +79,7 @@ export function proposalPage(d, dto, form, availability) {
     location = dto.locations.find((s) => s.id === q.location);
   const title = {
     details: "Customer details",
+    verify: "Verify your booking email",
     questions: "Questions and acknowledgements",
     review: "Review your booking information",
   }[d.step];
@@ -98,15 +99,30 @@ export function proposalPage(d, dto, form, availability) {
   let body;
   if (d.step === "details")
     body = wrap(people(form, p) + button("details", "Continue to questions"));
-  else if (d.step === "questions")
+  else if (d.step === "verify") {
+    body =
+      "<p>Verify access to your booking email before submitting. If verification is unavailable, contact the practice.</p>" +
+      wrap(
+        button(
+          "sendCode",
+          d.challenge ? "Send another code" : "Send verification code",
+        ),
+      ) +
+      (d.challenge
+        ? wrap(
+            input("code", "Verification code", "", "text", true, 10) +
+              button("verify", "Verify email"),
+          )
+        : "");
+  } else if (d.step === "questions")
     body = wrap(
       form.items.map((i) => control(i, d.answers[field(i)])).join("") +
         button("questions", "Review booking information"),
     );
   else
-    body = `<p class="notice">Your booking information is ready for review. No Appointment has been made, and the selected time is not reserved.</p>
+    body = `<p class="notice">${d.guestKind === "APPROVAL_REQUIRED" ? "The requested time is provisional and requires practice approval." : "Your booking information is ready for review."} No Appointment has been made, and the selected time is not reserved.</p>
     ${rows([["Booker", p.first + " " + p.last], ["Primary participant", p.mode === "self" ? p.first + " " + p.last : p.participantFirst + " " + p.participantLast], ...(p.mode === "other" ? [["Claimed relationship", p.relationship]] : []), ["Booking contact", p[form.contact]], ...form.items.map((i) => [i.wording, display(i, d.answers[field(i)])])])}
-    ${d.prepared ? `<form method="post" action="/proposal/${esc(q.slug)}" data-commit><input type="hidden" name="nonce" value="${submissionNonce(d.prepared.secret)}"><input type="hidden" name="action" value="book"><button>Book appointment</button><span role="status"></span></form>` : `<button disabled>Booking unavailable in this preview</button>${d.commitLimit ? "<p>" + esc(d.commitLimit) + "</p>" : ""}`}`;
+    ${d.prepared ? `<form method="post" action="/proposal/${esc(q.slug)}" data-commit><input type="hidden" name="nonce" value="${submissionNonce(d.prepared.secret)}"><input type="hidden" name="action" value="book"><button>${d.guestKind === "APPROVAL_REQUIRED" ? "Submit booking request" : "Book appointment"}</button><span role="status"></span></form>` : `<button disabled>Booking unavailable in this preview</button>${d.commitLimit ? "<p>" + esc(d.commitLimit) + "</p>" : ""}`}`;
   return shell(
     title,
     `<section class="identity"><h1>${esc(dto.business.name)}</h1>${rows([

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { URL, pathToFileURL } from "node:url";
+import { setInterval, clearInterval } from "node:timers";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 import console from "node:console";
@@ -20,12 +21,17 @@ export async function listen(
   now,
   afterCommit,
   createWriter = bookingTransport,
+  deliver,
 ) {
   if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))
     throw Error("Expected the disposable publishable key");
   const enter = admission();
   const reader = dayReader(stack);
-  const writer = createWriter(stack);
+  const writer = createWriter(stack, deliver);
+  const maintenance = writer?.protected
+    ? setInterval(() => writer.cleanup().catch(() => {}), 60000)
+    : null;
+  maintenance?.unref();
   const drafts = proposals(key, reader, enter, now, writer, afterCommit);
   const server = createServer(
     { maxHeaderSize: 8192, requestTimeout: 3000 },
@@ -48,6 +54,37 @@ export async function listen(
         res.statusCode = status;
         res.end(json ? '{"error":"unavailable"}' : unavailable());
       }
+      let enteringGuest;
+      if (writer?.protected) {
+        const site =
+          /^\/(?:catalogue|proposal)\/([a-z0-9-]{1,63})(?:\?|$)/.exec(
+            req.url ?? "",
+          )?.[1];
+        if (site) {
+          try {
+            if (
+              req.method === "GET" &&
+              req.url.startsWith("/proposal/") &&
+              req.url.includes("?")
+            )
+              enteringGuest = writer.guestCookie(site, req.headers.cookie);
+            if (!(await writer.traffic(site, enteringGuest?.identity))) {
+              res.statusCode = 429;
+              res.setHeader("Retry-After", "60");
+              return res.end(
+                json
+                  ? '{"error":"practice_contact"}'
+                  : unavailable(
+                      site,
+                      "Public intake is busy. Contact the practice for assistance.",
+                    ),
+              );
+            }
+          } catch {
+            return fail(503);
+          }
+        }
+      }
       if (req.url?.startsWith("/proposal/")) {
         if (
           req.headers.host !== "127.0.0.1:" + server.address().port ||
@@ -55,7 +92,7 @@ export async function listen(
         )
           return fail(400);
         res.setHeader("Content-Type", "text/html; charset=utf-8");
-        return drafts.handle(req, res);
+        return drafts.handle(req, res, enteringGuest);
       }
       if (
         req.headers.host !== "127.0.0.1:" + server.address().port ||
@@ -72,7 +109,7 @@ export async function listen(
       if (req.url === "/catalogue-history.js") {
         res.setHeader("Content-Type", "application/javascript");
         return res.end(
-          "addEventListener('pageshow',e=>{if(e.persisted)location.reload()});addEventListener('submit',e=>{if(e.target.matches('[data-commit]')){e.target.querySelector('button').disabled=true;e.target.querySelector('[role=status]').textContent='Booking in progress…'}})",
+          "addEventListener('pageshow',e=>{if(e.persisted)location.reload()});addEventListener('submit',e=>{if(e.target.matches('[data-commit]')){e.target.querySelector('button').disabled=true;e.target.querySelector('[role=status]').textContent='Submitting…'}})",
         );
       }
       try {
@@ -125,6 +162,7 @@ export async function listen(
     server.listen(port, "127.0.0.1", ready);
   });
   server.once("close", () => {
+    if (maintenance) clearInterval(maintenance);
     drafts.close();
     void writer?.close();
     void reader.close();

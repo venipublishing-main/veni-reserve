@@ -98,7 +98,7 @@ export function ensurePublicBookingFixture(stack) {
   );
   assert.equal(
     sql(`select bool_and(proowner='reserve_sample_commit_executor'::regrole
-    and prosecdef and has_function_privilege('reserve_sample_commit_transport',oid,'EXECUTE'))
+    and prosecdef and has_function_privilege('reserve_sample_commit_transport',oid,'EXECUTE')=(to_regrole('reserve_sample_guest_delivery') is null or proname='proposal_admission'))
     from pg_proc where oid in (${commands.map(routine).join(",")})`),
     "t",
     "Unexpected public booking function owners or grants",

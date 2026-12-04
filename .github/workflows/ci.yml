@@ -211,7 +211,7 @@ jobs:
         if: matrix.mode == 'through-m42'
         run: node .tmp/website/tests/integration/reserve-account-admission.mjs "$RUNNER_TEMP/reserve-m32"
       - name: Install isolated browser tooling
-        if: matrix.mode == 'workspace' || matrix.mode == 'disconnect'
+        if: matrix.mode == 'workspace' || matrix.mode == 'disconnect' || matrix.mode == 'through-m42'
         run: |
           npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
           .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
@@ -365,6 +365,16 @@ jobs:
       - name: Verify populated booking admission upgrade, authority and booking fence
         if: matrix.mode == 'through-m42'
         run: node local/workspace/booking-admission-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade
+      - name: Verify v53 protected guest intake and public transaction compatibility
+        if: matrix.mode == 'through-m42'
+        run: node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --upgrade --browser
+      - name: Retain protected public journey evidence
+        if: matrix.mode == 'through-m42'
+        uses: actions/upload-artifact@v4
+        with:
+          name: guest-intake
+          path: .tmp/guest-evidence/*.png
+          if-no-files-found: error
       - name: Install canonical booking admission candidate
         if: matrix.mode == 'workspace' || matrix.mode == 'complete'
         run: node local/workspace/install-agenda.mjs "$RUNNER_TEMP/reserve-m32" 20261202150858_reserve_booking_admission.sql
@@ -490,6 +500,13 @@ jobs:
           name: operational-calendar
           path: .tmp/workspace-edge/calendar-*.png
           if-no-files-found: error
+      - name: Rehearse clean 53-version ledger and guest intake
+        if: matrix.mode == 'complete'
+        run: |
+          cp integration/veni-publishing/supabase/migrations/20261204050717_reserve_guest_intake.sql "$RUNNER_TEMP/reserve-m32/supabase/migrations/"
+          pnpm exec supabase db reset --local --workdir "$RUNNER_TEMP/reserve-m32"
+          test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(*) from supabase_migrations.schema_migrations')" = '53'
+          node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --quick
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()
