@@ -160,7 +160,7 @@ export async function requestMeasurements({
           scenario,
           success: rows.filter((r) => !r.failed && !r.rejected).length,
           rejected: rows.filter((r) => r.rejected).length,
-          median_ms: ms[14],
+          median_ms: (ms[14]+ms[15])/2,
           p95_ms: ms[28],
           max_ms: ms.at(-1),
           errors: rows.filter((r) => r.failed).length,

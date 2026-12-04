@@ -108,9 +108,43 @@ const date = (x: unknown) =>
   /^\d{4}-\d{2}-\d{2}T/.test(x) &&
   Number.isFinite(Date.parse(x));
 const state = (x: unknown): x is State => states.some((s) => s === x);
+function fixedTerms(x: unknown) {
+  return (
+    object(x) &&
+    exact(x, ["minutes", "zone", "price"]) &&
+    Number.isSafeInteger(x.minutes) &&
+    typeof x.zone === "string" &&
+    object(x.price) &&
+    exact(x.price, ["display", "minor", "currency"]) &&
+    x.price.display === "AMOUNT" &&
+    Number.isSafeInteger(x.price.minor) &&
+    typeof x.price.currency === "string" &&
+    /^[A-Z]{3}$/.test(x.price.currency)
+  );
+}
 function assignment(x: unknown) {
   return (
     object(x) &&
+    exact(x, [
+      "staff_id",
+      "service_id",
+      "location_id",
+      "start_ms",
+      "service_name",
+      "staff_name",
+      "location_name",
+      "practitioner_timezone",
+      "location_timezone",
+      "price_minor_units",
+      "currency",
+      "duration_minutes",
+      "buffer_before_minutes",
+      "buffer_after_minutes",
+      "notice_minutes",
+      "horizon_days",
+      "grid_minutes",
+    ]) &&
+    [x.staff_id, x.location_id, x.service_id].every(isId) &&
     [
       "service_name",
       "location_name",
@@ -208,12 +242,22 @@ export function validResult(
       x.respondent === "self" &&
       (x.verified_email === null || typeof x.verified_email === "string") &&
       assignment(x.assignment) &&
+      fixedTerms(x.terms) &&
       object(x.responses) &&
       Array.isArray(x.questions) &&
       x.questions.length <= 24 &&
       x.questions.every(
         (q) =>
           object(q) &&
+          exact(q, [
+            "id",
+            "kind",
+            "rules",
+            "family",
+            "wording",
+            "required",
+            "revision",
+          ]) &&
           isId(q.id) &&
           Number.isInteger(q.revision) &&
           typeof q.wording === "string" &&
@@ -231,6 +275,18 @@ export function validResult(
     return false;
   if (op === "review")
     return (
+      exact(x, [
+        "id",
+        "revision",
+        "decision",
+        "reason",
+        "operation",
+        "review",
+        "assignment",
+        "terms",
+        "expires",
+      ]) &&
+      fixedTerms(x.terms) &&
       x.revision === 1 &&
       typeof x.review === "string" &&
       /^[a-f0-9]{64}$/.test(x.review) &&

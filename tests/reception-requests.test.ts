@@ -86,6 +86,50 @@ describe("reception workspace boundary", () => {
       expect(valid([bad])).toBe(false);
     expect(valid(Array(26).fill(row))).toBe(false);
   });
+  it("accepts a fixed-price reviewed assignment and rejects surplus upstream evidence", () => {
+    const assignment = {
+      staff_id: id,
+      service_id: id,
+      location_id: id,
+      start_ms: 1800000000000,
+      service_name: "Lesson",
+      staff_name: "Mara",
+      location_name: "Studio",
+      practitioner_timezone: "UTC",
+      location_timezone: "UTC",
+      price_minor_units: 45000,
+      currency: "ZAR",
+      duration_minutes: 60,
+      buffer_before_minutes: 0,
+      buffer_after_minutes: 0,
+      notice_minutes: 0,
+      horizon_days: 90,
+      grid_minutes: 20,
+    };
+    const terms = {
+      minutes: 60,
+      zone: "UTC",
+      price: { display: "AMOUNT", minor: 45000, currency: "ZAR" },
+    };
+    const review = {
+      id,
+      revision: 1,
+      operation: key,
+      decision: "ACCEPTED",
+      reason: null,
+      review: command.review,
+      assignment,
+      terms,
+      expires: stamp,
+    };
+    expect(validResult("review", review, input)).toBe(true);
+    for (const extra of [
+      { secret: "private" },
+      { assignment: { ...assignment, contact: "private" } },
+      { terms: { ...terms, internal: true } },
+    ])
+      expect(validResult("review", { ...review, ...extra }, input)).toBe(false);
+  });
   it("keeps read-only recovery distinct from commitment", async () => {
     const upstream = vi.fn(async () => Response.json({ recorded: false }));
     const r = await workspaceRequests(post(command), id, "receipt", upstream);

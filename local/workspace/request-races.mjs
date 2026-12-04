@@ -28,6 +28,8 @@ export async function requestRaces({
   args,
   offer,
   commit,
+  call,
+  fail,
   detail,
   resetAttempts,
   count,
@@ -308,11 +310,14 @@ export async function requestRaces({
       assert.equal(count("guest_operations"), ops);
       assert.equal(count("appointments"), appts + 1);
       if (quota) {
-        const admits = () =>
-          sql(
-            `select reserve_internal.guest_limits(o.tenant_id,o.guest,o.contact,decode('00','hex'),true,null,clock_timestamp()) from reserve_internal.guest_operations o where id='${pending.key}'`,
-          );
-        assert.equal(admits(), "f");
+        const waiting = await create(localDate(17), email),
+          next = args(waiting.key);
+        const checkQuota = async (allowed) => {
+          const result = await call(next, "review");
+          if (allowed) await ok(result);
+          else await fail(result, ["public_limit"]);
+        };
+        await checkQuota(false);
         await ok(
           await rpc(f.token, "cancel_scheduled_appointment", {
             target: t,
@@ -323,9 +328,9 @@ export async function requestRaces({
             receipt_only: false,
           }),
         );
-        assert.equal(admits(), "t");
+        await checkQuota(true);
         assert.ok((await guest.commit(site, instant)).ok);
-        assert.equal(admits(), "f");
+        await checkQuota(false);
         for (const [i, op] of [
           "check_in_appointment",
           "start_service_appointment",
@@ -340,7 +345,7 @@ export async function requestRaces({
               receipt_only: false,
             }),
           );
-          assert.equal(admits(), i === 2 ? "t" : "f");
+          await checkQuota(i === 2);
         }
         console.log(
           "PASS cancellation and completion release future contact quota; check-in and start retain it",
