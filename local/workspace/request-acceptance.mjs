@@ -20,6 +20,7 @@ import { connectGuestIntake } from "../published-catalogue/commit-fixture.mjs";
 import {
   bookingTransport,
   reviewedRequest,
+  fixedOffer,
 } from "../published-catalogue/public-booking.mjs";
 import { futureMonday } from "../published-catalogue/proposal-acceptance.mjs";
 import { relations, snapshot } from "../published-catalogue/form-upgrade.mjs";
@@ -34,7 +35,8 @@ const f = await seed(false),
   site = "admission-" + randomUUID().slice(0, 8);
 decision(t);
 sql(
-  `update reserve_internal.services set price_display='AMOUNT' where tenant_id='${t}' and id='${f.hand}'`,
+  `update reserve_internal.services set price_display='AMOUNT' where tenant_id='${t}' and id='${f.hand}';
+   update reserve_internal.eligibility_links set duration_override_minutes=null,price_override_minor_units=null where tenant_id='${t}' and staff_id='${f.hidden}' and service_id='${f.hand}'`,
 );
 const { version, customer } = await configureHours(f, site);
 const note = randomUUID(),
@@ -137,6 +139,10 @@ async function prepare(
       kind,
       admission: rev,
     };
+  assert.ok(
+    fixedOffer(p),
+    "The synthetic booking must have one fixed public offer",
+  );
   const challenge = await guest.issue(selection, id, email, kind),
     proof = await guest.verify(
       selection,

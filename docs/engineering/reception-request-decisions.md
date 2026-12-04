@@ -33,6 +33,14 @@ The production migration's private `request_public_context` denies by default. W
 
 The populated rehearsal seeds protected instant booking plus pending, withdrawn and expired requests at v53, then checks preserved evidence and authority deltas at v54. The clean rehearsal replays all 54 versions. The exact function, owner, execute, table, column, schema, policy and membership deltas are recorded in `local/workspace/request-upgrade-inventory.json`. The populated job checks this inventory and recovers the original v52 and v53 receipts. Local tests exercise the real restricted guest transport, Auth/PostgREST sessions, write-boundary rollback and concurrent transactions. Competing transactions are observed through `pg_blocking_pids`. After a converted Appointment is cancelled or completed, its contact can use the released future-booking allowance. Check-in and starting service retain that allowance. Browser acceptance runs the OAuth Worker and uses a loopback upstream to delay a genuine commit or withhold it before dispatch. Evidence comes from the run that exercised each path. The decision latency suite paces synthetic requests against the installed abuse windows.
 
+## Local acceptance evidence
+
+The Windows rehearsal observed ten blocking relationships and seven serialization retries across competing writers. Requests for identical capacity and the last verified-contact allowance each produced one winning Appointment. Cancellation released the allowance for the original instant-booking retry. A second converted Appointment retained its allowance through check-in and start, then released it on completion. A decision that reached its exact expiry before commit rolled back. The pre-upgrade public receipt and original submission fingerprints survived adoption.
+
+Edge exercised the actual OAuth Worker on three viewport sizes. A desktop approval and a tablet decline committed before their responses timed out. Reload recovered each decision. The mobile timeout occurred before dispatch, and retrying the original signed operation committed once. The resulting Appointment opened from the receipt, appeared on its dated Calendar, and Today fetched a fresh authorized agenda. The CI artifact contains all nine queue, review and receipt captures.
+
+[Desktop queue](evidence/m6-22/desktop-queue.png) · [Tablet decline review](evidence/m6-22/tablet-decision.png) · [Mobile recovered approval](evidence/m6-22/mobile-receipt.png)
+
 ## Outstanding release gates
 
 Independent M6.22 engineering and security acceptance remains required. Website canonical adoption, hosted Account integration, real verification delivery, hosted ingress and secure sessions, retention and abuse policy, commercial disclosure, manager no-show configuration and manual accessibility remain open. Performance gates include the five-second commitment budget, same-tenant contention, No Preference scalability and connected Location/shared-resource capacity.

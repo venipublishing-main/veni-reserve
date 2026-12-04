@@ -329,7 +329,8 @@ export async function requestRaces({
           }),
         );
         await checkQuota(true);
-        assert.ok((await guest.commit(site, instant)).ok);
+        const retry = await guest.commit(site, instant);
+        assert.ok(retry.ok, retry.reason);
         await checkQuota(false);
         for (const [i, op] of [
           "check_in_appointment",
