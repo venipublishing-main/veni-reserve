@@ -426,6 +426,19 @@ jobs:
           node local/workspace/practice-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/practice-browser.mjs "$RUNNER_TEMP/reserve-m32"
+      # Run the historical real-time quota benchmark on the populated runner
+      # after preserving the v54 -> v55 comparison and working-day evidence.
+      - name: Rehearse clean v54, measure reception decisions and compare protected booking paths
+        if: matrix.mode == 'through-m42'
+        run: |
+          pnpm exec supabase db reset --local --version 20261204135308 --workdir "$RUNNER_TEMP/reserve-m32"
+          test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(distinct version) from supabase_migrations.schema_migrations')" = '54'
+          node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --bench
+          node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+          pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
+      - name: Verify the clean 55-version release candidate
+        if: matrix.mode == 'through-m42'
+        run: |
           pnpm exec supabase db reset --local --workdir "$RUNNER_TEMP/reserve-m32"
           test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(*) from supabase_migrations.schema_migrations')" = '55'
       - name: Retain working-day screenshots and timings
@@ -533,15 +546,6 @@ jobs:
           pnpm exec supabase db reset --local --workdir "$RUNNER_TEMP/reserve-m32"
           test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(*) from supabase_migrations.schema_migrations')" = '53'
           node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --quick
-      - name: Rehearse clean v54, measure reception decisions and compare protected booking paths
-        if: matrix.mode == 'complete'
-        run: |
-          cp integration/veni-publishing/supabase/migrations/20261204135308_reserve_reception_decisions.sql "$RUNNER_TEMP/reserve-m32/supabase/migrations/"
-          pnpm exec supabase db reset --local --workdir "$RUNNER_TEMP/reserve-m32"
-          test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(distinct version) from supabase_migrations.schema_migrations')" = '54'
-          node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --bench
-          node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
-
       - name: Local database security advisors
         run: pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
       - if: always()
