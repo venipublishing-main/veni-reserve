@@ -2,6 +2,8 @@ import { privateHeaders } from "./product-access.server";
 
 // Callers choose a workspace operation. Only the Worker supplies the tenant.
 const operations = {
+  impacts: ["review_impacts", ["after_start","after_id","followups"]],
+  followup: ["record_followup", ["visit","expected","basis","disposition","operation"]],
   team: [
     "practice_team",
     ["action", "member", "email", "role_code", "code", "request_key"],

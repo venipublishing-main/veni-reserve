@@ -1,0 +1,46 @@
+# Staff-only practice qualification
+
+The review base is Reserve #80 at `dffb2f9002b439f99c7c892abe43e07aabe9837a`. The synthetic practice has one manager and two reception desks. The local Worker uses disposable GoTrue, PostgREST and PostgreSQL.
+
+## A. Windows incident register
+
+| Observation | Evidence and open question |
+| --- | --- |
+| Booking HTTP 503 / SQLSTATE 57014 | Authenticated SQL cancellation recurred in catalogue setup and booking review. A 503 alone cannot identify SQL cancellation, deadline or transport failure. Recover the original receipt before retry. |
+| Start Service timeout | The historical history-row wait expired. The specific transition, revision, history read and render still need correlation. |
+| Appointment detail connection refused | A Worker listener also failed startup in this rehearsal. The original refusal occurred during a journey and needs its own listener and port evidence. |
+| Confirmation redirect | Bounded session expiry can redirect a receptionist. The historic incident lacks matching session and request timestamps. |
+| Staff preparation 401 | Repeat the original fixture with a fresh and a returning session, current role and a deliberate withdrawal control. |
+| Contact correction | Historical 30-sample Windows median 500 ms, p95 2,989 ms and max 4,052 ms exceed the ordinary mutation p95 objective. Correlate repeat edits and verify one receipt per original key. |
+| Manager context/capacity 503 | Interactive replay reached manager setup and recorded catalogue 503s under load. Host CPU and PostgreSQL counters describe concurrent load. Individual causal attribution remains open. |
+
+The Worker adds an opaque request ID, RPC count and timing for Account, context, RPC and total Worker time. Nested intervals overlap. Provider time includes transport. Use PostgreSQL execution measurements separately. The local observer records CPU, free memory, block I/O, waits, commits, rollbacks and deadlocks. It excludes query text and request data.
+
+The Master Product Ledger requires ordinary reads p95 ≤500 ms (VR-1087), ordinary mutations ≤1,000 ms (VR-1088), representative public slot search ≤2,000 ms (VR-1089) and authoritative commits ≤2,000 ms (VR-1090). The five-second transport deadline remains in force. [Master Product Ledger](https://docs.google.com/document/d/1fgeRZ7bUbO4G-Hq0S22rlnM6XpykCuUFnM4d42IQJdg/edit)
+
+## B. Original workloads and two-desk reliability
+
+The historical writer returned `reviewed_creation_required` on v55. The original M4 harness replayed against v30. At width ten, 12/40 independent bookings committed and 28 exhausted three attempts, exactly matching the historical result. Median was 4,892 ms and p95 was 5,221 ms. There were 108 attempts and 96 serialization/deadlock aborts. Scarce capacity admitted three, with four conflicts and 33 unavailable. Mixed-workload setup stopped at an unavailable authoritative commit.
+
+A separate EXPLAIN measured 16,592 ms / 49,322 shared hits for aggregate, 727 ms / 5,694 hits for named and 4.6 ms for indexed occupancy. Investigate sharing booking-window and timezone computations and batching eligible-staff projections under the same RLS contract. Compare all assignments and rejection reasons before adopting a replacement. Retain the generation fence and allocation exclusions. Staff-only admission and named selection restrict features. A qualified throughput ceiling remains outstanding.
+
+The M3 bulk switch affects unmeasured synthetic roster creation only. Each staff member gets the two service and two location links and the same time-zone-specific week. Timed reads use the original one warmup, seven samples, simple/complex profiles and authenticated deadline. [Original M3 measurements](../m3-performance.md) · [Original M4 measurements](../m4-performance.md)
+
+## C. Account continuity
+
+Website is pinned to `6678951395e3fec86b5eaf8103df342cbd1ee57d`. The interactive browser serves its sign-in and consent pages on the origin registered with disposable GoTrue. Each desk signs in separately and returns via the Worker PKCE callback. Each Worker session lasts at most 300 seconds and requires explicit reauthentication. Scope recovery by subject, tenant and original operation. A tab journal survives refresh. Browser restart recovery requires a qualified durable reference. Account owns production session lifetime, renewal, live withdrawal and key custody. A representative shift remains a human and operational gate.
+
+## D. Practice operations
+
+Calendar offers a ten-candidate, keyset-paged impact review. Continue through empty batches when the next cursor exists. The current working week, positive exceptions, closures and occupied booking buffers inform the decision. Detail supplies authorized customer information and reviewed move, reassignment or cancellation. Follow-ups have an actor, original key, appointment revision and schedule basis. Tracked visits can be revisited after resolution.
+
+Correct an ordinary role by withdrawing the membership and issuing a fresh targeted invitation. The same verified account must accept. Check the unchanged membership ID, audit trail, current permissions and separate practitioner link. Only system Reception and Staff roles qualify.
+
+| Mandatory dependency | Required evidence before enabling affected services |
+| --- | --- |
+| Location hours | Versioned local intervals and closures checked at commit. |
+| Room capacity | Explicit quantity and occupied ranges with atomic allocation. |
+| Shared equipment | Unit or counted pool shared across practitioners. |
+| External diary | Qualified freshness and atomic exclusion, or disjoint inventory with one writer. |
+
+Require the practice owner to identify actual constraints per service. Missing mandatory providers continue to deny booking.

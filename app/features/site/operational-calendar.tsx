@@ -1,3 +1,4 @@
+import { AppointmentImpacts } from "./appointment-impacts";
 import {
   calendarReturn,
   detailPath,
@@ -443,6 +444,8 @@ export function OperationalCalendar({
   }
   return (
     <section className="ws-calendar" aria-label="Operational calendar">
+      {tenant.capabilities.includes("appointments.read_all") && tenant.capabilities.some(c=>c==="availability.read_all" || c==="availability.manage_all") &&
+        <AppointmentImpacts tenant={tenant.id} subject={subject} timezone={tenant.timezone??"UTC"} canUpdate={tenant.capabilities.includes("appointments.update_all")}/>}
       <div className="agenda-heading">
         <div>
           {page && (

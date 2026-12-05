@@ -14,12 +14,14 @@ export function workspaceRpc(
   name: string,
   body: object = {},
   timeoutMs = 5000,
+  correlation?: string,
 ) {
   return fetch(env.SUPABASE_URL + "/rest/v1/rpc/reserve_" + name, {
     method: "POST",
     redirect: "manual",
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
+      ...(correlation ? {"X-Reserve-Request":correlation} : {}),
       apikey: env.SUPABASE_PUBLISHABLE_KEY!,
       Authorization: "Bearer " + token,
       "Content-Type": "application/json",
@@ -40,9 +42,10 @@ export async function resolveWorkspace(
   env: AccountBindings,
   token: string,
   target: string | null,
+  rpc = workspaceRpc,
 ): Promise<WorkspaceContext | Response> {
   try {
-    const res = await workspaceRpc(env, token, "workspace_context", { target });
+    const res = await rpc(env, token, "workspace_context", { target });
     if (!res.ok) return contextError("dependency_unavailable", 503);
     const result = (await res.json()) as WorkspaceContext & { error?: string };
     if (result.error === "access_denied")

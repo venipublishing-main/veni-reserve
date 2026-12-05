@@ -93,6 +93,7 @@ export function PracticeTeam({ tenant }: { tenant: string }) {
   const [email, setEmail] = useState(""),
     [role, setRole] = useState("reception"),
     [invite, setInvite] = useState("");
+  const [returning, setReturning] = useState("");
   const [recipient, setRecipient] = useState(""),
     [practitioner, setPractitioner] = useState(""),
     [link, setLink] = useState<string | null | undefined>();
@@ -107,6 +108,7 @@ export function PracticeTeam({ tenant }: { tenant: string }) {
   const pending = useRef<{
     email: string;
     role: string;
+    returning: string;
     code: string;
     key: string;
   } | null>(null);
@@ -166,12 +168,12 @@ export function PracticeTeam({ tenant }: { tenant: string }) {
                 void run(async () => {
                   if (
                     !pending.current ||
-                    pending.current.email !== email ||
+                    pending.current.email !== email || pending.current.returning !== returning ||
                     pending.current.role !== role
                   )
                     pending.current = {
                       email,
-                      role,
+                      role, returning,
                       code: Array.from(
                         crypto.getRandomValues(new Uint8Array(32)),
                         (v) => v.toString(16).padStart(2, "0"),
@@ -179,7 +181,8 @@ export function PracticeTeam({ tenant }: { tenant: string }) {
                       key: crypto.randomUUID(),
                     };
                   const p = pending.current;
-                  await team("invite", {
+                  await team(returning ? "reinstate" : "invite", {
+                    member: returning || null,
                     email,
                     role_code: role,
                     code: p.code,
@@ -192,6 +195,17 @@ export function PracticeTeam({ tenant }: { tenant: string }) {
                 });
               }}
             >
+              <label>Member access
+                <select className={field} value={returning} onChange={e=>{
+                  const member = directory.members.find(m=>m.member===e.target.value);
+                  setReturning(e.target.value); setEmail(member?.email??""); setRole(member?.role??"reception"); setInvite("");
+                }}>
+                  <option value="">Invite a new member</option>
+                  {directory.members.filter(m=>m.status==="REVOKED" && ["staff","reception"].includes(m.role)).map(m=>
+                    <option key={m.member} value={m.member}>Reinstate {m.email??m.member}</option>)}
+                </select>
+              </label>
+              <p>To correct a role, withdraw the current access, then invite the same member back with the correct role. They must sign in to accept. Verify any practitioner link again.</p>
               <label>
                 Account email
                 <input
@@ -216,7 +230,7 @@ export function PracticeTeam({ tenant }: { tenant: string }) {
                   <option value="staff">Assigned practitioner</option>
                 </select>
               </label>
-              <button className={btn}>Issue invitation</button>
+              <button className={btn}>{returning ? "Issue reinstatement invitation" : "Issue invitation"}</button>
             </form>
             {invite && (
               <label>

@@ -493,6 +493,15 @@ export async function practiceDay({
   await input(practice, "Change").selectOption("closure");
   await save(mgr, "Save date change", "exception");
   await readSurface("calendar", "calendar");
+  if(sql("select to_regprocedure('public.reserve_review_impacts(uuid,bigint,uuid,boolean)') is not null")==="t"){
+    const panel=reception.locator("details").filter({has:reception.locator("summary",{hasText:"Appointments affected by schedule changes"})});
+    await panel.locator("summary").click();
+    await panel.getByRole("button",{name:"Review future appointments"}).click();
+    const row=panel.getByRole("listitem").filter({has:reception.locator('a[href*="'+affected.split("/").at(-1).split("?")[0]+'"]')});
+    await row.getByRole("combobox").selectOption("contacted");
+    await row.getByRole("button",{name:"Record follow-up"}).click();
+    await panel.getByText("Follow-up recorded.",{exact:true}).waitFor();
+  }
   await reception.getByLabel("Date", { exact: true }).fill(later);
   await reception
     .locator('main a[href*="/appointments/' + affected.split("/").at(-1) + '"]')

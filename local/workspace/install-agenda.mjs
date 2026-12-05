@@ -9,7 +9,7 @@ const stack = resolve(process.argv[2]);
 const project = readFileSync(join(stack, "supabase/config.toml"), "utf8").match(
   /^project_id = "(.*)"$/m,
 )?.[1];
-assert.ok(["reserve_m32_local", "reserve_m61_local", "reserve_m623_local"].includes(project));
+assert.ok(["reserve_m32_local", "reserve_m61_local", "reserve_m623_local", "reserve_m624_local", "reserve_m624_ops"].includes(project));
 const versions = () =>
   execFileSync(
     "docker",

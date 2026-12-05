@@ -1,3 +1,4 @@
+import process from "node:process";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import console from "node:console";
@@ -7,6 +8,7 @@ import { performance } from "node:perf_hooks";
 import {
   registerClient,
   approveClient,
+  withdrawClient,
   authorize,
   newUser,
   rpc,
@@ -15,6 +17,8 @@ import {
   uuid,
 } from "../practitioner-schedules/fixture.mjs";
 
+const targeted=process.argv.includes("--targeted");
+const operational=process.argv.includes("--operational");
 const client = await registerClient();
 approveClient(client);
 async function user() {
@@ -393,7 +397,7 @@ const explain =
   date +
   "');rollback;";
 const diagnostic = [];
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < (targeted?2:7); i++) {
   const measured = JSON.parse(sql(explain))[0]["Execution Time"];
   if (i) diagnostic.push(measured);
 }
@@ -453,7 +457,7 @@ async function commit(u, cmd) {
 let booked = 0;
 for (const competing of [false, true]) {
   const sample = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (targeted?1:5); i++) {
     const at = day.starts[i * 2 + (competing ? 1 : 0)];
     // Different dates keep independent and scarce workloads disjoint.
     const absolute = competing ? at + 86400000 : at;
@@ -480,8 +484,8 @@ for (const competing of [false, true]) {
         cmd: commands[j],
         data: wins[0].data,
       };
-    if (i > 0) recoveries.push(recovered.ms);
-    if (i > 0) sample.push(...results);
+    if (i > 0 || targeted) recoveries.push(recovered.ms);
+    if (i > 0 || targeted) sample.push(...results);
   }
   const ns = sample.map((x) => x.ms).sort((a, b) => a - b);
   timings.push({
@@ -506,6 +510,10 @@ assert.equal(
   ),
   originalCount + booked,
 );
+if(process.argv.includes("--desk-load")){
+  const {loadDesk}=await import("./desk-load.mjs");
+  booked+=await loadDesk({users:[first,second],staff,starts:day.starts,command,commit});
+}
 const exclusion = {
   entry: randomUUID(),
   practitioner: null,
@@ -531,11 +539,68 @@ assert.equal(
   ),
   originalCount + booked,
 );
+const reviewArgs = {target,after_start:null,after_id:null,followups:false};
+let followup;
+if (operational) {
+  const visited=new Set(); let cursor=null, candidate;
+  do {
+    const page=await call(first,"review_impacts",{...reviewArgs,after_start:cursor?.start??null,after_id:cursor?.id??null});
+    for(const item of page.items){
+      assert.ok(!visited.has(item.id));visited.add(item.id);
+      if(item.id===historical.data.appointment_id)candidate=item;
+    }
+    cursor=page.next;
+  } while(cursor);
+  assert.equal(candidate?.reason,"absence_or_closure");
+  for(const u of [foreign,assigned])assert.equal((await rpc(u.access,"review_impacts",reviewArgs)).status,403);
+  followup={target,visit:candidate.id,expected:0,basis:candidate.basis,disposition:"contacted",operation:randomUUID()};
+  const commands=[followup,{...followup,operation:randomUUID(),disposition:"awaiting_reply"}];
+  const users=[first,second];
+  const outcomes=await Promise.all(commands.map((cmd,i)=>rpc(users[i].access,"record_followup",cmd)));
+  assert.equal(outcomes.filter(x=>x.ok).length,1);
+  const winner=outcomes.findIndex(x=>x.ok);
+  assert.deepEqual(await call(users[winner],"record_followup",commands[winner]),{version:1});
+  assert.equal((await call(first,"review_impacts",{...reviewArgs,followups:true})).items[0].disposition,commands[winner].disposition);
+}
 await manage("save_dated_exception", {
   ...exclusion,
   expected: 1,
   cancel: true,
 });
+if (operational) {
+  const tracked=await call(first,"review_impacts",{...reviewArgs,followups:true});
+  assert.equal(tracked.items.find(x=>x.id===followup.visit)?.reason,"resolved");
+}
+if (operational) {
+  const buffered={...ids,service:services[1]};
+  const day2=new Date(day.starts[0]+4*86400000).toISOString().slice(0,10);
+  const options=await call(first,"creation_day",{...buffered,on_date:day2});
+  const slot=options.starts[2];
+  assert.ok(Number.isSafeInteger(slot));
+  const reviewed=await call(first,"creation_review",{...buffered,start_ms:slot});
+  const entry=await commit(first,{...buffered,start_ms:slot,review:reviewed.review,request_key:randomUUID(),receipt_only:false});
+  assert.equal(entry.status,200);booked++;
+  const wall=new Date(slot+2*3600000);
+  const minute=wall.getUTCHours()*60+wall.getUTCMinutes();
+  const pre={...exclusion,entry:randomUUID(),location:null,practitioner,on_date:day2,opens:minute-5,closes:minute};
+  await manage("save_dated_exception",pre);
+  const loc={...pre,entry:randomUUID(),location,practitioner:null};
+  await manage("save_dated_exception",loc);
+  async function findBuffered(){
+    let cursor=null;
+    do{
+      const batch=await call(first,"review_impacts",{...reviewArgs,after_start:cursor?.start??null,after_id:cursor?.id??null});
+      const row=batch.items.find(x=>x.id===entry.data.appointment_id);
+      if(row)return row;
+      cursor=batch.next;
+    }while(cursor);
+  }
+  assert.equal((await findBuffered())?.reason,"absence_or_closure");
+  await manage("save_dated_exception",{...pre,cancel:true,expected:1});
+  assert.equal((await findBuffered())?.reason,"absence_or_closure");
+  await manage("save_dated_exception",{...loc,cancel:true,expected:1});
+  assert.equal(await findBuffered(),undefined);
+}
 const outstanding = await command(
   first,
   practitioner,
@@ -611,3 +676,37 @@ console.log(
   "Two-receptionist Auth/PostgREST round-trip milliseconds",
   JSON.stringify(timings),
 );
+
+if(operational){
+  assert.equal((await rpc(second.access,"review_impacts",reviewArgs)).status,403);
+  const invite=team("reinstate",{member:person.member,email:second.credentials.email,role_code:"staff",code:randomBytes(32).toString("hex"),request_key:randomUUID()});
+  const created=await manage("practice_team",invite);
+  assert.deepEqual(await manage("practice_team",invite),created);
+  const acceptance=team("accept",{code:invite.code});
+  assert.equal((await rpc(first.access,"practice_team",acceptance)).status,403);
+  assert.equal((await call(second,"practice_team",acceptance)).tenant_id,target);
+  const changed=(await manage("practice_team",team("list"))).members.find(m=>m.user===second.id);
+  assert.deepEqual([changed.member,changed.status,changed.role],[person.member,"ACTIVE","staff"]);
+  assert.equal((await rpc(second.access,"review_impacts",reviewArgs)).status,403);
+  const applicant=await user();
+  const fresh=()=>team("invite",{email:applicant.credentials.email,role_code:"reception",code:randomBytes(32).toString("hex"),request_key:randomUUID()});
+  const withdrawn=fresh(), pending=await manage("practice_team",withdrawn);
+  await manage("practice_team",team("withdraw-invite",{member:pending.id,request_key:randomUUID()}));
+  assert.equal((await rpc(applicant.access,"practice_team",team("accept",{code:withdrawn.code}))).status,403);
+  const last=fresh(), open=await manage("practice_team",last);
+  const race=await Promise.all([
+    rpc(applicant.access,"practice_team",team("accept",{code:last.code})),
+    rpc(owner.access,"practice_team",team("withdraw-invite",{member:open.id,request_key:randomUUID()}))
+  ]);
+  assert.equal(race.filter(r=>r.ok).length,1);
+  const members=(await manage("practice_team",team("list"))).members;
+  assert.equal(members.some(m=>m.user===applicant.id&&m.status==="ACTIVE"),race[0].ok);
+  assert.equal((await rpc(owner.access,"practice_team",{...fresh(),role_code:"admin"})).status,403);
+  await manage("practice_team",team("withdraw-member",{member:person.member,request_key:randomUUID()}));
+  const finalInvite={...invite,code:randomBytes(32).toString("hex"),request_key:randomUUID()};
+  await manage("practice_team",finalInvite);
+  withdrawClient(client);
+  assert.equal((await rpc(second.access,"practice_team",team("accept",{code:finalInvite.code}))).status,403);
+  assert.equal(sql("select status from reserve.memberships where id='"+uuid(person.member)+"'"),"REVOKED");
+  console.log("PASS impact pagination, conflicting follow-ups, receipt replay, resolved closure, membership continuity and effective role correction");
+}

@@ -1,3 +1,4 @@
+import { bindAccount, interactiveLogin, startAccount } from "./interactive-account.mjs";
 // Run against the verified disposable stack in argv[2]. The only privileged
 // operations are local OAuth registration and initial platform admission.
 import assert from "node:assert/strict";
@@ -61,8 +62,10 @@ const cookie = (res, name) =>
     .getSetCookie()
     .find((s) => s.startsWith(name + "="))
     ?.split(";")[0];
+const spans = [];
 let browser,
   server,
+  accountServer,
   proxy,
   created = false,
   stopping = false;
@@ -109,15 +112,17 @@ try {
   server.once("exit", (code, signal) => {
     if (!stopping) console.log("Local Worker process exit", code, signal);
   });
-  for (let i = 0; i < 90; i++) {
+  let ready=false;
+  for (let i = 0; i < 360; i++) {
     assert.equal(server.exitCode, null, "Local Worker exited");
     try {
-      if ((await local("/health")).ok) break;
+      if ((await local("/health")).ok) {ready=true;break;}
     } catch {
       /* starting */
     }
     await delay(500);
   }
+  assert.ok(ready, "Local Worker did not become ready on its dedicated loopback port");
   const { chromium } = createRequire(resolve(".tmp/edge/package.json"))(
     "playwright-core",
   );
@@ -125,7 +130,16 @@ try {
     channel: process.platform === "win32" ? "msedge" : "chromium",
     headless: !preview,
   });
+  const website = process.env.RESERVE_ACCOUNT_CHECKOUT;
+  if(website) accountServer=await startAccount(website);
   async function login(account, existingPage) {
+    const ctx = existingPage?.context() ?? await browser.newContext({viewport:{width:1280,height:900}});
+    if (website) {
+      if (!existingPage) await bindAccount(ctx, website, localProvider, client.client_id, app);
+      const page = existingPage ?? await ctx.newPage();
+      await interactiveLogin(page, account, app);
+      return existingPage ?? observe(page);
+    }
     const login = await local("/login"),
       start = await local(login.headers.get("location"));
     const authorize = await request(start.headers.get("location"));
@@ -153,11 +167,6 @@ try {
     assert.equal(callback.status, 303);
     const session = cookie(callback, "vr_session");
     assert.ok(session);
-    const ctx =
-      existingPage?.context() ??
-      (await browser.newContext({
-        viewport: { width: 1280, height: 900 },
-      }));
     await ctx.addCookies([
       {
         name: "vr_session",
@@ -168,9 +177,17 @@ try {
       },
     ]);
     if (existingPage) return existingPage;
-    const page = await ctx.newPage();
+    return observe(await ctx.newPage());
+  }
+  function observe(page) {
     page.setDefaultTimeout(25000);
     page.on("response", (r) => {
+      const h = r.headers();
+      if (h["x-reserve-request"] && r.url().startsWith(app + "/api/workspace/")) {
+        // Routes may carry private IDs. Keep fixed timing fields and the random trace ID only.
+        spans.push({id: h["x-reserve-request"], status: r.status(), timing: h["server-timing"],
+          calls: Number(h["x-reserve-rpc-count"]), method: r.request().method()});
+      }
       const path = new URL(r.url()).pathname;
       if (r.status() >= 400 && path.startsWith("/api/workspace"))
         console.log("Workspace HTTP", r.status(), path.split("/").at(-1));
@@ -180,6 +197,7 @@ try {
   const team = await Promise.all(
     [manager, reception, colleague, assigned].map((account) => login(account)),
   );
+  if(website)console.log("Interactive Account accepted four independent browser sessions");
   await practiceDay({
     pages: team,
     ensureSession: async (page) => {
@@ -211,9 +229,11 @@ try {
     await new Promise((r) => browser.once("disconnected", r));
   }
 } catch (error) {
-  console.error("Working-day rehearsal stopped", error.message);
-  throw error;
+  const message=String(error.message).replace(/\?[^\s")]+/g,"?[redacted]").replace(/[\w.+-]+@[\w.-]+/g,"[redacted]");
+  throw new Error("Working-day rehearsal stopped: "+message);
 } finally {
+  writeFileSync(resolve(dir, "workspace-timing.json"), JSON.stringify(spans, null, 2));
+  accountServer?.close();
   stopping = true;
   await browser?.close();
   server?.kill();
