@@ -1,0 +1,222 @@
+// Run against the verified disposable stack in argv[2]. The only privileged
+// operations are local OAuth registration and initial platform admission.
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { URL } from "node:url";
+import process from "node:process";
+import console from "node:console";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  registerClient,
+  approveClient,
+  newUser,
+  authorize,
+  rpc,
+  ok,
+  localProvider,
+  workerOrigin,
+  request,
+  sql,
+  uuid,
+} from "../practitioner-schedules/fixture.mjs";
+import { startBudgetProxy } from "./budget-proxy.mjs";
+import { practiceDay } from "./practice-day.mjs";
+
+const app = workerOrigin,
+  preview = process.argv.includes("--preview");
+const client = await registerClient();
+approveClient(client);
+const manager = await newUser(),
+  reception = await newUser(),
+  colleague = await newUser(),
+  assigned = await newUser();
+const owner = await authorize(client, manager.token);
+const { tenant_id } = await ok(
+  await rpc(owner, "bootstrap_setup_tenant", { request_key: randomUUID() }),
+);
+const tenant = uuid(tenant_id);
+sql(
+  "begin isolation level serializable;update reserve.tenants set status='ACTIVE' where id='" +
+    tenant +
+    "';commit",
+);
+const dir = resolve(".tmp/practice-browser");
+mkdirSync(dir, { recursive: true });
+const vars = {
+  SUPABASE_URL: localProvider.origin,
+  SUPABASE_PUBLISHABLE_KEY: localProvider.publishableKey,
+  VENI_ACCOUNT_MODE: "shared",
+  VENI_OAUTH_CLIENT_ID: client.client_id,
+  VENI_OAUTH_CLIENT_SECRET: client.client_secret,
+  VENI_OAUTH_COOKIE_KEY: randomBytes(32).toString("base64url"),
+};
+const local = (path, init = {}) =>
+  globalThis.fetch(new URL(path, app), { ...init, redirect: "manual" });
+const cookie = (res, name) =>
+  res.headers
+    .getSetCookie()
+    .find((s) => s.startsWith(name + "="))
+    ?.split(";")[0];
+let browser,
+  server,
+  proxy,
+  created = false,
+  stopping = false;
+try {
+  writeFileSync(
+    ".dev.vars",
+    Object.entries(vars)
+      .map(([k, v]) => k + "=" + JSON.stringify(v))
+      .join("\n"),
+    { flag: "wx", mode: 0o600 },
+  );
+  created = true;
+  proxy = await startBudgetProxy(localProvider.origin, true);
+  server = spawn(
+    process.execPath,
+    [
+      resolve("node_modules/vite/bin/vite.js"),
+      "--host",
+      "127.0.0.1",
+      "--port",
+      new URL(app).port,
+      "--strictPort",
+      "--config",
+      "local/workspace/budget.vite.config.ts",
+    ],
+    {
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true,
+      env: {
+        ...process.env,
+        RESERVE_REQUEST_PROVIDER: localProvider.origin,
+        RESERVE_REQUEST_ORIGIN: app,
+        RESERVE_TEST_PROXY_PORT: String(proxy.port),
+      },
+    },
+  );
+  server.stderr.on("data", (chunk) => {
+    const text = chunk.toString();
+    const code = text.match(
+      /ECONNRESET|EPIPE|EADDRINUSE|ERR_[A-Z_]+|FATAL ERROR|out of memory|Assertion failed/i,
+    )?.[0];
+    if (code) console.error("Local Worker diagnostic", code);
+  });
+  server.once("exit", (code, signal) => {
+    if (!stopping) console.log("Local Worker process exit", code, signal);
+  });
+  for (let i = 0; i < 90; i++) {
+    assert.equal(server.exitCode, null, "Local Worker exited");
+    try {
+      if ((await local("/health")).ok) break;
+    } catch {
+      /* starting */
+    }
+    await delay(500);
+  }
+  const { chromium } = createRequire(resolve(".tmp/edge/package.json"))(
+    "playwright-core",
+  );
+  browser = await chromium.launch({
+    channel: process.platform === "win32" ? "msedge" : "chromium",
+    headless: !preview,
+  });
+  async function login(account, existingPage) {
+    const login = await local("/login"),
+      start = await local(login.headers.get("location"));
+    const authorize = await request(start.headers.get("location"));
+    const id = new URL(authorize.headers.get("location")).searchParams.get(
+      "authorization_id",
+    );
+    const path = "/auth/v1/oauth/authorizations/" + id,
+      headers = {
+        Authorization: "Bearer " + account.token,
+        "Content-Type": "application/json",
+      };
+    const details = await ok(await request(path, { headers }));
+    const accepted = details.redirect_url
+      ? details
+      : await ok(
+          await request(path + "/consent", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ action: "approve" }),
+          }),
+        );
+    const callback = await local(accepted.redirect_url, {
+      headers: { Cookie: cookie(start, "vr_transaction") },
+    });
+    assert.equal(callback.status, 303);
+    const session = cookie(callback, "vr_session");
+    assert.ok(session);
+    const ctx =
+      existingPage?.context() ??
+      (await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+      }));
+    await ctx.addCookies([
+      {
+        name: "vr_session",
+        value: session.slice("vr_session=".length),
+        url: app,
+        httpOnly: true,
+        sameSite: "Strict",
+      },
+    ]);
+    if (existingPage) return existingPage;
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(25000);
+    page.on("response", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (r.status() >= 400 && path.startsWith("/api/workspace"))
+        console.log("Workspace HTTP", r.status(), path.split("/").at(-1));
+    });
+    return page;
+  }
+  const team = await Promise.all(
+    [manager, reception, colleague, assigned].map((account) => login(account)),
+  );
+  await practiceDay({
+    pages: team,
+    ensureSession: async (page) => {
+      const account = [manager, reception, colleague, assigned][
+        team.indexOf(page)
+      ];
+      const status = await page.request.get(app + "/api/workspace/context", {
+        headers: { "X-Reserve-Subject": account.id },
+        maxRedirects: 0,
+      });
+      if (status.status() === 401) {
+        console.log(
+          "Private workspace returned 401 after session expiry. Completing a fresh Reserve PKCE sign-in.",
+        );
+        await login(account, page);
+        return true;
+      }
+      assert.equal(status.status(), 200);
+      return false;
+    },
+    accounts: [reception, colleague, assigned],
+    app,
+    tenant,
+    dir,
+    preview,
+  });
+  if (preview) {
+    console.log("Local practice preview is open. Close the browser to finish.");
+    await new Promise((r) => browser.once("disconnected", r));
+  }
+} catch (error) {
+  console.error("Working-day rehearsal stopped", error.message);
+  throw error;
+} finally {
+  stopping = true;
+  await browser?.close();
+  server?.kill();
+  if (created) unlinkSync(".dev.vars");
+  await proxy?.close();
+}

@@ -1,3 +1,4 @@
+import { practiceConfiguration } from "../lib/practice-configuration.server";
 import { workspaceRequests } from "../lib/reception-requests.server";
 import { workspaceBookingAdmission } from "../lib/booking-admission.server";
 import { workspaceCapturePolicy } from "../lib/capture-policy.server";
@@ -253,6 +254,15 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         body: buffer.subarray(0, length),
       });
     }
+    if (path === "/join-practice" && request.method === "POST") {
+      const body = await request.json() as {code?:unknown};
+      if (typeof body?.code !== "string" || !/^[a-f0-9]{64}$/.test(body.code)) return error("invalid_code",422);
+      const result=await workspaceRpc(env,session.token,"practice_team",{target:null,action:"accept",code:body.code,member:null,email:null,role_code:null,request_key:null});
+      return result.ok ? Response.json(await result.json(),{headers:privateHeaders}) : error("invitation_unavailable",result.status===403?422:result.status>=500?503:409);
+    }
+    if (scoped && parts.length === 5 && parts[3] === "practice")
+      return await practiceConfiguration(request, parts[2], parts[4],
+        (routine, args) => workspaceRpc(env, session.token, routine, args));
     if (
       scoped &&
       parts[3] === "appointments" &&

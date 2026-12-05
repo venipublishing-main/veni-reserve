@@ -8,15 +8,18 @@ import process from 'node:process';
 import { URL, URLSearchParams } from 'node:url';
 
 const stack = process.argv[2];
-assert.ok(readFileSync(join(stack,'supabase/config.toml'),'utf8').includes('project_id = "reserve_m32_local"'));
+const project = readFileSync(join(stack,'supabase/config.toml'),'utf8').match(/^project_id = "([^"]+)"$/m)?.[1];
+assert.ok(['reserve_m32_local','reserve_m623_local'].includes(project));
 const status = JSON.parse(execFileSync(process.execPath,['node_modules/supabase/dist/supabase.js','status','--workdir',stack,'-o','json'],
   {encoding:'utf8',stdio:['ignore','pipe','ignore']}));
-const origin = 'http://127.0.0.1:59421';
+const origin = project === 'reserve_m623_local' ? 'http://127.0.0.1:56321' : 'http://127.0.0.1:59421';
 assert.equal(status.API_URL,origin);
-const callback = 'http://127.0.0.1:59431/auth/veni/callback';
+export const localProvider = {origin, publishableKey: status.PUBLISHABLE_KEY};
+export const workerOrigin = project === 'reserve_m623_local' ? 'http://127.0.0.1:56331' : 'http://127.0.0.1:59431';
+const callback = workerOrigin + '/auth/veni/callback';
 
 export function sql(input) {
-  return execFileSync('docker',['exec','-i','supabase_db_reserve_m32_local','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','postgres'],
+  return execFileSync('docker',['exec','-i','supabase_db_'+project,'psql','-XAtq','-v','ON_ERROR_STOP=1','-U','postgres'],
     {input,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
 }
 export function uuid(value) {

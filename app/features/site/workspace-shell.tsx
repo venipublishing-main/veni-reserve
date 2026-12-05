@@ -1,3 +1,5 @@
+import { PracticeTeam, JoinPractice } from "./practice-team";
+import { PracticeConfiguration } from "./practice-configuration";
 import {ReceptionRequests} from "./reception-requests";
 import {BookingAdmission} from "./booking-admission";
 import { CapturePolicies } from "./capture-policies";
@@ -290,7 +292,8 @@ export function WorkspaceShell({
               ) : tenant && page !== "overview" ? (
                 <>
                   <WorkspaceEditor tenant={tenant} page={page} />
-                  {ready && page==="settings" && tenant.status==="ACTIVE" && tenant.capabilities.includes("tenant.settings_manage") && <><CapturePolicies key={"capture"+subject+tenant.id} subject={subject} tenant={tenant.id}/><BookingAdmission key={"admission"+subject+tenant.id} subject={subject} tenant={tenant.id}/></>}
+                  {ready && page==="staff" && tenant.status==="ACTIVE" && tenant.capabilities.includes("staff.manage") && <PracticeTeam key={subject+tenant.id} tenant={tenant.id}/>}
+                  {ready && page==="settings" && tenant.status==="ACTIVE" && tenant.capabilities.includes("tenant.settings_manage") && <><PracticeConfiguration key={"practice"+subject+tenant.id} tenant={tenant.id}/><CapturePolicies key={"capture"+subject+tenant.id} subject={subject} tenant={tenant.id}/><BookingAdmission key={"admission"+subject+tenant.id} subject={subject} tenant={tenant.id}/></>}
                 </>
               ) : (
                 <>
@@ -336,6 +339,7 @@ export function WorkspaceShell({
                   >
                     Business setup
                   </button>
+                  {ready && <JoinPractice/>}
                   {creating && <Bootstrap navigate={guard.navigate} />}
                 </>
               )}

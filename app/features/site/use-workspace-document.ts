@@ -79,13 +79,18 @@ export function useWorkspaceDocument(
     const path = String(input),
       state = life.current,
       operation = path.slice(prefix.length),
-      reviewedResource = path.startsWith(prefix) && /^(?:contacts|creation|capture-policies|admission|requests)\//.test(operation),
-      write = (init.method ?? "GET") !== "GET" && (!reviewedResource || ["contacts/commit","creation/commit","creation/register","capture-policies/commit","admission/commit","requests/commit"].includes(operation));
+      practice = path.startsWith(prefix) && operation.startsWith("practice/"),
+      reviewedResource = path.startsWith(prefix) && /^(?:contacts|creation|capture-policies|admission|requests|practice)\//.test(operation),
+      command = practice && typeof init.body === "string" ? JSON.parse(init.body) : null,
+      practiceWrite = practice && (["practice/save-week","practice/save-defaults","practice/save-grace","practice/exception","practice/extra"].includes(operation) ||
+        (operation === "practice/team" && command?.action !== "list") ||
+        (["practice/form","practice/sources"].includes(operation) && command?.expected != null)),
+      write = (init.method ?? "GET") !== "GET" && (!reviewedResource || practiceWrite || ["contacts/commit","creation/commit","creation/register","capture-policies/commit","admission/commit","requests/commit"].includes(operation));
     const scoped = !!tenant && path.startsWith(prefix);
     if (
       state.retired ||
       (!scoped &&
-        !["/session", "/new-request", "/bootstrap"].some(
+        !["/session", "/new-request", "/bootstrap", "/join-practice"].some(
           (p) => path === root + p,
         ))
     )
@@ -94,7 +99,7 @@ export function useWorkspaceDocument(
       throw Error("Save already pending");
     // Appointment commands reconcile their subject-bound operation key against an M4 receipt.
     const configurationWrite =
-      scoped && !reviewedResource && !mutationResource.test(operation);
+      scoped && !reviewedResource && operation !== "staff-link" && !mutationResource.test(operation);
     const collection = scoped
       ? prefix + path.slice(prefix.length).split("/")[0]
       : "";
