@@ -269,6 +269,8 @@ export function WorkspaceShell({
                 />
               ) : tenant && page === "requests" ? (
                 <ReceptionRequests key={JSON.stringify([subject,tenant.id,tenant.capabilities])} subject={subject} tenant={tenant}/>
+              ) : tenant && !ready && (page === "clients" || page === "booking") ? (
+                <p role="status">Opening customer workspace…</p>
               ) : tenant && page === "clients" ? (
                 <CustomerContacts key={JSON.stringify([subject,tenant.id,tenant.capabilities])} tenant={tenant} subject={subject}/>
               ) : tenant && page === "booking" ? (

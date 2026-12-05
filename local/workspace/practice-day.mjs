@@ -321,6 +321,19 @@ export async function practiceDay({
     .waitFor({ state: "hidden" });
   await shot(reception, "reception-today");
   await readSurface("calendar", "calendar");
+  // The server document must not accept customer input before React owns it.
+  for (const view of ["clients", "booking"]) {
+    const response = await reception.request.get(base + view);
+    assert.equal(response.status(), 200);
+    const initial = await reception.evaluate((html) => {
+      const main = new globalThis.DOMParser().parseFromString(html, "text/html").querySelector("#workspace-main");
+      return {
+        waiting: main?.querySelector('[role="status"]')?.textContent,
+        fields: main?.querySelectorAll("input, textarea").length,
+      };
+    }, await response.text());
+    assert.deepEqual(initial, { waiting: "Opening customer workspace…", fields: 0 });
+  }
   async function register(given) {
     await visit(reception, "booking");
     await button(reception, "Register new customer").click();
