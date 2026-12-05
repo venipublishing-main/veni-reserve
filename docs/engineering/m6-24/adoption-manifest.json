@@ -797,7 +797,7 @@
     {
       "version": "20261205122542",
       "file": "20261205122542_reserve_operational_review.sql",
-      "sqlLFsha256": "9f6232abefd5633e6c2db0d928d86da08d7cfd80d3482705bc41c1d0a16a2135",
+      "sqlLFsha256": "b5bf3dce0d3353b66194991840161a86db353c374d5e49f3ffc4e7e79fa45297",
       "class": "Reserve forward candidate"
     }
   ],
@@ -1072,5 +1072,70 @@
   "superseded": [
     "Reserve PR 59 standalone admission superseded by Website 20261125035248",
     "Do not install a historical deny-all predicate over canonical admission"
+  ],
+  "reservedSetup": {
+    "file": "deployment/pilot/reserved-school-setup.sql",
+    "revision": "db8f6b2056130d17b099c8cb92bf41fdb93295d1",
+    "sqlLFsha256": "e7b66c1f9267c7c26a557c30e5537d7cd6caa737a576be455a8303e42d3a4b54",
+    "hostedPredecessorVersions": 42,
+    "verifiedHostedPredecessorSha256": "1d6d02e513a4382bcee70791ccf3ade12ec1dbbcba234e37967f35ddc448601e",
+    "excluded": "The separate tenant/account provisioning script and operational records."
+  },
+  "websiteReviewStack": [
+    {
+      "branch": "codex/c32a-sandbox-readiness",
+      "commit": "13e5a90790a6997bb33ba5e95ac99b63d2582876",
+      "pr": 55
+    },
+    {
+      "branch": "codex/c31-offline-paystack",
+      "commit": "ca75e3f64d5c5b0f9e3dd776e32eeba7044a12a3",
+      "pr": 54
+    },
+    {
+      "branch": "codex/c25-commercial-entitlements",
+      "commit": "7286329ebd36bb7370174de839fb6185c847eac1",
+      "pr": 53
+    },
+    {
+      "branch": "codex/c24-simulated-payments",
+      "commit": "a0118a67f61c863d7d6d5e2bd37b83cbdd1e021b",
+      "pr": 52
+    },
+    {
+      "branch": "codex/c23-financial-journal",
+      "commit": "26bd1032bc0abae5b6e8d56098da91d4d3219c54",
+      "pr": 51
+    },
+    {
+      "branch": "codex/c22-catalogue-orders",
+      "commit": "99c825574dd9bf53ca6e477944d32ce87c082318",
+      "pr": 50
+    },
+    {
+      "branch": "codex/c21-billing-authority",
+      "commit": "bdad69b50c4961d79c7d8121925d1270025870d4",
+      "pr": 49
+    },
+    {
+      "branch": "codex/ci-review-corrected-bound-20261126",
+      "commit": "30a421552f3b69dc78f539aa75fa115923947e02",
+      "pr": 48
+    },
+    {
+      "branch": "codex/ci-review-corrected-bound-20261125",
+      "commit": "27cad75d3c82460fd4ce21628e5e3014bf8a31bc",
+      "pr": 47
+    },
+    {
+      "branch": "codex/ci-review-performance-runtime-20261125",
+      "commit": "60e5a1eae46e6c18271f75ca342ced667eb2eede",
+      "pr": 46
+    },
+    {
+      "branch": "codex/reserve-canonical-admission",
+      "commit": "6678951395e3fec86b5eaf8103df342cbd1ee57d",
+      "pr": 45
+    }
   ]
 }

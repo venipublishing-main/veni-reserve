@@ -3,13 +3,24 @@ import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join, resolve, extname } from "node:path";
+import { resolve, extname } from "node:path";
 import { URL } from "node:url";
 
 // Transport bindings for the disposable browser only. Serve the pinned Website pages verbatim.
 // GoTrue validates the real session, registered callback, consent and PKCE verifier.
 const site = "http://127.0.0.1:56632",
   gateway = "https://api.reserve-rehearsal.invalid";
+const websiteCommit = "6678951395e3fec86b5eaf8103df342cbd1ee57d";
+const assets = new Map();
+function pinnedAsset(website, path) {
+  const key = website + "@" + websiteCommit + ":" + path;
+  if (!assets.has(key))
+    assets.set(
+      key,
+      execFileSync("git", ["-C", website, "show", websiteCommit + ":" + path]),
+    );
+  return assets.get(key);
+}
 // Chromium follows a multi-hop HTTP redirect before Playwright routes run again.
 // Serve the landing HTML on the same loopback origin registered with disposable GoTrue.
 export async function startAccount(website) {
@@ -30,7 +41,7 @@ export async function startAccount(website) {
       "content-type": "text/html",
       "cache-control": "no-store",
     });
-    res.end(readFileSync(join(website, url.pathname.slice(1), "index.html")));
+    res.end(pinnedAsset(website, url.pathname.slice(1) + "index.html"));
   });
   await new Promise((accept, reject) => {
     server.once("error", reject);
@@ -119,15 +130,13 @@ export async function bindAccount(ctx, website, provider, clientId, app) {
         });
       if (!allowed.has(url.pathname))
         return route.fulfill({ status: 404, body: "" });
-      const file = join(
-        website,
+      const file =
         url.pathname.slice(1) +
-          (url.pathname.endsWith("/") ? "index.html" : ""),
-      );
+        (url.pathname.endsWith("/") ? "index.html" : "");
       return route.fulfill({
         contentType:
           extname(file) === ".html" ? "text/html" : "text/javascript",
-        body: readFileSync(file),
+        body: pinnedAsset(website, file),
       });
     }
     if (

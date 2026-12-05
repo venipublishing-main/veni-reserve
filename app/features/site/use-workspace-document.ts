@@ -119,8 +119,20 @@ export function useWorkspaceDocument(
         headers,
         cache: "no-store",
         signal: write ? undefined : init.signal ? AbortSignal.any([state.controller.signal,init.signal]) : state.controller.signal,
+      }).catch((failure: unknown) => {
+        if (!state.retired && !init.signal?.aborted) {
+          setNotice(write
+            ? "Connection interrupted. Reconnect and check the original operation before submitting again."
+            : "Connection interrupted. Reconnect to refresh the workspace.");
+        }
+        throw failure;
       });
       if (state.retired) throw Error("Inactive workspace");
+      if (res.status >= 500) {
+        setNotice(write
+          ? "Service unavailable. The result is unconfirmed. Check the original operation when service returns."
+          : "Service unavailable. Retry this read when service returns.");
+      }
       const missingProfile = res.status === 404 && path.startsWith(prefix+"contacts/") &&
         (await res.clone().json<{error?:string}>().catch(()=>null))?.error === "profile_unavailable";
       if ([401, 403, 404].includes(res.status) && !missingProfile) {

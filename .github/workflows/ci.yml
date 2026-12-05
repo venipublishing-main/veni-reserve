@@ -425,6 +425,7 @@ jobs:
           node local/workspace/practice-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/practice-upgrade.mjs "$RUNNER_TEMP/reserve-m32" --operational
           node local/workspace/practice-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --operational
+          node local/workspace/operational-authority.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/setmore-rehearsal.mjs
           node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/practice-browser.mjs "$RUNNER_TEMP/reserve-m32"

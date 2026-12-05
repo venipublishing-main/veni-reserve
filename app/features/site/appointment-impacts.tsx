@@ -1,5 +1,5 @@
 import { detailPath } from "../../lib/appointment-detail";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWorkspaceRequest } from "./workspace-request";
 
 type Impact = {
@@ -56,13 +56,14 @@ export function AppointmentImpacts({
     [notice, setNotice] = useState("");
   const [position, setPosition] = useState<Cursor | null>(null);
   const lock = useRef(false);
-  const [pending, setPending] = useState<Decision | null>(() => {
+  const [pending, setPending] = useState<Decision | null>(null);
+  useEffect(() => {
     try {
-      return JSON.parse(sessionStorage.getItem(key) ?? "null");
+      setPending(JSON.parse(sessionStorage.getItem(key) ?? "null"));
     } catch {
-      return null;
+      setNotice("This browser could not read the follow-up recovery record.");
     }
-  });
+  }, [key]);
   async function call(name: string, body: object) {
     const response = await request(prefix + name, {
       method: "POST",
@@ -131,7 +132,7 @@ export function AppointmentImpacts({
     }
     if (!res.ok)
       throw Error(
-        "Follow-up unconfirmed. After sign-in, check the original decision.",
+        "Follow-up unconfirmed. When the workspace is available, check the original decision.",
       );
     const receipt = (await res.json()) as { version: number };
     if (receipt.version !== d.expected + 1)

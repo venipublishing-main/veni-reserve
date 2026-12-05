@@ -2,12 +2,12 @@
 
 | Gate | Recommendation | Basis |
 | --- | --- | --- |
-| A · local engineering | Review the local candidate | Populated v55→v56 compared 68 table contents, 284 routine owner/ACL/security records and 972 policy/owner/grant records. Exact CI and functional outcomes accompany the draft. |
+| A · local engineering | GO to independent local engineering review | Populated v55→v56 compared 68 table contents, 284 routine owner/ACL/security records and 972 policy/owner/grant records. Exact CI and functional outcomes accompany the draft. |
 | B · staff-only reliability | HOLD | Context and catalogue failures under load, budget overruns and the unfinished representative shift. |
-| C · original No Preference | NO-GO | At five practitioners simple/complex p95 was 2,551/3,978 ms. Both profiles timed out in every measured aggregate call at 20, 50 and 100. |
+| C · original No Preference | NO-GO | At five practitioners simple/complex p95 was 2,551/3,978 ms. The original replay timed out in all measured aggregate calls at 20, 50 and 100. On v56, 11/14 aggregate calls timed out at 20 and all 28 timed out at 50/100. |
 | D · original contention | NO-GO | 12/40 independent commits, 28 exhausted retries. The mixed fixture also encountered an unavailable commit. |
 | E · Account continuity | HOLD | Interactive sign-in reached the workspace. The 300-second sessions, central production renewal decision and full shift/restart recovery remain open. |
-| F · canonical forward adoption | HOLD for Website | 119 pre-existing relations checked on the source-shaped baseline. Seven permissions and 21 role grants added by historical Reserve candidates. Eleven common IDs have different stored bytes. Reconcile live definitions, ledger and reserved tenant provisioning with Website. |
+| F · canonical forward adoption | HOLD for Website | The installed 30/30 structural fingerprints and 70 Account/Reserve routines match. Seven permissions and 21 role grants added by historical Reserve candidates. Eleven common IDs have different stored bytes. Website must ratify the forward versions and preservation of the live reserved tenant. |
 | G · R0 and recovery | HOLD | Dated independent primary restore and local v56 restore verified. Continuing backup cadence, secret recovery, capacity trends, quotas and practice volume are outstanding. |
 | H · restricted hosted synthetic | NO-GO pending coordinated review | Require B/E/F/G evidence for the proposed scope, an approved synthetic inventory and rollback custodian. |
 | I · VVB staff-only | NO-GO | Requires owner/deputy rehearsal, capacity declarations, recovery, private transport and authorized practice-data handling. |

@@ -496,8 +496,20 @@ export async function practiceDay({
   if(sql("select to_regprocedure('public.reserve_review_impacts(uuid,bigint,uuid,boolean)') is not null")==="t"){
     const panel=reception.locator("details").filter({has:reception.locator("summary",{hasText:"Appointments affected by schedule changes"})});
     await panel.locator("summary").click();
-    await panel.getByRole("button",{name:"Review future appointments"}).click();
+    const readBatch=async(label)=>{
+      const [res]=await Promise.all([reception.waitForResponse(r=>r.url().endsWith("/practice/impacts")),
+        panel.getByRole("button",{name:label}).click()]);
+      assert.equal(res.status(),200);
+      await panel.locator("fieldset:not([disabled])").waitFor();
+      return res.json();
+    };
+    let batch=await readBatch("Review future appointments");
     const row=panel.getByRole("listitem").filter({has:reception.locator('a[href*="'+affected.split("/").at(-1).split("?")[0]+'"]')});
+    const tracked=affected.split("/").at(-1).split("?")[0];
+    while(!batch.items.some(item=>item.id===tracked)){
+      assert.ok(batch.next,"Affected visit was missing from the review");
+      batch=await readBatch("Review next batch");
+    }
     await row.getByRole("combobox").selectOption("contacted");
     await row.getByRole("button",{name:"Record follow-up"}).click();
     await panel.getByText("Follow-up recorded.",{exact:true}).waitFor();

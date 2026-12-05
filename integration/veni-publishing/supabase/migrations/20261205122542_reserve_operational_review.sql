@@ -82,11 +82,11 @@ begin
     and (after_id is null or (a.start_ms,a.id)>(after_start,after_id))
     and case when followups then exists(select from reserve_internal.appointment_followups f where f.tenant_id=target and f.appointment_id=a.id)
     else a.status in ('SCHEDULED','CHECKED_IN','IN_PROGRESS') and upper(a.occupied)>extract(epoch from statement_timestamp())*1000 end
-   order by a.start_ms,a.id limit 11
- ), page as materialized(select * from batch order by start_ms,id limit 10),
+   order by a.start_ms,a.id limit 4
+ ), page as materialized(select * from batch order by start_ms,id limit 3),
  checked as materialized(select *,reserve_internal.visit_impact(target,id) as item from page)
  select jsonb_build_object('items',coalesce(jsonb_agg(item order by start_ms,id) filter(where item is not null),'[]'),
- 'next',case when (select count(*) from batch)>10 then (select jsonb_build_object('start',start_ms,'id',id) from page order by start_ms desc,id desc limit 1) end) into result from checked;
+ 'next',case when (select count(*) from batch)>3 then (select jsonb_build_object('start',start_ms,'id',id) from page order by start_ms desc,id desc limit 1) end) into result from checked;
  return result;
 end $$;
 
@@ -123,7 +123,12 @@ grant execute on function public.reserve_review_impacts(uuid,bigint,uuid,boolean
 -- A role correction first withdraws the old access and all verified Staff links.
 -- A fresh, identity-bound invitation must then be accepted in a live central Account session.
 grant select(tenant_id,target_id,action,occurred_at) on reserve.audit_events to reserve_team_executor;
-create policy team_reinstatement_history on reserve.audit_events for select to reserve_team_executor using(action='membership.revoked');
+create policy team_reinstatement_history on reserve.audit_events for select to reserve_team_executor using(
+ action='membership.revoked' and exists(select from reserve.memberships m
+ where m.tenant_id=audit_events.tenant_id and m.id=audit_events.target_id and m.user_id=reserve_internal.schedule_actor()));
+grant select(role_id,permission_code) on reserve.role_permissions to reserve_team_executor;
+create policy team_issuer_permissions on reserve.role_permissions for select to reserve_team_executor
+ using(permission_code in ('tenant.read','members.read','members.manage','members.invite'));
 grant delete on reserve.membership_roles to reserve_team_executor;
 create policy team_reassign on reserve.membership_roles for delete to reserve_team_executor using(
  role_id in ('10000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000004')
@@ -146,7 +151,9 @@ begin
   end if;
   if inv.expires_at<=clock_timestamp() or not exists(select from reserve.tenants where id=inv.tenant_id and status='ACTIVE')
    or not exists(select from reserve.memberships m join reserve.membership_roles mr on mr.membership_id=m.id join reserve.roles r on r.id=mr.role_id
-    where m.id=inv.inviter_membership_id and m.tenant_id=inv.tenant_id and m.status='ACTIVE' and r.kind='SYSTEM' and r.code in ('owner','admin'))
+    where m.id=inv.inviter_membership_id and m.tenant_id=inv.tenant_id and m.status='ACTIVE' and r.kind='SYSTEM' and r.code in ('owner','admin')
+    and 4=(select count(distinct rp.permission_code) from reserve.role_permissions rp
+      where rp.role_id=r.id and rp.permission_code in ('tenant.read','members.read','members.manage','members.invite')))
    then raise insufficient_privilege; end if;
   select ir.role_id into strict rid from reserve_internal.invitation_roles ir where ir.invitation_id=inv.id;
   if rid not in ('10000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000004') then raise insufficient_privilege; end if;

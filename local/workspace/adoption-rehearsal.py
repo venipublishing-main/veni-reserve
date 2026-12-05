@@ -49,6 +49,19 @@ def query(sql):
     return subprocess.check_output(db,input=sql.encode()).decode().strip()
 if query("select to_regclass('reserve_internal.appointment_followups') is not null")=="t":
     raise SystemExit("Use a fresh disposable adoption project or reset only its source ledger before replay.")
+# Validate the historical guard against the actual read-only hosted prefix.
+# Its local ledger has a synthetic foundation. Retain every other predecessor
+# check and the exact structural/role patch; never execute real tenant provisioning.
+guard=manifest["reservedSetup"]
+source=pinned(args.performance,guard["revision"],guard["file"])
+assert digest(source)==guard["sqlLFsha256"]
+lines=source.decode().splitlines()
+checks=[line for line in lines if "from supabase_migrations.schema_migrations" in line]
+assert len(checks)==1 and guard["verifiedHostedPredecessorSha256"] in checks[0] and guard["hostedPredecessorVersions"]==42
+assert query("select count(*) from supabase_migrations.schema_migrations")=="43"
+apply("pinned reserved-school structure",("begin;\n"+"\n".join(line for line in lines if line!=checks[0])+"\ncommit;").encode())
+catalog_file=Path("local/workspace/catalog-comparison.sql")
+Path(".tmp/structural-shaped.json").write_text(query(catalog_file.read_text())+"\n")
 query("insert into public.products(slug,title,platform) values ('synthetic-adoption-control','Synthetic adoption control','veni-publishing')")
 tables=query("select format('%I.%I',schemaname,tablename) from pg_tables where schemaname in ('public','auth','reserve','reserve_internal','performance','performance_internal','account','account_internal') order by 1").splitlines()
 assert all(re.fullmatch(r"[a-z_0-9]+\.[a-z_0-9]+",t) for t in tables)

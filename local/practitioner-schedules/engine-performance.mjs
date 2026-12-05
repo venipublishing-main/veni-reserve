@@ -14,6 +14,7 @@ console.log('environment',platform(),release(),cpus()[0].model,cpus().length,pro
 let nextDay=0;
 async function measure(label,size,width,make) {
   const samples=[],reasons={};
+  let coldBatchMs;
   let attempts=0,aborts=0,timeouts=0,success=0,elapsed=0;
   for(let round=-1;round<rounds;round++) {
     // Every batch has fresh synthetic times, including the discarded warm-up.
@@ -36,14 +37,14 @@ async function measure(label,size,width,make) {
       return {result,ms:performance.now()-start,calls,serialized,timeout};
     }));
     const duration=performance.now()-begin;
-    if(round<0) continue;
+    if(round<0) { coldBatchMs=Math.round(duration); continue; }
     elapsed+=duration;
     for(const {result,ms,calls,serialized,timeout} of results) {
       samples.push(ms);attempts+=calls;aborts+=serialized;timeouts+=timeout;
       if(result.ok) success++;else reasons[result.reason]=(reasons[result.reason]??0)+1;
     }
   }
-  console.log('measurement',JSON.stringify({label,size,width,samples:samples.length,median_ms:pct(samples,.5),p95_ms:pct(samples,.95),
+  console.log('measurement',JSON.stringify({label,size,width,samples:samples.length,cold_batch_ms:coldBatchMs,max_ms:Math.round(Math.max(...samples)),median_ms:pct(samples,.5),p95_ms:pct(samples,.95),
     committed:success,failures:reasons,attempts,serialization_or_deadlock_aborts:aborts,explicit_timeouts:timeouts,
     commitments_per_second:+(success/(elapsed/1000)).toFixed(2)}));
 }
@@ -83,11 +84,20 @@ await fixedCommitClock(()=>withEngine(async e=>{
     audit(e.target);
     if(size===(compact?2:20)) profile(e);
   }
-  await measure('mixed',e.people.length,3,async t=>{
+  try {
+    await measure('mixed',e.people.length,3,async t=>{
     const id1=committed(await e.create(e.proposal(t))).appointment_id;
     const id2=committed(await e.create(e.proposal(t+3600000))).appointment_id;
     return [{engine:e,cmd:e.cancel(id1,1)},{engine:e,cmd:e.move(id2,1,t+2*3600000)},{engine:e,q:e.proposal(t+5*3600000)}];
-  });
+    });
+  } catch (error) {
+    // A refused setup commitment leaves no valid appointment to cancel or move.
+    // Keep the failed result and run the independent-tenant control.
+    if (!['transaction_unavailable','retry_exhausted'].some(reason=>
+      error.message===JSON.stringify({ok:false,reason}))) throw error;
+    process.exitCode=1;
+    console.log('Mixed workload setup failed',error.message);
+  }
   await withEngine(async other=>{
     await other.add();
     await measure('two_tenants_named',e.people.length,2,t=>[e,other].map(engine=>({engine,q:engine.proposal(t)})));

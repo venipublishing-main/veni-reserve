@@ -38,6 +38,10 @@ execFileSync(
   ],
   { stdio: ["ignore", "ignore", "inherit"] },
 );
+const ledger=execFileSync("docker",["exec","supabase_db_reserve_m624_ops","psql","-U","postgres","-Atc",
+  "select count(*)||'|'||max(version) from supabase_migrations.schema_migrations"],{encoding:"utf8"}).trim();
+assert.equal(ledger,"56|20261205122542","The existing disposable preview needs the reviewed v56 ledger.");
+execFileSync(node,["local/workspace/operational-authority.mjs",stack],{stdio:"inherit"});
 console.log(
   "Opening the synthetic manager and reception workspaces. Close the preview when finished.",
 );

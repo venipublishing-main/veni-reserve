@@ -1,4 +1,8 @@
-import { bindAccount, interactiveLogin, startAccount } from "./interactive-account.mjs";
+import {
+  bindAccount,
+  interactiveLogin,
+  startAccount,
+} from "./interactive-account.mjs";
 // Run against the verified disposable stack in argv[2]. The only privileged
 // operations are local OAuth registration and initial platform admission.
 import assert from "node:assert/strict";
@@ -29,22 +33,53 @@ import { practiceDay } from "./practice-day.mjs";
 
 const app = workerOrigin,
   preview = process.argv.includes("--preview");
-const client = await registerClient();
-approveClient(client);
-const manager = await newUser(),
-  reception = await newUser(),
-  colleague = await newUser(),
-  assigned = await newUser();
-const owner = await authorize(client, manager.token);
-const { tenant_id } = await ok(
-  await rpc(owner, "bootstrap_setup_tenant", { request_key: randomUUID() }),
-);
-const tenant = uuid(tenant_id);
-sql(
-  "begin isolation level serializable;update reserve.tenants set status='ACTIVE' where id='" +
-    tenant +
-    "';commit",
-);
+const preparedPreview =
+  !!process.env.RESERVE_ACCOUNT_CHECKOUT &&
+  (preview || process.argv.includes("--preview-smoke"));
+async function setup() {
+  if (preparedPreview) {
+    const { configurePractice } = await import("./practice-fixture.mjs");
+    const f = await configurePractice();
+    const start_ms = f.day.starts[0],
+      args = { ...f.ids, start_ms };
+    const offer = await f.call(f.first, "creation_review", args);
+    const receipt = await f.call(f.first, "commit_creation", {
+      ...args,
+      review: offer.review,
+      request_key: randomUUID(),
+      receipt_only: false,
+    });
+    assert.ok(receipt.appointment_id);
+    return {
+      client: f.client,
+      manager: f.owner,
+      reception: f.first,
+      colleague: f.second,
+      assigned: f.assigned,
+      owner: f.owner.access,
+      tenant: f.target,
+    };
+  }
+  const client = await registerClient();
+  approveClient(client);
+  const manager = await newUser(),
+    reception = await newUser(),
+    colleague = await newUser(),
+    assigned = await newUser();
+  const owner = await authorize(client, manager.token);
+  const { tenant_id } = await ok(
+    await rpc(owner, "bootstrap_setup_tenant", { request_key: randomUUID() }),
+  );
+  const tenant = uuid(tenant_id);
+  sql(
+    "begin isolation level serializable;update reserve.tenants set status='ACTIVE' where id='" +
+      tenant +
+      "';commit",
+  );
+  return { client, manager, reception, colleague, assigned, owner, tenant };
+}
+const { client, manager, reception, colleague, assigned, owner, tenant } =
+  await setup();
 const dir = resolve(".tmp/practice-browser");
 mkdirSync(dir, { recursive: true });
 const vars = {
@@ -112,17 +147,23 @@ try {
   server.once("exit", (code, signal) => {
     if (!stopping) console.log("Local Worker process exit", code, signal);
   });
-  let ready=false;
+  let ready = false;
   for (let i = 0; i < 360; i++) {
     assert.equal(server.exitCode, null, "Local Worker exited");
     try {
-      if ((await local("/health")).ok) {ready=true;break;}
+      if ((await local("/health")).ok) {
+        ready = true;
+        break;
+      }
     } catch {
       /* starting */
     }
     await delay(500);
   }
-  assert.ok(ready, "Local Worker did not become ready on its dedicated loopback port");
+  assert.ok(
+    ready,
+    "Local Worker did not become ready on its dedicated loopback port",
+  );
   const { chromium } = createRequire(resolve(".tmp/edge/package.json"))(
     "playwright-core",
   );
@@ -131,12 +172,15 @@ try {
     headless: !preview,
   });
   const website = process.env.RESERVE_ACCOUNT_CHECKOUT;
-  if(website) accountServer=await startAccount(website);
+  if (website) accountServer = await startAccount(website);
   async function login(account, existingPage) {
-    const ctx = existingPage?.context() ?? await browser.newContext({viewport:{width:1280,height:900}});
+    const ctx =
+      existingPage?.context() ??
+      (await browser.newContext({ viewport: { width: 1280, height: 900 } }));
     if (website) {
-      if (!existingPage) await bindAccount(ctx, website, localProvider, client.client_id, app);
-      const page = existingPage ?? await ctx.newPage();
+      if (!existingPage)
+        await bindAccount(ctx, website, localProvider, client.client_id, app);
+      const page = existingPage ?? (await ctx.newPage());
       await interactiveLogin(page, account, app);
       return existingPage ?? observe(page);
     }
@@ -183,56 +227,112 @@ try {
     page.setDefaultTimeout(25000);
     page.on("response", (r) => {
       const h = r.headers();
-      if (h["x-reserve-request"] && r.url().startsWith(app + "/api/workspace/")) {
+      if (
+        h["x-reserve-request"] &&
+        r.url().startsWith(app + "/api/workspace/")
+      ) {
         // Routes may carry private IDs. Keep fixed timing fields and the random trace ID only.
-        spans.push({id: h["x-reserve-request"], status: r.status(), timing: h["server-timing"],
-          calls: Number(h["x-reserve-rpc-count"]), method: r.request().method()});
+        spans.push({
+          id: h["x-reserve-request"],
+          status: r.status(),
+          timing: h["server-timing"],
+          calls: Number(h["x-reserve-rpc-count"]),
+          method: r.request().method(),
+        });
       }
       const path = new URL(r.url()).pathname;
       if (r.status() >= 400 && path.startsWith("/api/workspace"))
-        console.log("Workspace HTTP", r.status(), path.split("/").at(-1));
+        console.log(
+          "Workspace HTTP",
+          r.status(),
+          /^[a-z-]{1,30}$/.test(path.split("/").at(-1))
+            ? path.split("/").at(-1)
+            : "scoped-record",
+        );
     });
     return page;
   }
   const team = await Promise.all(
     [manager, reception, colleague, assigned].map((account) => login(account)),
   );
-  if(website)console.log("Interactive Account accepted four independent browser sessions");
-  await practiceDay({
-    pages: team,
-    ensureSession: async (page) => {
-      const account = [manager, reception, colleague, assigned][
-        team.indexOf(page)
-      ];
-      const status = await page.request.get(app + "/api/workspace/context", {
-        headers: { "X-Reserve-Subject": account.id },
-        maxRedirects: 0,
-      });
-      if (status.status() === 401) {
-        console.log(
-          "Private workspace returned 401 after session expiry. Completing a fresh Reserve PKCE sign-in.",
-        );
-        await login(account, page);
-        return true;
-      }
-      assert.equal(status.status(), 200);
-      return false;
-    },
-    accounts: [reception, colleague, assigned],
-    app,
-    tenant,
-    dir,
-    preview,
-  });
+  if (website)
+    console.log(
+      "Interactive Account accepted four independent browser sessions",
+    );
+  if (preparedPreview) {
+    for (const [i, surface] of [
+      "settings",
+      "calendar",
+      "today",
+      "today",
+    ].entries()) {
+      const path = "/app/tenants/" + tenant + "/" + surface;
+      const response = await team[i].goto(app + path);
+      assert.equal(response?.status(), 200);
+      assert.equal(new URL(team[i].url()).pathname, path);
+      await team[i].locator("main").waitFor();
+    }
+    console.log(
+      "Prepared manager, two receptionists and assigned practitioner workspaces with a reviewed synthetic appointment",
+    );
+  } else if (process.argv.includes("--continuity")) {
+    assert.ok(
+      website,
+      "Interactive Account authority is required for the continuity rehearsal",
+    );
+    const { qualifyContinuity } = await import("./desk-continuity.mjs");
+    await qualifyContinuity({
+      team,
+      accounts: [manager, reception, colleague, assigned],
+      owner,
+      tenant,
+      client,
+      app,
+      login,
+    });
+  } else
+    await practiceDay({
+      pages: team,
+      ensureSession: async (page) => {
+        const account = [manager, reception, colleague, assigned][
+          team.indexOf(page)
+        ];
+        const status = await page.request.get(app + "/api/workspace/context", {
+          headers: { "X-Reserve-Subject": account.id },
+          maxRedirects: 0,
+        });
+        if (status.status() === 401) {
+          console.log(
+            "Private workspace returned 401 after session expiry. Completing a fresh Reserve PKCE sign-in.",
+          );
+          await login(account, page);
+          return true;
+        }
+        assert.equal(status.status(), 200);
+        return false;
+      },
+      accounts: [reception, colleague, assigned],
+      app,
+      tenant,
+      dir,
+      preview,
+    });
   if (preview) {
     console.log("Local practice preview is open. Close the browser to finish.");
     await new Promise((r) => browser.once("disconnected", r));
   }
 } catch (error) {
-  const message=String(error.message).replace(/\?[^\s")]+/g,"?[redacted]").replace(/[\w.+-]+@[\w.-]+/g,"[redacted]");
-  throw new Error("Working-day rehearsal stopped: "+message);
+  const message = String(error.message)
+    .replace(/\b[0-9a-f]{64}\b/g, "[redacted]")
+    .replace(/\?[^\s")]+/g, "?[redacted]")
+    .replace(/[\w.+-]+@[\w.-]+/g, "[redacted]");
+  console.error("Working-day rehearsal stopped", message);
+  process.exitCode = 1;
 } finally {
-  writeFileSync(resolve(dir, "workspace-timing.json"), JSON.stringify(spans, null, 2));
+  writeFileSync(
+    resolve(dir, "workspace-timing.json"),
+    JSON.stringify(spans, null, 2),
+  );
   accountServer?.close();
   stopping = true;
   await browser?.close();
