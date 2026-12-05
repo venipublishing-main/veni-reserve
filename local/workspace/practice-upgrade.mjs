@@ -124,7 +124,7 @@ const sharedChecks = new Set([
   "reserve_internal.has_capability(uuid,text)",
 ]);
 for (const [name, config] of Object.entries(original)) {
-  const expected = structuredClone(config);
+  const expected = globalThis.structuredClone(config);
   if (
     sharedChecks.has(name) ||
     name === "reserve_internal.can_manage_capture(uuid)"

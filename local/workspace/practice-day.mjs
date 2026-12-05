@@ -390,8 +390,14 @@ export async function practiceDay({
     for (const label of [service, place, person])
       await button(reception, label).click();
     await input(reception, "Practitioner’s local date").fill(date);
+    const availabilityTick = performance.now();
     await button(reception, "Find times").click();
     const start = reception.getByLabel(/Available time/);
+    await start.waitFor();
+    samples.push({
+      label: "Find times to displayed list",
+      ms: Math.round(performance.now() - availabilityTick),
+    });
     if (person === people[1]) {
       await start.waitFor();
       noShowAt = await start
@@ -423,6 +429,7 @@ export async function practiceDay({
         },
         { times: 1 },
       );
+    const commitmentTick = performance.now();
     await button(reception, "Confirm booking").click();
     if (interrupted) {
       const tick = performance.now();
@@ -438,24 +445,39 @@ export async function practiceDay({
     await reception
       .getByRole("heading", { name: "Appointment booked" })
       .waitFor();
+    if (!interrupted)
+      samples.push({
+        label: "Confirm booking to displayed appointment",
+        ms: Math.round(performance.now() - commitmentTick),
+      });
+    const detailTick = performance.now();
     await reception
       .getByRole("link", { name: "Open appointment", exact: true })
       .click();
     await button(reception, "Check in").waitFor();
+    samples.push({
+      label: "Open appointment to available detail",
+      ms: Math.round(performance.now() - detailTick),
+    });
     return reception.url();
   }
   await ensureSession(reception);
   const missed = await book("Max", today, false, names[0], people[1]);
   await book("Alex", today, true, names[1]);
-  for (const action of [
-    "Mark confirmed",
-    "Check in",
-    "Start service",
-    "Complete service",
-    "Confirm completion",
-  ])
+  async function recordDecision(action, confirmed) {
+    const tick = performance.now();
     await button(reception, action).click();
-  await reception.getByText("Completed", { exact: false }).first().waitFor();
+    await reception.getByText(confirmed).first().waitFor();
+    samples.push({
+      label: action + " to visible receipt",
+      ms: Math.round(performance.now() - tick),
+    });
+  }
+  await recordDecision("Mark confirmed", /Confirmation recorded at revision/);
+  await recordDecision("Check in", /Check-in recorded at revision/);
+  await recordDecision("Start service", /Service started at revision/);
+  await button(reception, "Complete service").click();
+  await recordDecision("Confirm completion", /Service completed at revision/);
   await shot(reception, "completed");
   const affected = await book("Sam", later, false);
   if (await ensureSession(mgr)) {
@@ -496,31 +518,25 @@ export async function practiceDay({
     .getByLabel("Available time", { exact: true })
     .selectOption({ index: 1 });
   await button(reception, "Review move").click();
-  await button(reception, "Confirm reschedule").click();
-  await reception
-    .getByText(/Appointment rescheduled/)
-    .first()
-    .waitFor();
+  await recordDecision(
+    "Confirm reschedule",
+    /Appointment rescheduled at revision/,
+  );
   await button(reception, "Cancel appointment").click();
   await reception
     .getByLabel(/Cancellation reason/)
     .selectOption("BUSINESS_REQUEST");
-  await button(reception, "Confirm cancellation").click();
-  await reception
-    .getByText(/Appointment cancelled/)
-    .first()
-    .waitFor();
+  await recordDecision(
+    "Confirm cancellation",
+    /Appointment cancelled at revision/,
+  );
   await button(mgr, "Withdraw date change").click();
   while (Date.now() < noShowAt + 1000)
     await delay(Math.min(30000, noShowAt + 1000 - Date.now()));
   await ensureSession(reception);
   await reception.goto(missed);
   await button(reception, "Mark no-show").click();
-  await button(reception, "Confirm no-show").click();
-  await reception
-    .getByText(/No-show recorded/)
-    .first()
-    .waitFor();
+  await recordDecision("Confirm no-show", /No-show recorded at revision/);
   assert.equal(
     sql(
       "select string_agg(status::text,',' order by status::text) from reserve_internal.appointments where tenant_id='" +
