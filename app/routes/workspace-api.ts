@@ -1,3 +1,4 @@
+import { WorkspaceTiming } from "../lib/workspace-timing.server";
 import { practiceConfiguration } from "../lib/practice-configuration.server";
 import { workspaceRequests } from "../lib/reception-requests.server";
 import { workspaceBookingAdmission } from "../lib/booking-admission.server";
@@ -23,7 +24,7 @@ import {
 } from "../lib/product-access.server";
 import {
   resolveWorkspace,
-  workspaceRpc,
+  workspaceRpc as providerRpc,
 } from "../lib/workspace-context.server";
 import { calendarQuery, projectCalendar } from "../lib/operational-calendar";
 import { historyQuery, projectDetail } from "../lib/appointment-detail";
@@ -31,7 +32,12 @@ import { agendaQuery, projectAgenda } from "../lib/today-agenda";
 import { tenantIdPattern } from "../lib/workspace-context";
 import { tenantWorkspace } from "../lib/tenant-workspace.server";
 
-export async function loader({ request, params }: LoaderFunctionArgs) {
+export async function loader(args: LoaderFunctionArgs) {
+  const timing = new WorkspaceTiming();
+  return timing.finish(await handleWorkspace(args, timing));
+}
+async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: WorkspaceTiming) {
+  const workspaceRpc: typeof providerRpc = (bindings, token, name, body, timeout) => timing.measure("rpc", () => providerRpc(bindings, token, name, body, timeout, timing.correlation));
   const account = reserveAccount(request, env);
   if (!account) return unavailable();
   const url = new URL(request.url);
@@ -55,7 +61,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
         ? rejectAccountWrite(request, error(fault.error, fault.status))
         : account.signOut(request);
     }
-    const session = await account.currentSession(request, true);
+    const session = await timing.measure("account", () => account.currentSession(request, true));
     if (!session) return error("unauthenticated", 401);
     const fault = workspaceSubjectError(request, session.id);
     if (fault)
@@ -77,11 +83,9 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     const scoped = parts[1] === "tenants";
     if (scoped && !tenantIdPattern.test(parts[2]))
       return error("tenant_unavailable", 404);
-    const context = await resolveWorkspace(
-      env,
-      session.token,
-      scoped ? parts[2] : null,
-    );
+    const context = await timing.measure("context", () => resolveWorkspace(
+      env, session.token, scoped ? parts[2] : null, workspaceRpc,
+    ));
     if (context instanceof Response) return context;
     if (
       request.method === "GET" &&

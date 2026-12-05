@@ -1,3 +1,5 @@
+import { configurePractice } from "./practice-fixture.mjs";
+import process from "node:process";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import console from "node:console";
@@ -5,342 +7,39 @@ import { Buffer } from "node:buffer";
 import { setTimeout as delay } from "node:timers/promises";
 import { performance } from "node:perf_hooks";
 import {
-  registerClient,
-  approveClient,
-  authorize,
-  newUser,
+  withdrawClient,
   rpc,
-  ok,
   sql,
   uuid,
 } from "../practitioner-schedules/fixture.mjs";
 
-const client = await registerClient();
-approveClient(client);
-async function user() {
-  const account = await newUser();
-  return { ...account, access: await authorize(client, account.token) };
-}
-const [owner, first, second, assigned, foreign] = await Promise.all(
-  Array.from({ length: 5 }, () => user()),
-);
-const call = (u, name, args) => rpc(u.access, name, args).then(ok);
-async function bootstrap(u) {
-  const { tenant_id } = await call(u, "bootstrap_setup_tenant", {
-    request_key: randomUUID(),
-  });
-  // Platform bootstrap only: approval of this synthetic business for private operation.
-  // The manager configures every catalogue, staff, schedule and dependency record.
-  sql(
-    "begin isolation level serializable;update reserve.tenants set status='ACTIVE' where id='" +
-      uuid(tenant_id) +
-      "';commit",
-  );
-  return tenant_id;
-}
-const target = await bootstrap(owner),
-  other = await bootstrap(foreign);
-const manage = (n, args) => call(owner, n, { target, ...args });
-await manage("save_tenant_business_settings", {
-  expected_revision: 0,
-  display_name: "Daylight Optometry",
-  timezone: "Africa/Johannesburg",
-  default_locale: "en-ZA",
-  default_currency: "ZAR",
-  staff_member_singular: "Practitioner",
-  staff_member_plural: "Practitioners",
-});
-const team = (action, extra = {}) => ({
+const targeted = process.argv.includes("--targeted");
+const operational = process.argv.includes("--operational");
+const {
+  client,
+  owner,
+  first,
+  second,
+  assigned,
+  foreign,
   target,
-  action,
-  member: null,
-  email: null,
-  role_code: null,
-  code: null,
-  request_key: null,
-  ...extra,
-});
-for (const [account, role] of [
-  [first, "reception"],
-  [second, "reception"],
-  [assigned, "staff"],
-]) {
-  const code = randomBytes(32).toString("hex");
-  const args = team("invite", {
-    email: account.credentials.email,
-    role_code: role,
-    code,
-    request_key: randomUUID(),
-  });
-  const invitation = await manage("practice_team", args);
-  assert.deepEqual(await manage("practice_team", args), invitation);
-  assert.equal(
-    (await rpc(foreign.access, "practice_team", team("accept", { code }))).ok,
-    false,
-  );
-  assert.equal(
-    (await call(account, "practice_team", team("accept", { code }))).tenant_id,
-    target,
-  );
-  assert.equal(
-    (await call(account, "practice_team", team("accept", { code }))).tenant_id,
-    target,
-  );
-}
-const admission = {
-  target,
-  expected: 0,
-  request_key: randomUUID(),
-  proposal: { mode: "STAFF_ONLY", suspended: true },
-};
-const offer = await manage("admission_decision", {
-  ...admission,
-  action: "review",
-  review: null,
-});
-await manage("admission_decision", {
-  ...admission,
-  action: "commit",
-  review: offer.review,
-});
-assert.equal(
-  (await manage("admission_configuration", { after_service: null })).business
-    .suspended,
-  true,
-);
-const directory = await manage("practice_team", team("list"));
-assert.equal(directory.members.length, 4);
-assert.equal(
-  (await rpc(first.access, "practice_team", team("list"))).ok,
-  false,
-);
-const common = { status: "ACTIVE", public_visible: false, sort_order: 0 };
-const { location_id: location } = await manage("save_tenant_location", {
-  location: null,
-  expected: 0,
-  attributes: {
-    ...common,
-    name: "Main practice",
-    kind: "PHYSICAL",
-    description: null,
-    timezone_override: null,
-  },
-});
-const services = [],
-  staff = [];
-const link = (kind, staff_id, service_id, location_id) =>
-  manage("save_tenant_eligibility", {
-    link: null,
-    expected: 0,
-    attributes: {
-      kind,
-      staff_id,
-      service_id,
-      location_id,
-      enabled: true,
-      online_bookable_override: kind === "STAFF_SERVICE" ? false : null,
-      duration_override_minutes: null,
-      buffer_before_override_minutes: null,
-      buffer_after_override_minutes: null,
-      price_override_minor_units: null,
-    },
-  });
-for (const [i, name] of ["Eye examination", "Frame fitting"].entries()) {
-  const { service_id } = await manage("save_tenant_service", {
-    service: null,
-    expected: 0,
-    attributes: {
-      ...common,
-      name,
-      description: null,
-      category: null,
-      duration_minutes: i ? 15 : 30,
-      price_minor_units: 25000,
-      currency_override: null,
-      price_display: "AMOUNT",
-      buffer_before_minutes: i ? 5 : 0,
-      buffer_after_minutes: i ? 5 : 0,
-      min_notice_minutes: null,
-      max_advance_days: null,
-      online_bookable: false,
-    },
-  });
-  services.push(service_id);
-  await link("SERVICE_LOCATION", null, service_id, location);
-}
-for (const name of ["Dr Linden", "Dr Reed"]) {
-  const { staff_id } = await manage("save_tenant_staff", {
-    staff: null,
-    expected: 0,
-    attributes: {
-      ...common,
-      name,
-      public_display_name: null,
-      biography: null,
-      online_bookable: false,
-      no_preference_eligible: false,
-    },
-  });
-  staff.push(staff_id);
-  await link("STAFF_LOCATION", staff_id, null, location);
-  for (const s of staff.length === 1 ? services : [services[0]])
-    await link("STAFF_SERVICE", staff_id, s, null);
-}
-const week = Array.from({ length: 7 }, () => [
-  { opens: 480, closes: 720 },
-  { opens: 780, closes: 1020 },
-]);
-for (const practitioner of staff)
-  await manage("save_practitioner_schedule", {
-    practitioner,
-    expected: 0,
-    week,
-  });
-const defaults = await manage("read_booking_defaults", {});
-await manage("save_booking_defaults", {
-  expected: defaults.revision,
-  notice: 0,
-  horizon: 45,
-});
-const grace = await manage("read_no_show_grace", {});
-await manage("save_no_show_grace", { expected: grace.revision, minutes: 5 });
-const [practitioner] = staff,
-  [service] = services;
-const sources = {
-  target,
-  practitioner,
-  site: location,
-  service,
-  expected: null,
-  operation_id: null,
-  requirements: null,
-};
-const requirements = {
-  grid: 15,
-  external: false,
-  hours: false,
-  capacity: false,
-  resources: false,
-  attendance: true,
-};
-for (const p of staff)
-  for (const s of p === staff[0] ? services : [service]) {
-    const subject = { ...sources, practitioner: p, service: s };
-    const state = await manage("practice_sources", subject);
-    const cmd = {
-      ...subject,
-      expected: state.revision,
-      operation_id: randomUUID(),
-      requirements,
-    };
-    const receipt = await manage("practice_sources", cmd);
-    assert.deepEqual(await manage("practice_sources", cmd), receipt);
-    assert.equal(
-      (
-        await rpc(owner.access, "practice_sources", {
-          ...cmd,
-          operation_id: randomUUID(),
-        })
-      ).status,
-      409,
-    );
-  }
-for (const [u, t] of [
-  [first, target],
-  [assigned, target],
-  [foreign, target],
-  [owner, other],
-])
-  assert.equal(
-    (await rpc(u.access, "practice_sources", { ...sources, target: t })).ok,
-    false,
-  );
-// Same expected revision, two distinct operation keys. Exactly one history row wins.
-const beforeRace = await manage("practice_sources", sources);
-const edits = [randomUUID(), randomUUID()].map((operation_id) => ({
-  ...sources,
-  expected: beforeRace.revision,
-  operation_id,
-  requirements,
-}));
-const race = await Promise.all(
-  edits.map((input) => rpc(owner.access, "practice_sources", input)),
-);
-assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
-assert.equal(
-  (await manage("practice_sources", sources)).revision,
-  beforeRace.revision + 1,
-);
-assert.equal(
-  sql(
-    "select count(*) from reserve_internal.practice_configuration_changes where tenant_id='" +
-      target +
-      "' and revision=" +
-      (beforeRace.revision + 1),
-  ),
-  "1",
-);
-const pair = { target, staff: practitioner, member_user: assigned.id };
-const { creation_key } = await manage("prepare_staff_link", {
-  ...pair,
-  decision_key: randomUUID(),
-});
-await manage("establish_staff_link", { ...pair, creation_key });
-const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
-const projection = await manage("read_service_day", {
-  service,
-  practitioner,
+  call,
+  user,
+  manage,
+  team,
+  directory,
   location,
-  on_date: date,
-  mode: "NAMED",
-});
-assert.equal(projection.eligible, false);
-const choices = await call(first, "creation_choices", {
-  target,
-  service: null,
-  location: null,
-  after_id: null,
-});
-assert.ok(choices.some((x) => x.id === service));
-const customers = [];
-for (const [given, email] of [
-  ["Alex", "family@example.invalid"],
-  ["Sam", "family@example.invalid"],
-  ["Max", "max@example.invalid"],
-]) {
-  const profile = {
-      given_name: given,
-      surname: "Lake",
-      email,
-      telephone: null,
-    },
-    request_key = randomUUID();
-  const r = await call(first, "review_registration", {
-    target,
-    request_key,
-    profile,
-    after_id: null,
-  });
-  const args = { target, request_key, profile, review: r.review };
-  const receipt = await call(first, "register_customer", args);
-  assert.deepEqual(await call(first, "register_customer", args), receipt);
-  customers.push(receipt.customer_id);
-}
-assert.equal(new Set(customers).size, 3);
-const ids = { target, service, location, practitioner, customer: customers[0] };
-const day = await call(first, "creation_day", { ...ids, on_date: date });
-assert.ok(day.starts.length >= 10);
-for (const account of [assigned, foreign]) {
-  const denied = await rpc(account.access, "creation_review", {
-    ...ids,
-    start_ms: day.starts[0],
-  });
-  assert.equal(
-    denied.status,
-    403,
-    "Operator creation requires current tenant authority",
-  );
-}
+  services,
+  staff,
+  practitioner,
+  service,
+  sources,
+  requirements,
+  customers,
+  date,
+  ids,
+  day,
+} = await configurePractice();
 const originalCount = Number(
   sql(
     "select count(*) from reserve_internal.appointments where tenant_id='" +
@@ -393,7 +92,7 @@ const explain =
   date +
   "');rollback;";
 const diagnostic = [];
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < (targeted ? 2 : 7); i++) {
   const measured = JSON.parse(sql(explain))[0]["Execution Time"];
   if (i) diagnostic.push(measured);
 }
@@ -453,7 +152,7 @@ async function commit(u, cmd) {
 let booked = 0;
 for (const competing of [false, true]) {
   const sample = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (targeted ? 1 : 5); i++) {
     const at = day.starts[i * 2 + (competing ? 1 : 0)];
     // Different dates keep independent and scarce workloads disjoint.
     const absolute = competing ? at + 86400000 : at;
@@ -480,8 +179,8 @@ for (const competing of [false, true]) {
         cmd: commands[j],
         data: wins[0].data,
       };
-    if (i > 0) recoveries.push(recovered.ms);
-    if (i > 0) sample.push(...results);
+    if (i > 0 || targeted) recoveries.push(recovered.ms);
+    if (i > 0 || targeted) sample.push(...results);
   }
   const ns = sample.map((x) => x.ms).sort((a, b) => a - b);
   timings.push({
@@ -506,6 +205,16 @@ assert.equal(
   ),
   originalCount + booked,
 );
+if (process.argv.includes("--desk-load")) {
+  const { loadDesk } = await import("./desk-load.mjs");
+  booked += await loadDesk({
+    users: [first, second],
+    staff,
+    starts: day.starts,
+    command,
+    commit,
+  });
+}
 const exclusion = {
   entry: randomUUID(),
   practitioner: null,
@@ -531,11 +240,148 @@ assert.equal(
   ),
   originalCount + booked,
 );
+const reviewArgs = {
+  target,
+  after_start: null,
+  after_id: null,
+  followups: false,
+};
+let followup;
+if (operational) {
+  const visited = new Set();
+  let cursor = null,
+    candidate;
+  do {
+    const page = await call(first, "review_impacts", {
+      ...reviewArgs,
+      after_start: cursor?.start ?? null,
+      after_id: cursor?.id ?? null,
+    });
+    for (const item of page.items) {
+      assert.ok(!visited.has(item.id));
+      visited.add(item.id);
+      if (item.id === historical.data.appointment_id) candidate = item;
+    }
+    cursor = page.next;
+  } while (cursor);
+  assert.equal(candidate?.reason, "absence_or_closure");
+  for (const u of [foreign, assigned])
+    assert.equal(
+      (await rpc(u.access, "review_impacts", reviewArgs)).status,
+      403,
+    );
+  followup = {
+    target,
+    visit: candidate.id,
+    expected: 0,
+    basis: candidate.basis,
+    disposition: "contacted",
+    operation: randomUUID(),
+  };
+  const commands = [
+    followup,
+    { ...followup, operation: randomUUID(), disposition: "awaiting_reply" },
+  ];
+  const users = [first, second];
+  const outcomes = await Promise.all(
+    commands.map((cmd, i) => rpc(users[i].access, "record_followup", cmd)),
+  );
+  assert.equal(outcomes.filter((x) => x.ok).length, 1);
+  const winner = outcomes.findIndex((x) => x.ok);
+  assert.deepEqual(
+    await call(users[winner], "record_followup", commands[winner]),
+    { version: 1 },
+  );
+  assert.equal(
+    (await call(first, "review_impacts", { ...reviewArgs, followups: true }))
+      .items[0].disposition,
+    commands[winner].disposition,
+  );
+}
 await manage("save_dated_exception", {
   ...exclusion,
   expected: 1,
   cancel: true,
 });
+if (operational) {
+  const tracked = await call(first, "review_impacts", {
+    ...reviewArgs,
+    followups: true,
+  });
+  assert.equal(
+    tracked.items.find((x) => x.id === followup.visit)?.reason,
+    "resolved",
+  );
+}
+if (operational) {
+  const buffered = { ...ids, service: services[1] };
+  const day2 = new Date(day.starts[0] + 4 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const options = await call(first, "creation_day", {
+    ...buffered,
+    on_date: day2,
+  });
+  const slot = options.starts[2];
+  assert.ok(Number.isSafeInteger(slot));
+  const reviewed = await call(first, "creation_review", {
+    ...buffered,
+    start_ms: slot,
+  });
+  const entry = await commit(first, {
+    ...buffered,
+    start_ms: slot,
+    review: reviewed.review,
+    request_key: randomUUID(),
+    receipt_only: false,
+  });
+  assert.equal(entry.status, 200);
+  booked++;
+  const wall = new Date(slot + 2 * 3600000);
+  const minute = wall.getUTCHours() * 60 + wall.getUTCMinutes();
+  const pre = {
+    ...exclusion,
+    entry: randomUUID(),
+    location: null,
+    practitioner,
+    on_date: day2,
+    opens: minute - 5,
+    closes: minute,
+  };
+  await manage("save_dated_exception", pre);
+  const loc = { ...pre, entry: randomUUID(), location, practitioner: null };
+  await manage("save_dated_exception", loc);
+  async function findBuffered() {
+    let cursor = null;
+    do {
+      const batch = await call(first, "review_impacts", {
+        ...reviewArgs,
+        after_start: cursor?.start ?? null,
+        after_id: cursor?.id ?? null,
+      });
+      const row = batch.items.find((x) => x.id === entry.data.appointment_id);
+      if (row) return row;
+      cursor = batch.next;
+    } while (cursor);
+  }
+  assert.equal((await findBuffered())?.reason, "absence_or_closure");
+  await manage("save_dated_exception", {
+    ...pre,
+    opens: null,
+    closes: null,
+    cancel: true,
+    expected: 1,
+  });
+  assert.equal((await findBuffered())?.reason, "absence_or_closure");
+  await manage("save_dated_exception", {
+    ...loc,
+    opens: null,
+    closes: null,
+    cancel: true,
+    expected: 1,
+  });
+  assert.equal(await findBuffered(), undefined);
+}
 const outstanding = await command(
   first,
   practitioner,
@@ -581,6 +427,37 @@ console.log(
   "Original receipt Auth/PostgREST milliseconds, one warmup per scenario",
   JSON.stringify(summarize(recoveries)),
 );
+if (process.argv.includes("--restore")) {
+  const { restorePractice } = await import("./recovery-qualification.mjs");
+  await restorePractice(async (db) => {
+    // Claims originate from the genuine disposable Account flow. The restored
+    // database independently verifies its own live session, consent and role.
+    const c = historical.cmd;
+    const verified = JSON.parse(
+      Buffer.from(historical.user.access.split(".")[1], "base64url"),
+    );
+    await db.query("begin isolation level serializable");
+    await db.query("set local role authenticated");
+    await db.query("select set_config('request.jwt.claims',$1,true)", [
+      JSON.stringify(verified),
+    ]);
+    const result = await db.query(
+      "select public.reserve_commit_creation(target=>$1,customer=>$2,service=>$3,location=>$4,practitioner=>$5,start_ms=>$6,review=>$7,request_key=>$8,receipt_only=>true) receipt",
+      [
+        c.target,
+        c.customer,
+        c.service,
+        c.location,
+        c.practitioner,
+        c.start_ms,
+        c.review,
+        c.request_key,
+      ],
+    );
+    assert.deepEqual(result.rows[0].receipt, historical.data);
+    await db.query("rollback");
+  });
+}
 const person = directory.members.find((m) => m.user === second.id);
 await manage(
   "practice_team",
@@ -611,3 +488,166 @@ console.log(
   "Two-receptionist Auth/PostgREST round-trip milliseconds",
   JSON.stringify(timings),
 );
+
+if (operational) {
+  assert.equal(
+    (await rpc(second.access, "review_impacts", reviewArgs)).status,
+    403,
+  );
+  const invite = team("reinstate", {
+    member: person.member,
+    email: second.credentials.email,
+    role_code: "staff",
+    code: randomBytes(32).toString("hex"),
+    request_key: randomUUID(),
+  });
+  const created = await manage("practice_team", invite);
+  assert.deepEqual(await manage("practice_team", invite), created);
+  const acceptance = team("accept", { code: invite.code });
+  assert.equal(
+    (await rpc(first.access, "practice_team", acceptance)).status,
+    403,
+  );
+  assert.equal(
+    (await call(second, "practice_team", acceptance)).tenant_id,
+    target,
+  );
+  const changed = (await manage("practice_team", team("list"))).members.find(
+    (m) => m.user === second.id,
+  );
+  assert.deepEqual(
+    [changed.member, changed.status, changed.role],
+    [person.member, "ACTIVE", "staff"],
+  );
+  assert.equal(
+    (await rpc(second.access, "review_impacts", reviewArgs)).status,
+    403,
+  );
+  const applicant = await user();
+  const fresh = () =>
+    team("invite", {
+      email: applicant.credentials.email,
+      role_code: "reception",
+      code: randomBytes(32).toString("hex"),
+      request_key: randomUUID(),
+    });
+  // Synthetic platform bootstrap of a second administrator allows a genuine
+  // withdrawal between invitation issue and acceptance without removing the owner.
+  const issuer = await user(),
+    issuerMid = randomUUID();
+  sql(
+    "begin isolation level serializable;insert into reserve.users(id) values('" +
+      uuid(issuer.id) +
+      "') on conflict do nothing;" +
+      "insert into reserve.memberships(id,tenant_id,user_id,status) values('" +
+      issuerMid +
+      "','" +
+      target +
+      "','" +
+      issuer.id +
+      "','ACTIVE');" +
+      "insert into reserve.membership_roles(membership_id,role_id) select '" +
+      issuerMid +
+      "',id from reserve.roles where kind='SYSTEM' and code='admin';commit",
+  );
+  const obsolete = fresh();
+  const obsoleteInvitation = await call(issuer, "practice_team", obsolete);
+  sql(
+    "begin isolation level serializable;update reserve.memberships set status='REVOKED' where id='" +
+      issuerMid +
+      "';commit",
+  );
+  assert.equal(
+    (
+      await rpc(
+        applicant.access,
+        "practice_team",
+        team("accept", { code: obsolete.code }),
+      )
+    ).status,
+    403,
+  );
+  await manage(
+    "practice_team",
+    team("withdraw-invite", {
+      member: obsoleteInvitation.id,
+      request_key: randomUUID(),
+    }),
+  );
+  const withdrawn = fresh(),
+    pending = await manage("practice_team", withdrawn);
+  await manage(
+    "practice_team",
+    team("withdraw-invite", { member: pending.id, request_key: randomUUID() }),
+  );
+  assert.equal(
+    (
+      await rpc(
+        applicant.access,
+        "practice_team",
+        team("accept", { code: withdrawn.code }),
+      )
+    ).status,
+    403,
+  );
+  const last = fresh(),
+    open = await manage("practice_team", last);
+  const race = await Promise.all([
+    rpc(applicant.access, "practice_team", team("accept", { code: last.code })),
+    rpc(
+      owner.access,
+      "practice_team",
+      team("withdraw-invite", { member: open.id, request_key: randomUUID() }),
+    ),
+  ]);
+  assert.equal(race.filter((r) => r.ok).length, 1);
+  const members = (await manage("practice_team", team("list"))).members;
+  assert.equal(
+    members.some((m) => m.user === applicant.id && m.status === "ACTIVE"),
+    race[0].ok,
+  );
+  assert.equal(
+    (
+      await rpc(owner.access, "practice_team", {
+        ...fresh(),
+        role_code: "admin",
+      })
+    ).status,
+    403,
+  );
+  await manage(
+    "practice_team",
+    team("withdraw-member", {
+      member: person.member,
+      request_key: randomUUID(),
+    }),
+  );
+  const finalInvite = {
+    ...invite,
+    code: randomBytes(32).toString("hex"),
+    request_key: randomUUID(),
+  };
+  await manage("practice_team", finalInvite);
+  withdrawClient(client);
+  assert.equal(
+    (
+      await rpc(
+        second.access,
+        "practice_team",
+        team("accept", { code: finalInvite.code }),
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    sql(
+      "select status from reserve.memberships where id='" +
+        uuid(person.member) +
+        "'",
+    ),
+    "REVOKED",
+  );
+  console.log(
+    "PASS impact pagination, conflicting follow-ups, receipt replay, resolved closure, membership continuity and effective role correction",
+  );
+}

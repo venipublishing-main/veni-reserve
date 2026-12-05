@@ -82,7 +82,7 @@ export function useWorkspaceDocument(
       practice = path.startsWith(prefix) && operation.startsWith("practice/"),
       reviewedResource = path.startsWith(prefix) && /^(?:contacts|creation|capture-policies|admission|requests|practice)\//.test(operation),
       command = practice && typeof init.body === "string" ? JSON.parse(init.body) : null,
-      practiceWrite = practice && (["practice/save-week","practice/save-defaults","practice/save-grace","practice/exception","practice/extra"].includes(operation) ||
+      practiceWrite = practice && (["practice/followup","practice/save-week","practice/save-defaults","practice/save-grace","practice/exception","practice/extra"].includes(operation) ||
         (operation === "practice/team" && command?.action !== "list") ||
         (["practice/form","practice/sources"].includes(operation) && command?.expected != null)),
       write = (init.method ?? "GET") !== "GET" && (!reviewedResource || practiceWrite || ["contacts/commit","creation/commit","creation/register","capture-policies/commit","admission/commit","requests/commit"].includes(operation));
@@ -119,14 +119,29 @@ export function useWorkspaceDocument(
         headers,
         cache: "no-store",
         signal: write ? undefined : init.signal ? AbortSignal.any([state.controller.signal,init.signal]) : state.controller.signal,
+      }).catch((failure: unknown) => {
+        if (!state.retired && !init.signal?.aborted) {
+          setNotice(write
+            ? "Connection interrupted. Reconnect and check the original operation before submitting again."
+            : "Connection interrupted. Reconnect to refresh the workspace.");
+        }
+        throw failure;
       });
       if (state.retired) throw Error("Inactive workspace");
+      if (res.status >= 500) {
+        setNotice(write
+          ? "Service unavailable. The result is unconfirmed. Check the original operation when service returns."
+          : "Service unavailable. Retry this read when service returns.");
+      }
       const missingProfile = res.status === 404 && path.startsWith(prefix+"contacts/") &&
         (await res.clone().json<{error?:string}>().catch(()=>null))?.error === "profile_unavailable";
       if ([401, 403, 404].includes(res.status) && !missingProfile) {
         if (write && configurationWrite) marker("");
+        try {
+          sessionStorage.setItem(journal+".access",res.status===401?"reauth":"access");
+        } catch { /* Access enforcement must still retire this document. */ }
         retire(window.location.href, true);
-        throw Error("Workspace access changed");
+        throw Error(res.status===401?"Sign in again":"Workspace permission changed");
       }
       if (write && res.status < 500) {
         if (res.ok && scoped) await res.clone().json();
@@ -188,6 +203,10 @@ export function useWorkspaceDocument(
   }
   useEffect(() => {
     const state = life.current;
+    const reason=sessionStorage.getItem(journal+".access");
+    sessionStorage.removeItem(journal+".access");
+    if(reason==="reauth")setNotice("You have signed in again. Check the original receipt for any unconfirmed operation.");
+    if(reason==="access")setNotice("Workspace access changed. Check the available actions for this business.");
     const recorded = sessionStorage.getItem(journal);
     if (recorded?.startsWith(prefix)) marker(recorded);
     const unload = (e: BeforeUnloadEvent) => {

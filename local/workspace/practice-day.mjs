@@ -321,6 +321,19 @@ export async function practiceDay({
     .waitFor({ state: "hidden" });
   await shot(reception, "reception-today");
   await readSurface("calendar", "calendar");
+  // The server document must not accept customer input before React owns it.
+  for (const view of ["clients", "booking"]) {
+    const response = await reception.request.get(base + view);
+    assert.equal(response.status(), 200);
+    const initial = await reception.evaluate((html) => {
+      const main = new globalThis.DOMParser().parseFromString(html, "text/html").querySelector("#workspace-main");
+      return {
+        waiting: main?.querySelector('[role="status"]')?.textContent,
+        fields: main?.querySelectorAll("input, textarea").length,
+      };
+    }, await response.text());
+    assert.deepEqual(initial, { waiting: "Opening customer workspace…", fields: 0 });
+  }
   async function register(given) {
     await visit(reception, "booking");
     await button(reception, "Register new customer").click();
@@ -493,6 +506,27 @@ export async function practiceDay({
   await input(practice, "Change").selectOption("closure");
   await save(mgr, "Save date change", "exception");
   await readSurface("calendar", "calendar");
+  if(sql("select to_regprocedure('public.reserve_review_impacts(uuid,bigint,uuid,boolean)') is not null")==="t"){
+    const panel=reception.locator("details").filter({has:reception.locator("summary",{hasText:"Appointments affected by schedule changes"})});
+    await panel.locator("summary").click();
+    const readBatch=async(label)=>{
+      const [res]=await Promise.all([reception.waitForResponse(r=>r.url().endsWith("/practice/impacts")),
+        panel.getByRole("button",{name:label}).click()]);
+      assert.equal(res.status(),200);
+      await panel.locator("fieldset:not([disabled])").waitFor();
+      return res.json();
+    };
+    let batch=await readBatch("Review future appointments");
+    const row=panel.getByRole("listitem").filter({has:reception.locator('a[href*="'+affected.split("/").at(-1).split("?")[0]+'"]')});
+    const tracked=affected.split("/").at(-1).split("?")[0];
+    while(!batch.items.some(item=>item.id===tracked)){
+      assert.ok(batch.next,"Affected visit was missing from the review");
+      batch=await readBatch("Review next batch");
+    }
+    await row.getByRole("combobox").selectOption("contacted");
+    await row.getByRole("button",{name:"Record follow-up"}).click();
+    await panel.getByText("Follow-up recorded.",{exact:true}).waitFor();
+  }
   await reception.getByLabel("Date", { exact: true }).fill(later);
   await reception
     .locator('main a[href*="/appointments/' + affected.split("/").at(-1) + '"]')

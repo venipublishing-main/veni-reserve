@@ -9,13 +9,14 @@ import { URL, URLSearchParams } from 'node:url';
 
 const stack = process.argv[2];
 const project = readFileSync(join(stack,'supabase/config.toml'),'utf8').match(/^project_id = "([^"]+)"$/m)?.[1];
-assert.ok(['reserve_m32_local','reserve_m623_local'].includes(project));
+const ports = { reserve_m32_local: [59421, 59431], reserve_m623_local: [56321, 56331], reserve_m624_local: [56521, 56531], reserve_m624_ops: [56621, 56631] };
+assert.ok(Object.hasOwn(ports, project));
 const status = JSON.parse(execFileSync(process.execPath,['node_modules/supabase/dist/supabase.js','status','--workdir',stack,'-o','json'],
   {encoding:'utf8',stdio:['ignore','pipe','ignore']}));
-const origin = project === 'reserve_m623_local' ? 'http://127.0.0.1:56321' : 'http://127.0.0.1:59421';
+const origin = 'http://127.0.0.1:' + ports[project][0];
 assert.equal(status.API_URL,origin);
 export const localProvider = {origin, publishableKey: status.PUBLISHABLE_KEY};
-export const workerOrigin = project === 'reserve_m623_local' ? 'http://127.0.0.1:56331' : 'http://127.0.0.1:59431';
+export const workerOrigin = 'http://127.0.0.1:' + ports[project][1];
 const callback = workerOrigin + '/auth/veni/callback';
 
 export function sql(input) {

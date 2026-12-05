@@ -1,0 +1,1141 @@
+{
+  "snapshot": "2026-12-05",
+  "hostedProject": "droslqfcazwkwvqlbtsq",
+  "ledgerOwner": "Website",
+  "acceptedReserve": "dffb2f9002b439f99c7c892abe43e07aabe9837a",
+  "websiteFoundation": "6678951395e3fec86b5eaf8103df342cbd1ee57d",
+  "arcanaFoundation": "ae1c4929ce8d8aaa954eacfe9b4494bfb2924301",
+  "sources": {
+    "veni-arcana": {
+      "commit": "d946cd52291161633a7fcdf3a54064a7dafccb3e",
+      "migrationBlobs": []
+    },
+    "veni-reserve": {
+      "commit": "02e5c75cc4cc439b59a0fad797cf1258a1eb3242",
+      "migrationBlobs": [
+        {
+          "path": "supabase/migrations/20261030154642_m1_1a_tenant_user_membership_persistence.sql",
+          "sha": "ab260eda829c7bd10af2cdc2e70c948e89d388e0"
+        },
+        {
+          "path": "supabase/migrations/20261030174937_m1_1b_role_permission_invitation_audit_foundation.sql",
+          "sha": "050b7edc6f194d2990cc23ff1fe39b6b34dec5e2"
+        },
+        {
+          "path": "supabase/migrations/20261031031256_m1_2_rls_cross_tenant_security.sql",
+          "sha": "3593761e05bdca08c8da9a6f2b691a6e0290868c"
+        },
+        {
+          "path": "supabase/migrations/20261103160923_tenant_business_settings.sql",
+          "sha": "bdca9ea088e2b48095fac38ad5ef728f086042d3"
+        },
+        {
+          "path": "supabase/migrations/20261113111616_tenant_bootstrap.sql",
+          "sha": "1660931b47eb5415eaa1bd64d284ea499b461479"
+        },
+        {
+          "path": "supabase/migrations/20261114110626_theme_revisions_private_drafts.sql",
+          "sha": "457669782a5dcb00f3c851f89c9f3cd7fa0b959f"
+        },
+        {
+          "path": "supabase/migrations/20261117121500_locations_private_configuration.sql",
+          "sha": "f69f549b8989cc36bbd57a27ae026c22b9c94133"
+        },
+        {
+          "path": "supabase/migrations/20261117123001_service_private_configuration.sql",
+          "sha": "09a09b94dcccda5808df594ac0353d1bf2e7b8bb"
+        },
+        {
+          "path": "supabase/migrations/20261117130126_staff_eligibility_private_configuration.sql",
+          "sha": "e0c4a8e9225e9265db0ff3fa8b70135dd8fe581c"
+        }
+      ]
+    },
+    "venipublishing-website-preview": {
+      "commit": "2cf3c796c8f9fb4803cb7305d78e8cf10219d5f0",
+      "migrationBlobs": [
+        {
+          "path": "supabase/migrations/20260903071048_revoke_handle_new_user_rpc_access.sql",
+          "sha": "d78476d4f409edb58952d08027c8bf2c64901b01"
+        },
+        {
+          "path": "supabase/migrations/20260903072229_arcana_stage3_pilot_foundation.sql",
+          "sha": "b44154f30e3adcfb99b674d08cbb78873c4790c3"
+        },
+        {
+          "path": "supabase/migrations/20260903_001_veni_account_foundation.sql",
+          "sha": "9655b4e50fac30b4dda78362cb1e33b665fefa96"
+        }
+      ]
+    },
+    "venipublishing-website": {
+      "commit": "5ca00bba76118fbf4e7ebdca60aec3e90f83bf5a",
+      "migrationBlobs": [
+        {
+          "path": "supabase/migrations/20260903071048_revoke_handle_new_user_rpc_access.sql",
+          "sha": "d78476d4f409edb58952d08027c8bf2c64901b01"
+        },
+        {
+          "path": "supabase/migrations/20260903_001_veni_account_foundation.sql",
+          "sha": "9655b4e50fac30b4dda78362cb1e33b665fefa96"
+        },
+        {
+          "path": "supabase/migrations/20261117160650_reserve_shared_tenant_core.sql",
+          "sha": "10b1dcdc9657ef3a3485fdc70fbd8b969422b505"
+        },
+        {
+          "path": "supabase/migrations/20261117160716_reserve_shared_roles_audit.sql",
+          "sha": "9cdabcbc78f8a18c24a7cce3fab8a1acd67b6181"
+        },
+        {
+          "path": "supabase/migrations/20261117160729_reserve_shared_rls.sql",
+          "sha": "a70d4c75255e1f5eb335e106b073bebd8c503503"
+        },
+        {
+          "path": "supabase/migrations/20261117160741_reserve_shared_business_settings.sql",
+          "sha": "3c6209369d6ad7f9f575a676a89736eec7bcf09e"
+        },
+        {
+          "path": "supabase/migrations/20261117160759_reserve_shared_bootstrap.sql",
+          "sha": "b95da1c26b4e8779367f78c395882e28d3be0954"
+        },
+        {
+          "path": "supabase/migrations/20261117160810_reserve_shared_private_theme.sql",
+          "sha": "5d3d2e8c5f993a72b2cb4c6210d1f86add19ab92"
+        },
+        {
+          "path": "supabase/migrations/20261117160831_reserve_shared_locations.sql",
+          "sha": "51d2b4ea5680cf999624f38ba4fc9dcb7dff8fc7"
+        },
+        {
+          "path": "supabase/migrations/20261117160843_reserve_shared_services.sql",
+          "sha": "5f4099ea9dd2dcdf6ceef7c8a51c64431a9b1e80"
+        },
+        {
+          "path": "supabase/migrations/20261117160855_reserve_shared_staff_eligibility.sql",
+          "sha": "a6e0b1babc23787d7f0b4e7961bea80c60e91d7c"
+        },
+        {
+          "path": "supabase/transfer-candidates/reserve_m1_shared_hosted_candidate.sql",
+          "sha": "95535cff7a20dce3d220420f3e6081e02544a568"
+        }
+      ]
+    },
+    "performance": {
+      "commit": "db8f6b2056130d17b099c8cb92bf41fdb93295d1"
+    },
+    "commercial": {
+      "commit": "13e5a90790a6997bb33ba5e95ac99b63d2582876"
+    }
+  },
+  "hosted": [
+    {
+      "version": "20260903071048",
+      "name": "revoke_handle_new_user_rpc_access",
+      "statement_count": 1,
+      "stored_sql_sha256": "60de1c99a2a0b5f504693e7045404398316ac8d4290fac8c5c389dd86bb4b72e",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20260903072229",
+      "name": "arcana_stage3_pilot_foundation",
+      "statement_count": 1,
+      "stored_sql_sha256": "1370233be70ffab68cbae17065f622d3a3fc6a4c10e9b4a4225bd5269a22904b",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160650",
+      "name": "reserve_shared_tenant_core",
+      "statement_count": 1,
+      "stored_sql_sha256": "a4fabae3a9c162244b53470bf8805c16647204d71729513ae71fb93c027be33d",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160716",
+      "name": "reserve_shared_roles_audit",
+      "statement_count": 1,
+      "stored_sql_sha256": "287ebc4f15831f57d84f119c7427640fbc22f10886cb05f146f353e0b52fc180",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160729",
+      "name": "reserve_shared_rls",
+      "statement_count": 1,
+      "stored_sql_sha256": "2e7f776b1f66e3a461cfe32e80360c6d03cb183b322c68bd196419b818b2cd21",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160741",
+      "name": "reserve_shared_business_settings",
+      "statement_count": 1,
+      "stored_sql_sha256": "a1498bc9264a130a32e33e1fd3afd2b8cb2feed631a18c401f082e69a04769de",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160759",
+      "name": "reserve_shared_bootstrap",
+      "statement_count": 1,
+      "stored_sql_sha256": "6827861155bd158c58b86bad9ee67c25b20786e3c14abb15295598b695a1c297",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160810",
+      "name": "reserve_shared_private_theme",
+      "statement_count": 1,
+      "stored_sql_sha256": "99f79d6d1e11726178428cea2ed9c910bf2524eba151ebff76ac1bfb7ad92ad0",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160831",
+      "name": "reserve_shared_locations",
+      "statement_count": 1,
+      "stored_sql_sha256": "86c8078159fe4b68509afdf25cb1aff88a11958b7479b21e3e93a1df175f9c8d",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160843",
+      "name": "reserve_shared_services",
+      "statement_count": 1,
+      "stored_sql_sha256": "f9da82e0ee732ee15d1bb3bbd9ca312d0be6a080caebb7fe91493ce0f4dd69e0",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261117160855",
+      "name": "reserve_shared_staff_eligibility",
+      "statement_count": 1,
+      "stored_sql_sha256": "4d5e3b5f45918a2a3b8e9b083a44281940dd8465645164bb2cf845f8c9a1760b",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261119075047",
+      "name": "reserve_shared_onboarding",
+      "statement_count": 61,
+      "stored_sql_sha256": "a11d516c340f62a3e74bdc9260723f692264ef6e00065fa6d3718866727c31b7",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261119090000",
+      "name": "performance_shared_foundation",
+      "statement_count": 252,
+      "stored_sql_sha256": "ac3f6905feb7fce2728454e210c4fa2eb86b68c16c7e885c528b1c0f3c9d6086",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261119091000",
+      "name": "performance_role",
+      "statement_count": 27,
+      "stored_sql_sha256": "6555c282d7f1474ed0cfd70f6485bd9c2de270e5d38f63f705fac7a70c51894d",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261120024423",
+      "name": "account_reserve_publish_decisions",
+      "statement_count": 16,
+      "stored_sql_sha256": "63a1eb93d56c2f4803f0116bb01739e48374bb75e829fc40c323be9c04a40c1d",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261120025136",
+      "name": "account_direct_session_boundaries",
+      "statement_count": 13,
+      "stored_sql_sha256": "4729c564ac1a3a5c5aec78c5f8afa6ee3b0ac731488bc77c175e7b73e522aed5",
+      "disposition": "common version, reconcile definition"
+    },
+    {
+      "version": "20261126083236",
+      "name": "performance_workspace_context",
+      "statement_count": 6,
+      "stored_sql_sha256": "93d8b3d3abbaf915c7fd6cc74ae1b164defcca7f3b65ac357a0f2900d747d94b",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261126091923",
+      "name": "performance_organisation_settings",
+      "statement_count": 13,
+      "stored_sql_sha256": "45b89103c2c706ce91579359df31a63e8d17cba4b929066e8877cdabbd9b8781",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261126101033",
+      "name": "performance_sporting_structure",
+      "statement_count": 38,
+      "stored_sql_sha256": "68277732f8f03809401fc70e5fa6d355ce9c39f11953cf9e7aacc754445a7d9d",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261127045526",
+      "name": "performance_staff_workspace",
+      "statement_count": 35,
+      "stored_sql_sha256": "6b220552de4187ce106d93ae4c0998334cd6ad997911ce9cd93fa930a150d717",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261127053808",
+      "name": "performance_authority_lifecycle",
+      "statement_count": 35,
+      "stored_sql_sha256": "ab189062539a56c602f11bd0655bc693d6275b4ac4f510a3a5685945b0456c3f",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261127102416",
+      "name": "performance_integrated_authority",
+      "statement_count": 8,
+      "stored_sql_sha256": "e3de1ad38eec43b6785c3dd7bcb8a7cc82fc946a69c80416e411aa32490dd77f",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261127110641",
+      "name": "athlete_profiles",
+      "statement_count": 36,
+      "stored_sql_sha256": "97ad3e9b1ea6ea112b0a77a8e1257389bd8328ea2ae0f93d6e9adfef9e3f0607",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261128035916",
+      "name": "coach_smart_qr",
+      "statement_count": 24,
+      "stored_sql_sha256": "b57965bf565a6c9524ca405e6884c5a1a7250e04850eba059210e0917fd98c27",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261128073121",
+      "name": "attendance_roll_call",
+      "statement_count": 28,
+      "stored_sql_sha256": "03ecbaf7a7d6e0e6c7dcab4fe42a89ad417d4c99492eee64b79aee1613698120",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261128094418",
+      "name": "attendance_review",
+      "statement_count": 22,
+      "stored_sql_sha256": "ecfb97fff31fa24865f9fbed33f4a031fe1fe0dd79699c8a1fdde9db51676095",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261128135514",
+      "name": "attendance_capacity",
+      "statement_count": 4,
+      "stored_sql_sha256": "0f5d7be97edae2ec544c24a441d2c5b8f838b29c86ea036d743b9589c501477c",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261129031209",
+      "name": "central_measurement_catalogue",
+      "statement_count": 23,
+      "stored_sql_sha256": "7ac46da6321f998e4bdc6a392898953b2e1494c02816679631dcb90e1918d4f3",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261129032108",
+      "name": "organisation_testing_programmes",
+      "statement_count": 23,
+      "stored_sql_sha256": "41aa28ab034ffdfaa8af13c75824445d6b66928611241c4df4b13aaa77f58138",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261201124550",
+      "name": "organisation_scoring_studio",
+      "statement_count": 23,
+      "stored_sql_sha256": "cbc7e624da459b2ab7d5cf283cfeb55b72596d99f32660e5187c951747499b3b",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261201154100",
+      "name": "assessment_recording",
+      "statement_count": 28,
+      "stored_sql_sha256": "3e07e80b81117b03ec30a703b59b4bf9c8610f0ae8b037b8a5357d4596183b99",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202030610",
+      "name": "authoritative_results",
+      "statement_count": 24,
+      "stored_sql_sha256": "0ca584bf1562f509521117a6d82bb8425de6d740ae765009b570f8a40cf2623d",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202163000",
+      "name": "individual_reporting",
+      "statement_count": 10,
+      "stored_sql_sha256": "d4156619d2d3b214527999b129ae0d0ed4e10ca2868e9d9d86de48a582c41ef3",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202182000",
+      "name": "player_comparison",
+      "statement_count": 12,
+      "stored_sql_sha256": "26dd4c62079017f141326ccb46544e83dd5d7312c83190c35fe5987eec1e05ac",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202191500",
+      "name": "group_summary",
+      "statement_count": 19,
+      "stored_sql_sha256": "3219ee0057aa28920ff0f63ad8ebfe7f9591d6fd058595d330b00fc09ad9ff59",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202192017",
+      "name": "staff_pilot_admission",
+      "statement_count": 25,
+      "stored_sql_sha256": "531720667e66fe2ef87f149a143b6f636f5a538db0b05b6933a88cebe7662db4",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202192326",
+      "name": "historical_source_records",
+      "statement_count": 12,
+      "stored_sql_sha256": "5d6c8f6c36c2aa6ac0076b4d81c201bfd12ab571d9cb9e46b1428bdc3eff19c7",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202192901",
+      "name": "restrict_pilot_sessions",
+      "statement_count": 7,
+      "stored_sql_sha256": "d4e03a58f3ba7c3a6bd9e0f0dac0a6f6972258fed96f41ab7cc69fc37d035785",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202193210",
+      "name": "source_measurement_reporting",
+      "statement_count": 7,
+      "stored_sql_sha256": "7ae02fe188e59a9c1856ff13fc51b227ee8e8c4e7746dda30b78a9e760eaaa4b",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202194140",
+      "name": "historical_group_and_comparison",
+      "statement_count": 6,
+      "stored_sql_sha256": "3fa15ef32c762807155eff555a8a15a32d965d21199cb2d7dd9319c3cc391519",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202194500",
+      "name": "source_import_receipts",
+      "statement_count": 6,
+      "stored_sql_sha256": "e58e85a827cde7527fdb31352eb039e3677561cbbcc4e14ca573eefa1ea68c84",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261202195020",
+      "name": "pilot_tenant_boundary",
+      "statement_count": 6,
+      "stored_sql_sha256": "138715a0010e190f51bfa7a8520c6ac73e8816736f4d928f713f751cedbafaf3",
+      "disposition": "retain existing sibling migration"
+    },
+    {
+      "version": "20261203085204",
+      "name": "preprovision_reserved_performance_school",
+      "statement_count": 1,
+      "stored_sql_sha256": "105537c05055e0a1a285544bf5ac0f25bf2ea83da93ea1ff0c073cf368792693",
+      "disposition": "reserved tenant provisioning; omit real tenant data from rehearsal"
+    }
+  ],
+  "rehearsal": [
+    {
+      "version": "20260903070000",
+      "file": "20260903070000_fixture_account_foundation.sql",
+      "sqlLFsha256": "a2726f9d5e14aa85576276161adbaba9119aab2f709a4788379d656dcf26bfa7",
+      "class": "synthetic Account fixture, exclude"
+    },
+    {
+      "version": "20260903071048",
+      "file": "20260903071048_revoke_handle_new_user_rpc_access.sql",
+      "sqlLFsha256": "0ddf2b6f9c4326836ca8188df279a1da1719c81cd0e0e171e03908ae85de97b0",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "1804eca8cb4c7fc82ecf9b973d15f595731a45c4e706ec099ca6202ba56787c4",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20260903072229",
+      "file": "20260903072229_arcana_stage3_pilot_foundation.sql",
+      "sqlLFsha256": "25fac0f67da74a4271638e051205d7a4e5b7e9902353d12b68bda4b15e79d285",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "0cbd6136fe2f5a8049cfbb886d6a366e356340a6a0980aa10c357cb9ddbd5201",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160650",
+      "file": "20261117160650_reserve_shared_tenant_core.sql",
+      "sqlLFsha256": "4d57e752399b2788390261fe362b182ad52e9b3ecb56676ab3c1eb0dd5a5467d",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "ce3ab960bc1ae13f5dd55d28812c2519223f4bfd750bbf8cc51189ae356428d5",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160716",
+      "file": "20261117160716_reserve_shared_roles_audit.sql",
+      "sqlLFsha256": "656759bf01da57ed36200071169dc1779dbf0f8f794f9b776e6a5ecc9e39b923",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "40fa676a43d5f3c4487072161b2a24ae279d82ea645a24b0022718b8fde77a3f",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160729",
+      "file": "20261117160729_reserve_shared_rls.sql",
+      "sqlLFsha256": "d229b9c7b14461a56d4baff818b6e641511cd23f6a644bf692e738857b6e2911",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "bcdaea52cf5f945a3d00e2c910719d43730bf5649de7bd9889eff60598ee2801",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160741",
+      "file": "20261117160741_reserve_shared_business_settings.sql",
+      "sqlLFsha256": "f291dbfe9af09537b9e1e0abb899d24928a7461bc1d5ff01a6e6c7acfc44966c",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "cc3979bc82ef7636f2414dedd2e045f8629fd7306675a68ff724837616e3a142",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160759",
+      "file": "20261117160759_reserve_shared_bootstrap.sql",
+      "sqlLFsha256": "03e29ceed909abe89488b6e6a17fca212de608f087b5d77fe9326591b67a26e5",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "b0a8b8b184f4f5f9c882fa19ec15231a1bbdf7f98141a4a6c260cf20f4b09270",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160810",
+      "file": "20261117160810_reserve_shared_private_theme.sql",
+      "sqlLFsha256": "943a96c01c162a2fec845d6cfab02ebb52018794eba62a6d1185fa66c9e9e0c3",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "4c74140dac2bd389a204b00150e68cb1d6e6a4dcc9af2273f73749ba60018ee6",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160831",
+      "file": "20261117160831_reserve_shared_locations.sql",
+      "sqlLFsha256": "9b0cca47b54a5c3ace578420d5199f72d96e3e07e0233c89fad6ee1c756b966d",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "4ab33906a3e9c1fec784363cef8a4175436c01798d3b0e6e5f04f338d97473d9",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160843",
+      "file": "20261117160843_reserve_shared_services.sql",
+      "sqlLFsha256": "e6b9d415b9589f98030fee9c7e5f92fcc82b986eae21e9e5b66793e013b910bc",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "b5bab312d83d77dff1d75f1db308adbfae9165ca9c6bea844657f3db42f52745",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261117160855",
+      "file": "20261117160855_reserve_shared_staff_eligibility.sql",
+      "sqlLFsha256": "ed3c5d062b33b3a9cfee23d4a85381681b5d8d6f84e5daefef410b979439ba22",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "e0e32a84720f3adf02fe3baf3599f0de3ab8923622bf0810fa1501e9f4deb09c",
+      "storedComparison": "different stored statement bytes; review definition and ACL"
+    },
+    {
+      "version": "20261119075047",
+      "file": "20261119075047_reserve_shared_onboarding.sql",
+      "sqlLFsha256": "16d9974fdc25485ce0c0200e878835c0b672005d2d8e822593bfd2a23e61cba6",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "a11d516c340f62a3e74bdc9260723f692264ef6e00065fa6d3718866727c31b7",
+      "storedComparison": "identical"
+    },
+    {
+      "version": "20261119090000",
+      "file": "20261119090000_performance_shared_foundation.sql",
+      "sqlLFsha256": "3d7c8f95a68a64f322f53acee786daf173c701942a0f1edd434b6fda2f6b8669",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "ac3f6905feb7fce2728454e210c4fa2eb86b68c16c7e885c528b1c0f3c9d6086",
+      "storedComparison": "identical"
+    },
+    {
+      "version": "20261119091000",
+      "file": "20261119091000_performance_role.sql",
+      "sqlLFsha256": "b029981b7cac8cbf9771afafb589497a6648d8e8a059ead80d9566f99756fd63",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "6555c282d7f1474ed0cfd70f6485bd9c2de270e5d38f63f705fac7a70c51894d",
+      "storedComparison": "identical"
+    },
+    {
+      "version": "20261120024423",
+      "file": "20261120024423_account_reserve_publish_decisions.sql",
+      "sqlLFsha256": "ab986dbe8c311c6ca194010684e00899a1b5863990a7cefbb2570b97c241c980",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "63a1eb93d56c2f4803f0116bb01739e48374bb75e829fc40c323be9c04a40c1d",
+      "storedComparison": "identical"
+    },
+    {
+      "version": "20261120025136",
+      "file": "20261120025136_account_direct_session_boundaries.sql",
+      "sqlLFsha256": "374be41ba46261443c0358a5cc2b33eecbb6f902054399a2a2987f7e83026a6b",
+      "class": "Website shared foundation",
+      "replayStatementSha256": "4729c564ac1a3a5c5aec78c5f8afa6ee3b0ac731488bc77c175e7b73e522aed5",
+      "storedComparison": "identical"
+    },
+    {
+      "version": "20261121093212",
+      "file": "20261121093212_reserve_practitioner_schedules.sql",
+      "sqlLFsha256": "c8041e5cde921b30f1119450f34dae521d0b5b0c2d9dd6ec15c9dbb06740a905",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261121100232",
+      "file": "20261121100232_reserve_dated_exceptions.sql",
+      "sqlLFsha256": "de0cc32346900062dbd66defbc832ada2a52cb91af4e711e6cd003d4d05b1e08",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261121110943",
+      "file": "20261121110943_reserve_effective_service_day.sql",
+      "sqlLFsha256": "6689a4bcbdba4778e7c73f87170699f11c1128cb14ebd63840eabf4525ff9c2c",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261122021851",
+      "file": "20261122021851_reserve_no_preference_day.sql",
+      "sqlLFsha256": "39d78ede811731867d0443bba3f016781909558fea5a4a61ac7927b7ba55cfcf",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261122024248",
+      "file": "20261122024248_reserve_extra_availability.sql",
+      "sqlLFsha256": "5a4d59f9f04df848308062f48b76ab49d7538e53109ebf79025706802a5d4f63",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261122105114",
+      "file": "20261122105114_reserve_booking_window.sql",
+      "sqlLFsha256": "d61784de79dca92c11cfbb3daa8a423cc7184aa8e907802fec68bb2d9701be31",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261123060707",
+      "file": "20261123060707_reserve_appointment_foundation.sql",
+      "sqlLFsha256": "66963c2cbb03a4f660e07c09923ffb2588ca699ac05233bac1d25013e5b3f90b",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261123064233",
+      "file": "20261123064233_reserve_atomic_appointment_commit.sql",
+      "sqlLFsha256": "0fd8b1af2b52bd198efea111308cc9bbbf303ce8bf31b63a3d1e4d39b7d0ae6f",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261123074920",
+      "file": "20261123074920_reserve_appointment_lifecycle.sql",
+      "sqlLFsha256": "47d47269d42474d71071e087fffa6de087b1d0f1cba1d9d83dc047b6ce57cec0",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261124081849",
+      "file": "20261124081849_reserve_customer_booking_evidence.sql",
+      "sqlLFsha256": "83091f99fda1db4efbeaeb7374d9aca56bb323a7e7f3242895f9bd67512f91ab",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261124091352",
+      "file": "20261124091352_reserve_public_booking_actor.sql",
+      "sqlLFsha256": "21ee9ff803bcd4169b76bb61b7f51238a7b9cc1ee0904434c8b62234e15467a7",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261124181708",
+      "file": "20261124181708_reserve_workspace_context.sql",
+      "sqlLFsha256": "23433b8d89c4869028f4180e617bb54d63762a8ea92030f91358b9e2269d1bf6",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261125035248",
+      "file": "20261125035248_reserve_canonical_product_admission.sql",
+      "sqlLFsha256": "62c21966f3438758243a7a0c89eee1d13b21125bfa0e8441eb5e18e91571f435",
+      "class": "Website canonical admission"
+    },
+    {
+      "version": "20261125063000",
+      "file": "20261125063000_reserve_today_agenda.sql",
+      "sqlLFsha256": "96b0747c36806bc8f1354de76e5c8d27513021814003fc4b5d25adaeb0650310",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261125124957",
+      "file": "20261125124957_reserve_staff_link_lifecycle.sql",
+      "sqlLFsha256": "373e96fc55f4169fbf668c5ed301407a59fa3bb2018e135957d38e585f7b8d0f",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261125130104",
+      "file": "20261125130104_reserve_operational_calendar.sql",
+      "sqlLFsha256": "be1dd77302d91f7fcbd1a7e2fdd20dfc5565a86af7e9c0eec9ac609c625323f7",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261125180459",
+      "file": "20261125180459_reserve_require_staff_creation_key.sql",
+      "sqlLFsha256": "40ab2129d3fbca733767abbf759286af95fe784fb0ec4f1b4314501e44f14a38",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261126044556",
+      "file": "20261126044556_reserve_staff_decision_lifecycle.sql",
+      "sqlLFsha256": "8f8b00c347c45072217ff4f5f3a218d520cc11ebf7709961aa33e90e6dc75a31",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261126044836",
+      "file": "20261126044836_reserve_appointment_detail.sql",
+      "sqlLFsha256": "87bae8f5394b84e5d05ea9ee26c06fe52f1cf6f28ff496d1645bd48c6458532e",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261126053856",
+      "file": "20261126053856_reserve_workspace_confirmation.sql",
+      "sqlLFsha256": "6ed03cbc37b4a6309a83e3063b9a9f1350e161abe94cc6540a3e0ba156b9d5d0",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261126065152",
+      "file": "20261126065152_reserve_workspace_check_in.sql",
+      "sqlLFsha256": "80885e9374a5e365af731d96dc041d10b9950f63af59e6c443d2c284f3bd99ea",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261126075021",
+      "file": "20261126075021_reserve_workspace_start_service.sql",
+      "sqlLFsha256": "c9f50c4902f1f6cbe1638fa156cd790a5e114af23bd453e8d9379c6ee573355d",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261126083319",
+      "file": "20261126083319_reserve_workspace_complete_service.sql",
+      "sqlLFsha256": "82a329db831817f8453886b9d7b871ab9c84a006469ee66a4a8ea4c511bd358b",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261126091757",
+      "file": "20261126091757_reserve_workspace_cancellation.sql",
+      "sqlLFsha256": "593acba3f848a857a123afe504aed78e78c85530b64c8e121b7b466452774ab7",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261126101047",
+      "file": "20261126101047_reserve_workspace_no_show.sql",
+      "sqlLFsha256": "4c1d72b21c7585909573b2dcee6746e1adff6dcf9cdde587c6854138fce7a9e8",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261127045452",
+      "file": "20261127045452_reserve_workspace_rescheduling.sql",
+      "sqlLFsha256": "f947aca9d145f0bdba772bcc64ae84be8fbdf788450e476dfee9519449ca659c",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261127101022",
+      "file": "20261127101022_reserve_practitioner_reassignment.sql",
+      "sqlLFsha256": "7cc7d35d02820a9689eb74dc5448984f669c0359acc88e9ddc4f2f81eb7e03d5",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261127110650",
+      "file": "20261127110650_reserve_reschedule_receipt_only.sql",
+      "sqlLFsha256": "a5d2ae44000c04f74e2ab02a0d316922a86229036b3fa4a0bee5870e6e62d9df",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261128035927",
+      "file": "20261128035927_reserve_named_preview_snapshot.sql",
+      "sqlLFsha256": "4fd8b1c461b2cedb447e6a6650d362c5a371090d26e178f76d5055dda00af65a",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261128073416",
+      "file": "20261128073416_reserve_reviewed_operator_creation.sql",
+      "sqlLFsha256": "152fa58cd1cd2cc06f88521d993641bce59ee1d6026ff812ece82636a1a31e3b",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261128104000",
+      "file": "20261128104000_reserve_customer_registration.sql",
+      "sqlLFsha256": "0945204ec83a590766db87a4330b0ef2e29b9a3c5d7c95ba855634e58112aba8",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261128113500",
+      "file": "20261128113500_reserve_customer_contact_management.sql",
+      "sqlLFsha256": "7e9434713c3ebf0e529079f3dff33c379f537626c274fe34b90f0056af17f1b3",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261202090000",
+      "file": "20261202090000_reserve_assisted_booking.sql",
+      "sqlLFsha256": "49d6125e99c4397551f27d3b9a117febdc358b5f5f0ff788975b35b262092dea",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261202140000",
+      "file": "20261202140000_reserve_assisted_capture_management.sql",
+      "sqlLFsha256": "93bf6f6672d40dfff586143b51278e3b8c47c6385fa5c14710e87eb92832a51d",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261202150858",
+      "file": "20261202150858_reserve_booking_admission.sql",
+      "sqlLFsha256": "7eeae4a315623a440d5c9f3d61bee2774277b077cdb2b8232c9d20f788faa16b",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261204050717",
+      "file": "20261204050717_reserve_guest_intake.sql",
+      "sqlLFsha256": "09c5f28018ec76ef527b42c30fa724e2938d579ebce252ef8e9ef55cd5901638",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261204135308",
+      "file": "20261204135308_reserve_reception_decisions.sql",
+      "sqlLFsha256": "43e7c132e4ba15fbce10e500344cdc0e3e620da4ad3b6e2fec566c69de571afc",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261205031747",
+      "file": "20261205031747_reserve_practice_configuration.sql",
+      "sqlLFsha256": "e48d0762befd5dd0c39192a4ede913f45dc3a2d2c526b3fc5ba869fa6153d192",
+      "class": "Reserve forward candidate"
+    },
+    {
+      "version": "20261205122542",
+      "file": "20261205122542_reserve_operational_review.sql",
+      "sqlLFsha256": "b5bf3dce0d3353b66194991840161a86db353c374d5e49f3ffc4e7e79fa45297",
+      "class": "Reserve forward candidate"
+    }
+  ],
+  "commercial": [
+    {
+      "file": "supabase/migrations/20261128035823_commercial_billing_authority.sql",
+      "version": "20261128035823",
+      "sqlLFsha256": "ebc354286a9b6134ef13eff475d06249337df318c476344fb1bc5a98e6c0bf3b",
+      "hosted": false
+    },
+    {
+      "file": "supabase/migrations/20261128073142_commercial_verified_transfer.sql",
+      "version": "20261128073142",
+      "sqlLFsha256": "58f3bc6c4247fe9a9c3c03a53532d438daa97f66023c80b10d9e77bee93f605e",
+      "hosted": false
+    },
+    {
+      "file": "supabase/migrations/20261128094610_commercial_catalogue_orders.sql",
+      "version": "20261128094610",
+      "sqlLFsha256": "9b5290a501d7a01cd0ba144341d9c3ce42f890e40fd84e5e70eb2237625fe56a",
+      "hosted": false
+    },
+    {
+      "file": "supabase/migrations/20261128131026_commercial_financial_journal.sql",
+      "version": "20261128131026",
+      "sqlLFsha256": "91661f2b1a3ad2b7163d3b66bf876b4e5c32f7a7067673e2bf500c20cc8b9929",
+      "hosted": false
+    },
+    {
+      "file": "supabase/migrations/20261129041101_commercial_simulated_payments.sql",
+      "version": "20261129041101",
+      "sqlLFsha256": "b6390869982b0b91f4edbc3d04f8d4e8fc769257207ac3b5ee92edece0219433",
+      "hosted": false
+    },
+    {
+      "file": "supabase/migrations/20261129120121_commercial_entitlements.sql",
+      "version": "20261129120121",
+      "sqlLFsha256": "763b579b718e9bce14e6ad5b240565d56864802caf3bc85ed453db793525923a",
+      "hosted": false
+    },
+    {
+      "file": "supabase/migrations/20261130120000_commercial_provider_test.sql",
+      "version": "20261130120000",
+      "sqlLFsha256": "29842caa17eda511a1dd02a7db47fcf9f9dd3438941dea503e0398713594a6ff",
+      "hosted": false
+    },
+    {
+      "file": "supabase/migrations/20261130120001_provider_test_adverse_observations.sql",
+      "version": "20261130120001",
+      "sqlLFsha256": "24df4c8a637dd62be38c41fea4914820dd7a9dcbfc03578c7f8ca53a1f16462e",
+      "hosted": false
+    }
+  ],
+  "performance": [
+    {
+      "file": "migration/20261119090000_performance_shared_foundation.sql",
+      "version": "20261119090000",
+      "sqlLFsha256": "3d7c8f95a68a64f322f53acee786daf173c701942a0f1edd434b6fda2f6b8669",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261119091000_performance_role.sql",
+      "version": "20261119091000",
+      "sqlLFsha256": "b029981b7cac8cbf9771afafb589497a6648d8e8a059ead80d9566f99756fd63",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261126083236_performance_workspace_context.sql",
+      "version": "20261126083236",
+      "sqlLFsha256": "47dc6d5f826df4a932c43e034ed1973c1bae022a22d06d9d396850bdbbf04479",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261126091923_performance_organisation_settings.sql",
+      "version": "20261126091923",
+      "sqlLFsha256": "cb1b9d4ea1df3573372bd0dd78f2f7c2d05420517645bf7a69b5476edbdb5bd2",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261126101033_performance_sporting_structure.sql",
+      "version": "20261126101033",
+      "sqlLFsha256": "88a1b72b6479de5c55c7890043373d72b327817ebd7ff1b84139f6feaebae59a",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261127045526_performance_staff_workspace.sql",
+      "version": "20261127045526",
+      "sqlLFsha256": "acf385aa7a3fe23cc2a8c954069cb8bc1bcf2a5fa449027cdea90f4b835611c3",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261127053808_performance_authority_lifecycle.sql",
+      "version": "20261127053808",
+      "sqlLFsha256": "3bb410473560d32f408914848cf5b20ffcb1f188a26ef85fa8599fa98248cc03",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261127102416_performance_integrated_authority.sql",
+      "version": "20261127102416",
+      "sqlLFsha256": "752bbcfecc22dbc33b367e23f78ea347b9871ec26395a3a9ddf11c7792319fff",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261127110641_athlete_profiles.sql",
+      "version": "20261127110641",
+      "sqlLFsha256": "a2206b8c5cea4ac777898ce401abd217f39bb3e8670bf81d4cf902be03c14887",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261128035916_coach_smart_qr.sql",
+      "version": "20261128035916",
+      "sqlLFsha256": "2171e8be2948df97028636551858595e5df3c85a50356f8d11c9d765753ab93f",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261128073121_attendance_roll_call.sql",
+      "version": "20261128073121",
+      "sqlLFsha256": "d5fd520ed8d8014433c091cafecc3fadae73801cf728efda307a6f6e09d43775",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261128094418_attendance_review.sql",
+      "version": "20261128094418",
+      "sqlLFsha256": "d5831ed98fa48816f78349b082047ea6ae304eb849c0035e8f22d1526f56b585",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261128135514_attendance_capacity.sql",
+      "version": "20261128135514",
+      "sqlLFsha256": "f55bbd844e53ed4fb951dddce6349fd32d415cc7ed1df3df38f67404c5cce429",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261129031209_central_measurement_catalogue.sql",
+      "version": "20261129031209",
+      "sqlLFsha256": "6642211ce43d0f69aee9ed2c8cadd2376b785a1c2b03404f3d076deab3d67746",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261129032108_organisation_testing_programmes.sql",
+      "version": "20261129032108",
+      "sqlLFsha256": "fdf5c0a5aec266978538718f81502f9b7d0ec500f6acf174c562c05bd0299a77",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261201124550_organisation_scoring_studio.sql",
+      "version": "20261201124550",
+      "sqlLFsha256": "2e1b3ec7478c88412ba416a96c741089777030cd6832bec338153b6b6ef893e0",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261201154100_assessment_recording.sql",
+      "version": "20261201154100",
+      "sqlLFsha256": "36432d543f4f69e24249d6065a0dd1043f3c73096de47ca878951e9a51f644b6",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202030610_authoritative_results.sql",
+      "version": "20261202030610",
+      "sqlLFsha256": "976844c95e70f5b3d3f3e9388689bcbb66245d38f97a35baf55760392b07fa28",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202163000_individual_reporting.sql",
+      "version": "20261202163000",
+      "sqlLFsha256": "ecd91d3416430400662fa3c1f886f6de7132faa48617968f198a1a17adde2c62",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202182000_player_comparison.sql",
+      "version": "20261202182000",
+      "sqlLFsha256": "01dddd2115917edf5f1b1a69eb97b50876959dcc2f7d41f3bac627d59ac27d63",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202191500_group_summary.sql",
+      "version": "20261202191500",
+      "sqlLFsha256": "453f8137130f327526543424b495d6544bf7c59ded37e005a7a4967d78107365",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202192017_staff_pilot_admission.sql",
+      "version": "20261202192017",
+      "sqlLFsha256": "f63a67b85f8b3eb88c4c6e2daba978a4e399e0a830f7a0e39e8d31dfd2efe2b2",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202192326_historical_source_records.sql",
+      "version": "20261202192326",
+      "sqlLFsha256": "9e4cf0dac2ac69cb29245b9fe81ea7b6db74a64116a025025b62e8b88d6d3eea",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202192901_restrict_pilot_sessions.sql",
+      "version": "20261202192901",
+      "sqlLFsha256": "05e48f544ea59a4510d565a12e85a7866e5df942dc73398a6795633259781255",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202193210_source_measurement_reporting.sql",
+      "version": "20261202193210",
+      "sqlLFsha256": "f1fbb43953086094667b283564831f9550725a22c27ce25a6840ec1fc7be1a50",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202194140_historical_group_and_comparison.sql",
+      "version": "20261202194140",
+      "sqlLFsha256": "985ed539c4e90bf5464fca515fca7814eeabaa4f2e34649aefc7932637df8cdd",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202194500_source_import_receipts.sql",
+      "version": "20261202194500",
+      "sqlLFsha256": "d375af592c2fdf98f8d4168a225cadba5d674c10da4b65a7812f36be980e560e",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261202195020_pilot_tenant_boundary.sql",
+      "version": "20261202195020",
+      "sqlLFsha256": "a8cf209ac522793009a7dc749257113fb151f9de6537c3cdbcf60ce77a199055",
+      "hosted": true
+    },
+    {
+      "file": "migration/20261203160302_team_full_summary.sql",
+      "version": "20261203160302",
+      "sqlLFsha256": "5975c4ca89c62fc74026092a614bbbb2d7b5e417424182a41993aac87566d10e",
+      "hosted": false
+    },
+    {
+      "file": "migration/20261204090100_longitudinal_analytics.sql",
+      "version": "20261204090100",
+      "sqlLFsha256": "c01cafe1df74b178d3c8f54a7fb75406e4fdfeec465051b6f923999bb611f705",
+      "hosted": false
+    },
+    {
+      "file": "migration/20261204095000_reporting_workspace.sql",
+      "version": "20261204095000",
+      "sqlLFsha256": "e77ad54c993966ff1adeddbf59f915afe37ac4e943dab19aacf68a0ba286679d",
+      "hosted": false
+    },
+    {
+      "file": "migration/20261204100500_offline_package.sql",
+      "version": "20261204100500",
+      "sqlLFsha256": "5dcfb5ce34b9ba25b078fda7ea27757d91166f7f5cc475c456974b21b203ead1",
+      "hosted": false
+    },
+    {
+      "file": "migration/20261204143000_offline_capture.sql",
+      "version": "20261204143000",
+      "sqlLFsha256": "25ad68a9ba67679c1e61b5cfdfa9b4b27a30e37894b9d18521f2d0da8632e200",
+      "hosted": false
+    },
+    {
+      "file": "migration/20261205090000_offline_synchronisation.sql",
+      "version": "20261205090000",
+      "sqlLFsha256": "aea1a417ff55852fcae8d5adfc4fb953a3ecfc7a44d51614ff5092d32dd5672b",
+      "hosted": false
+    },
+    {
+      "file": "migration/20261205091000_offline_conflict_review.sql",
+      "version": "20261205091000",
+      "sqlLFsha256": "7f0f69da230981a3546f2a5b26e2e6354397f2ab4b27680e537e82766a6326fb",
+      "hosted": false
+    },
+    {
+      "file": "migration/20261205110000_offline_devices.sql",
+      "version": "20261205110000",
+      "sqlLFsha256": "ea49c7d127f31cfc569e657b84d0081a164728ed8b830a47ab9a04e94077394b",
+      "hosted": false
+    }
+  ],
+  "superseded": [
+    "Reserve PR 59 standalone admission superseded by Website 20261125035248",
+    "Do not install a historical deny-all predicate over canonical admission"
+  ],
+  "reservedSetup": {
+    "file": "deployment/pilot/reserved-school-setup.sql",
+    "revision": "db8f6b2056130d17b099c8cb92bf41fdb93295d1",
+    "sqlLFsha256": "e7b66c1f9267c7c26a557c30e5537d7cd6caa737a576be455a8303e42d3a4b54",
+    "hostedPredecessorVersions": 42,
+    "verifiedHostedPredecessorSha256": "1d6d02e513a4382bcee70791ccf3ade12ec1dbbcba234e37967f35ddc448601e",
+    "excluded": "The separate tenant/account provisioning script and operational records."
+  },
+  "websiteReviewStack": [
+    {
+      "branch": "codex/c32a-sandbox-readiness",
+      "commit": "13e5a90790a6997bb33ba5e95ac99b63d2582876",
+      "pr": 55
+    },
+    {
+      "branch": "codex/c31-offline-paystack",
+      "commit": "ca75e3f64d5c5b0f9e3dd776e32eeba7044a12a3",
+      "pr": 54
+    },
+    {
+      "branch": "codex/c25-commercial-entitlements",
+      "commit": "7286329ebd36bb7370174de839fb6185c847eac1",
+      "pr": 53
+    },
+    {
+      "branch": "codex/c24-simulated-payments",
+      "commit": "a0118a67f61c863d7d6d5e2bd37b83cbdd1e021b",
+      "pr": 52
+    },
+    {
+      "branch": "codex/c23-financial-journal",
+      "commit": "26bd1032bc0abae5b6e8d56098da91d4d3219c54",
+      "pr": 51
+    },
+    {
+      "branch": "codex/c22-catalogue-orders",
+      "commit": "99c825574dd9bf53ca6e477944d32ce87c082318",
+      "pr": 50
+    },
+    {
+      "branch": "codex/c21-billing-authority",
+      "commit": "bdad69b50c4961d79c7d8121925d1270025870d4",
+      "pr": 49
+    },
+    {
+      "branch": "codex/ci-review-corrected-bound-20261126",
+      "commit": "30a421552f3b69dc78f539aa75fa115923947e02",
+      "pr": 48
+    },
+    {
+      "branch": "codex/ci-review-corrected-bound-20261125",
+      "commit": "27cad75d3c82460fd4ce21628e5e3014bf8a31bc",
+      "pr": 47
+    },
+    {
+      "branch": "codex/ci-review-performance-runtime-20261125",
+      "commit": "60e5a1eae46e6c18271f75ca342ced667eb2eede",
+      "pr": 46
+    },
+    {
+      "branch": "codex/reserve-canonical-admission",
+      "commit": "6678951395e3fec86b5eaf8103df342cbd1ee57d",
+      "pr": 45
+    }
+  ]
+}

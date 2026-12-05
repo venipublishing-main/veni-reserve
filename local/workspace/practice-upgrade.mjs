@@ -11,8 +11,10 @@ const versions = () =>
   sql(
     "select string_agg(version,',' order by version) from supabase_migrations.schema_migrations",
   ).split(",");
+const operational=process.argv.includes("--operational");
+const next=operational?"20261205122542_reserve_operational_review.sql":"20261205031747_reserve_practice_configuration.sql";
 const before = versions();
-assert.equal(before.length, 54);
+assert.equal(before.length,operational?55:54);
 // When the operator starts a fresh v54 rehearsal, create one historic visit
 // using the same isolated M4 fixture and the original reviewed booking writer.
 // CI already has populated guest, booking and decision history at this point.
@@ -106,12 +108,12 @@ const result = spawnSync(
   [
     "local/workspace/install-agenda.mjs",
     process.argv[2],
-    "20261205031747_reserve_practice_configuration.sql",
+    next,
   ],
   { stdio: "inherit" },
 );
 assert.equal(result.status, 0);
-assert.deepEqual(versions(), [...before, "20261205031747"]);
+assert.deepEqual(versions(), [...before, next.split("_")[0]]);
 assert.equal(summary(), data);
 const afterSecurity = security();
 for (const [key, prior] of Object.entries(previousSecurity))
@@ -125,6 +127,12 @@ const sharedChecks = new Set([
 ]);
 for (const [name, config] of Object.entries(original)) {
   const expected = globalThis.structuredClone(config);
+  if(operational){
+    const added=["schedule_actor()","has_capability(uuid,text)","tenant_access_enabled(uuid)","read_availability_day(uuid,uuid,uuid,date)","read_practitioner_schedule(uuid,uuid,date)","booking_minute_reason(jsonb,bigint,integer)","unique_booking_instant(timestamp without time zone,text)","wall_instants(timestamp without time zone,text)"];
+    if(added.some(fn=>"reserve_internal."+fn===name))expected[3].reserve_impact_reader=["EXECUTE",false,expected[0]];
+    assert.deepEqual(after[name],expected,name);
+    continue;
+  }
   if (
     sharedChecks.has(name) ||
     name === "reserve_internal.can_manage_capture(uuid)"
@@ -135,7 +143,7 @@ for (const [name, config] of Object.entries(original)) {
   assert.deepEqual(after[name], expected, name);
 }
 assert.equal(
-  sql("select count(*) from reserve_internal.practice_configuration_changes"),
+  sql(operational?"select count(*) from reserve_internal.appointment_followups":"select count(*) from reserve_internal.practice_configuration_changes"),
   "0",
 );
 const ledgerDir = join(process.argv[2], "supabase/migrations");
@@ -157,7 +165,7 @@ assert.deepEqual(
 );
 mkdirSync(".tmp/practice-browser", { recursive: true });
 writeFileSync(
-  ".tmp/practice-browser/populated-upgrade.json",
+  operational?".tmp/practice-browser/operational-upgrade.json":".tmp/practice-browser/populated-upgrade.json",
   JSON.stringify(
     {
       before: before.length,
@@ -172,7 +180,7 @@ writeFileSync(
   ),
 );
 console.log(
-  "Passed populated v54 to v55 upgrade. Preserved",
+  "Passed populated upgrade",before.length,manifest.length,"preserving",
   relations.length,
   "tables and",
   Object.keys(original).length,

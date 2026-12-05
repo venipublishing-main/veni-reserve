@@ -1,0 +1,1361 @@
+{
+  "windowsHost": "Intel i5-6500, four logical CPUs, PostgreSQL 17.11, Node 24.17.0",
+  "m3": [
+    {
+      "size": 5,
+      "profile": 0,
+      "mode": "NAMED",
+      "cold": 184.04,
+      "max": 204.62,
+      "total": [
+        139.86,
+        204.62
+      ],
+      "db": [
+        137.96,
+        202.98
+      ],
+      "adapters": [
+        0.02,
+        0.03
+      ],
+      "engine": [
+        1.54,
+        1.87
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 3,
+      "rssMiB": 77
+    },
+    {
+      "size": 5,
+      "profile": 0,
+      "mode": "NO_PREFERENCE",
+      "cold": 1567.31,
+      "max": 2551.49,
+      "total": [
+        1460.64,
+        2551.49
+      ],
+      "db": [
+        1422.91,
+        2519.27
+      ],
+      "adapters": [
+        0.05,
+        0.13
+      ],
+      "engine": [
+        36.72,
+        41.47
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 11,
+      "rssMiB": 86
+    },
+    {
+      "size": 5,
+      "profile": 1,
+      "mode": "NAMED",
+      "cold": 134,
+      "max": 159.21,
+      "total": [
+        150.5,
+        159.21
+      ],
+      "db": [
+        149.17,
+        157.95
+      ],
+      "adapters": [
+        0.07,
+        0.2
+      ],
+      "engine": [
+        1.26,
+        1.88
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 4,
+      "rssMiB": 79
+    },
+    {
+      "size": 5,
+      "profile": 1,
+      "mode": "NO_PREFERENCE",
+      "cold": 1550.68,
+      "max": 3978.03,
+      "total": [
+        1862.99,
+        3978.03
+      ],
+      "db": [
+        1817.44,
+        3931.08
+      ],
+      "adapters": [
+        0.17,
+        0.29
+      ],
+      "engine": [
+        46.65,
+        50.69
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 12,
+      "rssMiB": 93
+    },
+    {
+      "size": 20,
+      "profile": 0,
+      "mode": "NAMED",
+      "cold": 141.57,
+      "max": 295.77,
+      "total": [
+        173.73,
+        295.77
+      ],
+      "db": [
+        172.45,
+        294.53
+      ],
+      "adapters": [
+        0.01,
+        0.02
+      ],
+      "engine": [
+        1.3,
+        5.17
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 3,
+      "rssMiB": 93
+    },
+    {
+      "size": 20,
+      "profile": 0,
+      "mode": "NO_PREFERENCE",
+      "cold": 8056.72,
+      "max": 8168.21,
+      "total": [
+        8030.35,
+        8168.21
+      ],
+      "db": [
+        8030.21,
+        8168.1
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.11,
+        0.23
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 93
+    },
+    {
+      "size": 20,
+      "profile": 1,
+      "mode": "NAMED",
+      "cold": 205.05,
+      "max": 528.44,
+      "total": [
+        269.76,
+        528.44
+      ],
+      "db": [
+        268.11,
+        527.04
+      ],
+      "adapters": [
+        0.06,
+        0.07
+      ],
+      "engine": [
+        1.44,
+        1.73
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 4,
+      "rssMiB": 94
+    },
+    {
+      "size": 20,
+      "profile": 1,
+      "mode": "NO_PREFERENCE",
+      "cold": 8016.24,
+      "max": 8111.33,
+      "total": [
+        8031.15,
+        8111.33
+      ],
+      "db": [
+        8031.04,
+        8111.22
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.12,
+        0.13
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 95
+    },
+    {
+      "size": 50,
+      "profile": 0,
+      "mode": "NAMED",
+      "cold": 573.62,
+      "max": 369.67,
+      "total": [
+        289.68,
+        369.67
+      ],
+      "db": [
+        287.53,
+        368.45
+      ],
+      "adapters": [
+        0.01,
+        0.02
+      ],
+      "engine": [
+        1.24,
+        2.13
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 3,
+      "rssMiB": 95
+    },
+    {
+      "size": 50,
+      "profile": 0,
+      "mode": "NO_PREFERENCE",
+      "cold": 8149.91,
+      "max": 8181.28,
+      "total": [
+        8032.55,
+        8181.28
+      ],
+      "db": [
+        8032.4,
+        8181.13
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.15,
+        0.28
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 94
+    },
+    {
+      "size": 50,
+      "profile": 1,
+      "mode": "NAMED",
+      "cold": 243.95,
+      "max": 652.34,
+      "total": [
+        327.05,
+        652.34
+      ],
+      "db": [
+        325.74,
+        650.81
+      ],
+      "adapters": [
+        0.07,
+        0.08
+      ],
+      "engine": [
+        1.25,
+        1.46
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 4,
+      "rssMiB": 94
+    },
+    {
+      "size": 50,
+      "profile": 1,
+      "mode": "NO_PREFERENCE",
+      "cold": 8021.94,
+      "max": 8201.68,
+      "total": [
+        8118.25,
+        8201.68
+      ],
+      "db": [
+        8118.12,
+        8201.56
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.13,
+        0.17
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 94
+    },
+    {
+      "size": 100,
+      "profile": 0,
+      "mode": "NAMED",
+      "cold": 351.95,
+      "max": 1152.41,
+      "total": [
+        568.53,
+        1152.41
+      ],
+      "db": [
+        566.43,
+        1151.15
+      ],
+      "adapters": [
+        0.01,
+        0.01
+      ],
+      "engine": [
+        1.24,
+        2.08
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 3,
+      "rssMiB": 94
+    },
+    {
+      "size": 100,
+      "profile": 0,
+      "mode": "NO_PREFERENCE",
+      "cold": 8020.76,
+      "max": 8681.06,
+      "total": [
+        8063.1,
+        8681.06
+      ],
+      "db": [
+        8062.89,
+        8680.94
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.13,
+        0.21
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 94
+    },
+    {
+      "size": 100,
+      "profile": 1,
+      "mode": "NAMED",
+      "cold": 203.16,
+      "max": 348.26,
+      "total": [
+        250.29,
+        348.26
+      ],
+      "db": [
+        248.95,
+        346.71
+      ],
+      "adapters": [
+        0.07,
+        0.12
+      ],
+      "engine": [
+        1.33,
+        1.63
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 4,
+      "rssMiB": 94
+    },
+    {
+      "size": 100,
+      "profile": 1,
+      "mode": "NO_PREFERENCE",
+      "cold": 8015.69,
+      "max": 8333.75,
+      "total": [
+        8172.4,
+        8333.75
+      ],
+      "db": [
+        8172.28,
+        8333.64
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.13,
+        0.45
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 94
+    }
+  ],
+  "m3ProfileKeys": {
+    "0": "simple",
+    "1": "DST, resource pools, occupancy, unavailable first candidate"
+  },
+  "m3Timings": "Milliseconds; total/db/adapters/engine contain p50 and p95 for seven warm observations. Cold and maximum separate. One reference RPC per sample.",
+  "m4Original": [
+    {
+      "label": "named",
+      "size": 1,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 2420,
+      "p95_ms": 3418,
+      "committed": 4,
+      "failures": {},
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.37
+    },
+    {
+      "label": "no_preference",
+      "size": 1,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 1027,
+      "p95_ms": 1550,
+      "committed": 4,
+      "failures": {},
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.86
+    },
+    {
+      "label": "named",
+      "size": 2,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 1050,
+      "p95_ms": 1858,
+      "committed": 4,
+      "failures": {},
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.8
+    },
+    {
+      "label": "no_preference",
+      "size": 2,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 1512,
+      "p95_ms": 3070,
+      "committed": 4,
+      "failures": {},
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.48
+    },
+    {
+      "label": "independent",
+      "size": 2,
+      "width": 2,
+      "samples": 8,
+      "median_ms": 2362,
+      "p95_ms": 6926,
+      "committed": 8,
+      "failures": {},
+      "attempts": 12,
+      "serialization_or_deadlock_aborts": 4,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.36
+    },
+    {
+      "label": "scarce",
+      "size": 2,
+      "width": 2,
+      "samples": 8,
+      "median_ms": 3161,
+      "p95_ms": 4414,
+      "committed": 4,
+      "failures": {
+        "capacity_conflict": 4
+      },
+      "attempts": 12,
+      "serialization_or_deadlock_aborts": 4,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.26
+    },
+    {
+      "label": "named",
+      "size": 5,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 2191,
+      "p95_ms": 5102,
+      "committed": 4,
+      "failures": {},
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.35
+    },
+    {
+      "label": "no_preference",
+      "size": 5,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 3291,
+      "p95_ms": 5555,
+      "committed": 4,
+      "failures": {},
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.25
+    },
+    {
+      "label": "independent",
+      "size": 5,
+      "width": 5,
+      "samples": 20,
+      "median_ms": 7251,
+      "p95_ms": 11630,
+      "committed": 10,
+      "failures": {
+        "retry_exhausted": 6,
+        "transaction_unavailable": 4
+      },
+      "attempts": 45,
+      "serialization_or_deadlock_aborts": 31,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.29
+    },
+    {
+      "label": "scarce",
+      "size": 5,
+      "width": 5,
+      "samples": 20,
+      "median_ms": 8025,
+      "p95_ms": 11371,
+      "committed": 4,
+      "failures": {
+        "capacity_conflict": 12,
+        "transaction_unavailable": 4
+      },
+      "attempts": 36,
+      "serialization_or_deadlock_aborts": 16,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.09
+    },
+    {
+      "label": "named",
+      "size": 10,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 2211,
+      "p95_ms": 3242,
+      "committed": 4,
+      "failures": {},
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.4
+    },
+    {
+      "label": "no_preference",
+      "size": 10,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 5079,
+      "p95_ms": 6468,
+      "committed": 4,
+      "failures": {},
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.18
+    },
+    {
+      "label": "independent",
+      "size": 10,
+      "width": 10,
+      "samples": 40,
+      "median_ms": 4892,
+      "p95_ms": 5221,
+      "committed": 12,
+      "failures": {
+        "retry_exhausted": 28
+      },
+      "attempts": 108,
+      "serialization_or_deadlock_aborts": 96,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.65
+    },
+    {
+      "label": "scarce",
+      "size": 10,
+      "width": 10,
+      "samples": 40,
+      "median_ms": 11277,
+      "p95_ms": 15406,
+      "committed": 3,
+      "failures": {
+        "transaction_unavailable": 33,
+        "capacity_conflict": 4
+      },
+      "attempts": 60,
+      "serialization_or_deadlock_aborts": 20,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.05
+    },
+    {
+      "label": "named",
+      "size": 20,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 8304,
+      "p95_ms": 8874,
+      "committed": 1,
+      "failures": {
+        "transaction_unavailable": 3
+      },
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.03
+    },
+    {
+      "label": "no_preference",
+      "size": 20,
+      "width": 1,
+      "samples": 4,
+      "median_ms": 9390,
+      "p95_ms": 27541,
+      "committed": 0,
+      "failures": {
+        "transaction_unavailable": 4
+      },
+      "attempts": 4,
+      "serialization_or_deadlock_aborts": 0,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0
+    }
+  ],
+  "m4Mixed": "Historical mixed setup did not commit under load (transaction_unavailable).",
+  "m4PlanMs": {
+    "named": 726.688,
+    "aggregate": 16591.63,
+    "create": 3761.347,
+    "occupancy": 4.582
+  },
+  "hostSamplesBeforeLocalRestart": {
+    "count": 20,
+    "minFreeMiB": 2373,
+    "maxCpuBusy": 1,
+    "maxObservedLockWaiters": 1
+  },
+  "populatedUpgrade": {
+    "before": 55,
+    "after": 56,
+    "tablesCompared": 68,
+    "existingRoutines": 284,
+    "existingPoliciesOwnersAndGrants": 972
+  },
+  "sourceShapedPreservation": {
+    "preexistingRelations": 121,
+    "existingRowsLost": 0,
+    "added": {
+      "reserve.permissions": 7,
+      "reserve.role_permissions": 21
+    },
+    "siblingRoutineHashesMatched": true,
+    "commercialSqlPassed": 8,
+    "structuralFingerprintGroupsMatched": 30,
+    "reserveAccountRoutineRecordsMatched": 70
+  },
+  "restore": {
+    "recordSets": 104,
+    "policies": 251,
+    "routines": 309,
+    "dumpMs": 6140,
+    "restoreAndVerifyMs": 111677,
+    "snapshotMismatch": 0,
+    "scope": "same local cluster, existing roles and keys"
+  },
+  "securityAdvisors": [
+    {
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "entity": "oauth_clients"
+    },
+    {
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "entity": "permissions"
+    },
+    {
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "entity": "oauth_clients"
+    },
+    {
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "entity": "public_booking_receipts"
+    },
+    {
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "entity": "published_theme_assignments"
+    },
+    {
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "entity": "organizations"
+    },
+    {
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "entity": "reserve_businesses"
+    }
+  ],
+  "currentReviewedWriter": {
+    "batches": [
+      {
+        "batch": 0,
+        "warmup": true,
+        "elapsedMs": 8290,
+        "committed": 3,
+        "failures": {
+          "40001": 7
+        },
+        "p50": 8281,
+        "p95": 8289,
+        "max": 8289,
+        "attemptRetries": 17,
+        "commitsPerSecond": 0.36
+      },
+      {
+        "batch": 1,
+        "warmup": false,
+        "elapsedMs": 8223,
+        "committed": 3,
+        "failures": {
+          "40001": 7
+        },
+        "p50": 8220,
+        "p95": 8223,
+        "max": 8223,
+        "attemptRetries": 17,
+        "commitsPerSecond": 0.36
+      },
+      {
+        "batch": 2,
+        "warmup": false,
+        "elapsedMs": 14197,
+        "committed": 3,
+        "failures": {
+          "40001": 6,
+          "PT503": 1
+        },
+        "p50": 14180,
+        "p95": 14197,
+        "max": 14197,
+        "attemptRetries": 17,
+        "commitsPerSecond": 0.21
+      },
+      {
+        "batch": 3,
+        "warmup": false,
+        "elapsedMs": 17356,
+        "committed": 2,
+        "failures": {
+          "40001": 8
+        },
+        "p50": 17328,
+        "p95": 17356,
+        "max": 17356,
+        "attemptRetries": 19,
+        "commitsPerSecond": 0.12
+      },
+      {
+        "batch": 4,
+        "warmup": false,
+        "elapsedMs": 11634,
+        "committed": 3,
+        "failures": {
+          "40001": 7
+        },
+        "p50": 11626,
+        "p95": 11634,
+        "max": 11634,
+        "attemptRetries": 17,
+        "commitsPerSecond": 0.26
+      }
+    ],
+    "measuredBookings": 11,
+    "measuredSubmissions": 40,
+    "receiptProbes": 50,
+    "followup": "First ten-candidate impact page timed out after the workload. Reduced page size to three and retained keyset traversal."
+  },
+  "reviewedWriterHostSample": {
+    "count": 66,
+    "minFreeMiB": 1501,
+    "maxBusyFraction": 1,
+    "maxLockWaiters": 9,
+    "maxDeadlocks": 0,
+    "firstUtc": "2026-12-05T13:02:53.301Z",
+    "lastUtc": "2026-12-05T13:10:37.296Z"
+  },
+  "interactiveContinuity": {
+    "activeDeskSamples": 11,
+    "independentOperators": 3,
+    "renewal": "explicit",
+    "networkRecovery": true,
+    "originalKeyReconciled": true,
+    "idleExpired": true,
+    "centralConsentWithdrawn": true,
+    "freshContext": true,
+    "timedWorkspaceResponses": {
+      "200": 56,
+      "404": 1,
+      "401": 5
+    }
+  },
+  "humanPreviewSmoke": {
+    "interactiveSessions": 4,
+    "normalAuthenticatedSetup": true,
+    "reviewedAppointmentCommitted": true,
+    "surfaces": [
+      "manager settings",
+      "reception calendar",
+      "second reception today",
+      "assigned staff today"
+    ],
+    "humanObservation": false
+  },
+  "operationalVerification": [
+    "Clean v56 install",
+    "Populated v55 upgrade",
+    "Current data and permissions on each request",
+    "Buffer-only absence and overlapping location closure",
+    "Original key follow-up replay and resolved tracking",
+    "Targeted reinstatement and role correction",
+    "Wrong verified identity",
+    "Issuer membership lost between issue and acceptance",
+    "Pending invitation withdrawal/acceptance race",
+    "Revoked client denial"
+  ],
+  "finalRestore": {
+    "recordSets": 104,
+    "policies": 252,
+    "routines": 309,
+    "dumpMs": 1659,
+    "restoreAndVerifyMs": 25868,
+    "snapshotMismatch": 0,
+    "authenticatedReceiptVerified": true,
+    "scope": "same local cluster, existing roles and keys"
+  },
+  "m3CurrentV56": [
+    {
+      "size": 5,
+      "profile": 0,
+      "mode": "NAMED",
+      "cold": 581.74,
+      "max": 235.16,
+      "total": [
+        150.92,
+        235.16
+      ],
+      "db": [
+        149.34,
+        233.75
+      ],
+      "adapters": [
+        0.02,
+        0.02
+      ],
+      "engine": [
+        1.51,
+        1.7
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 3,
+      "rssMiB": 79
+    },
+    {
+      "size": 5,
+      "profile": 0,
+      "mode": "NO_PREFERENCE",
+      "cold": 1388.91,
+      "max": 2512.35,
+      "total": [
+        1671.97,
+        2512.35
+      ],
+      "db": [
+        1642.28,
+        2481.72
+      ],
+      "adapters": [
+        0.05,
+        0.12
+      ],
+      "engine": [
+        30.81,
+        32.34
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 11,
+      "rssMiB": 88
+    },
+    {
+      "size": 5,
+      "profile": 1,
+      "mode": "NAMED",
+      "cold": 141.96,
+      "max": 346.66,
+      "total": [
+        264.95,
+        346.66
+      ],
+      "db": [
+        263.59,
+        345.12
+      ],
+      "adapters": [
+        0.08,
+        0.12
+      ],
+      "engine": [
+        1.37,
+        1.47
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 4,
+      "rssMiB": 81
+    },
+    {
+      "size": 5,
+      "profile": 1,
+      "mode": "NO_PREFERENCE",
+      "cold": 1813.57,
+      "max": 3163.77,
+      "total": [
+        2631,
+        3163.77
+      ],
+      "db": [
+        2585.38,
+        3117.58
+      ],
+      "adapters": [
+        0.21,
+        1.3
+      ],
+      "engine": [
+        45.37,
+        46.46
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 12,
+      "rssMiB": 97
+    },
+    {
+      "size": 20,
+      "profile": 0,
+      "mode": "NAMED",
+      "cold": 204.95,
+      "max": 571.61,
+      "total": [
+        327.48,
+        571.61
+      ],
+      "db": [
+        326.17,
+        570.25
+      ],
+      "adapters": [
+        0.01,
+        0.01
+      ],
+      "engine": [
+        1.3,
+        1.38
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 3,
+      "rssMiB": 97
+    },
+    {
+      "size": 20,
+      "profile": 0,
+      "mode": "NO_PREFERENCE",
+      "cold": 7144.73,
+      "max": 8032.64,
+      "total": [
+        8019.99,
+        8032.64
+      ],
+      "db": [
+        8019.82,
+        8032.52
+      ],
+      "adapters": [
+        0,
+        0.12
+      ],
+      "engine": [
+        0.12,
+        49.28
+      ],
+      "rpc": 1,
+      "timeouts": 6,
+      "sourceCalls": 41,
+      "rssMiB": 100
+    },
+    {
+      "size": 20,
+      "profile": 1,
+      "mode": "NAMED",
+      "cold": 696.75,
+      "max": 565.08,
+      "total": [
+        254.97,
+        565.08
+      ],
+      "db": [
+        253.56,
+        563.69
+      ],
+      "adapters": [
+        0.06,
+        0.06
+      ],
+      "engine": [
+        1.31,
+        1.37
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 4,
+      "rssMiB": 100
+    },
+    {
+      "size": 20,
+      "profile": 1,
+      "mode": "NO_PREFERENCE",
+      "cold": 8039.4,
+      "max": 8126.96,
+      "total": [
+        8014.22,
+        8126.96
+      ],
+      "db": [
+        8014.11,
+        8126.85
+      ],
+      "adapters": [
+        0,
+        1.8
+      ],
+      "engine": [
+        0.14,
+        72.28
+      ],
+      "rpc": 1,
+      "timeouts": 5,
+      "sourceCalls": 0,
+      "rssMiB": 103
+    },
+    {
+      "size": 50,
+      "profile": 0,
+      "mode": "NAMED",
+      "cold": 198.08,
+      "max": 509.41,
+      "total": [
+        208.7,
+        509.41
+      ],
+      "db": [
+        207.56,
+        508.2
+      ],
+      "adapters": [
+        0.01,
+        0.01
+      ],
+      "engine": [
+        1.24,
+        1.43
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 3,
+      "rssMiB": 103
+    },
+    {
+      "size": 50,
+      "profile": 0,
+      "mode": "NO_PREFERENCE",
+      "cold": 8030.46,
+      "max": 8041.92,
+      "total": [
+        8021.18,
+        8041.92
+      ],
+      "db": [
+        8021.03,
+        8041.8
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.12,
+        0.15
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 103
+    },
+    {
+      "size": 50,
+      "profile": 1,
+      "mode": "NAMED",
+      "cold": 193.89,
+      "max": 331.5,
+      "total": [
+        290.41,
+        331.5
+      ],
+      "db": [
+        288.93,
+        330.22
+      ],
+      "adapters": [
+        0.07,
+        0.16
+      ],
+      "engine": [
+        1.39,
+        2.47
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 4,
+      "rssMiB": 103
+    },
+    {
+      "size": 50,
+      "profile": 1,
+      "mode": "NO_PREFERENCE",
+      "cold": 8029.63,
+      "max": 8107.78,
+      "total": [
+        8026.7,
+        8107.78
+      ],
+      "db": [
+        8026.59,
+        8107.65
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.12,
+        0.17
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 97
+    },
+    {
+      "size": 100,
+      "profile": 0,
+      "mode": "NAMED",
+      "cold": 124.42,
+      "max": 204.15,
+      "total": [
+        143.54,
+        204.15
+      ],
+      "db": [
+        142.38,
+        202.88
+      ],
+      "adapters": [
+        0.01,
+        0.01
+      ],
+      "engine": [
+        1.22,
+        1.71
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 3,
+      "rssMiB": 97
+    },
+    {
+      "size": 100,
+      "profile": 0,
+      "mode": "NO_PREFERENCE",
+      "cold": 8011.72,
+      "max": 8043.48,
+      "total": [
+        8017.36,
+        8043.48
+      ],
+      "db": [
+        8014.96,
+        8043.37
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.12,
+        2.72
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 97
+    },
+    {
+      "size": 100,
+      "profile": 1,
+      "mode": "NAMED",
+      "cold": 596.69,
+      "max": 227.02,
+      "total": [
+        128.19,
+        227.02
+      ],
+      "db": [
+        127.06,
+        225.89
+      ],
+      "adapters": [
+        0.06,
+        0.12
+      ],
+      "engine": [
+        1.11,
+        1.31
+      ],
+      "rpc": 1,
+      "timeouts": 0,
+      "sourceCalls": 4,
+      "rssMiB": 98
+    },
+    {
+      "size": 100,
+      "profile": 1,
+      "mode": "NO_PREFERENCE",
+      "cold": 8018.25,
+      "max": 8014.6,
+      "total": [
+        8007.42,
+        8014.6
+      ],
+      "db": [
+        8007.28,
+        8014.48
+      ],
+      "adapters": [
+        0,
+        0
+      ],
+      "engine": [
+        0.12,
+        0.15
+      ],
+      "rpc": 1,
+      "timeouts": 7,
+      "sourceCalls": 0,
+      "rssMiB": 98
+    }
+  ],
+  "windowsBrowserSpans": {
+    "account": {
+      "count": 115,
+      "p50": 71.0,
+      "p95": 223.0,
+      "max": 304.0
+    },
+    "context": {
+      "count": 115,
+      "p50": 543.0,
+      "p95": 1777.0,
+      "max": 2734.0
+    },
+    "rpc": {
+      "count": 115,
+      "p50": 732.0,
+      "p95": 1776.0,
+      "max": 2745.0
+    },
+    "worker": {
+      "count": 115,
+      "p50": 785.0,
+      "p95": 2028.0,
+      "max": 3054.0
+    },
+    "scope": "Manager setup through customer registration display timeout, local development server. Runtime source was edited during this trial; causal attribution for its navigation remains open."
+  }
+}
