@@ -9,6 +9,7 @@ import { sql } from "../practitioner-schedules/fixture.mjs";
 export async function practiceDay({
   pages: [mgr, reception, colleague, assigned],
   accounts,
+  ensureSession,
   app,
   tenant,
   dir,
@@ -32,10 +33,58 @@ export async function practiceDay({
   const names = ["Eye examination", "Frame fitting"],
     people = ["Dr Linden", "Dr Reed"],
     place = "Main practice";
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Johannesburg",
-  }).format(new Date());
-  const later = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  // Pick a real operational timezone where the synthetic desk is currently open.
+  // This permits a genuine elapsed-grace no-show on any runner, without a test clock.
+  const now = new Date();
+  const zones = [
+    "Africa/Johannesburg",
+    "Europe/London",
+    "Asia/Dubai",
+    "Asia/Kolkata",
+    "Asia/Bangkok",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+    "Pacific/Auckland",
+    "Pacific/Honolulu",
+    "America/Los_Angeles",
+    "America/Denver",
+    "America/New_York",
+    "America/Sao_Paulo",
+  ];
+  const zone = zones.find((timeZone) =>
+    [8, 9, 10, 13, 14, 15].includes(
+      Number(
+        new Intl.DateTimeFormat("en-GB", {
+          timeZone,
+          hour: "2-digit",
+          hourCycle: "h23",
+        }).format(now),
+      ),
+    ),
+  );
+  assert.ok(zone, "A supported rehearsal timezone must be open");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(
+    now,
+  );
+  const dayNames = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+  ];
+  const dayOff = new Date(today + "T12:00:00Z").getUTCDay() === 0 ? 1 : 0;
+  function workDate(offset) {
+    const date = new Date(today + "T12:00:00Z");
+    while (offset > 0) {
+      date.setUTCDate(date.getUTCDate() + 1);
+      if (date.getUTCDay() !== dayOff) offset--;
+    }
+    return date.toISOString().slice(0, 10);
+  }
+  const later = workDate(2);
   async function save(p, label, endpoint) {
     const tick = performance.now();
     const pending = p.waitForResponse(
@@ -45,7 +94,11 @@ export async function practiceDay({
           .url()
           .split("?")[0]
           .endsWith("/" + endpoint) &&
-        r.request().method() !== "GET",
+        r.request().method() !== "GET" &&
+        (endpoint !== "team" ||
+          r.request().postDataJSON()?.action === "invite") &&
+        (!["sources", "form"].includes(endpoint) ||
+          r.request().postDataJSON()?.expected != null),
     );
     await button(p, label).click();
     const res = await pending;
@@ -73,6 +126,7 @@ export async function practiceDay({
   }
   await visit(mgr, "settings");
   await input(mgr, "display name").fill("Daylight Optometry");
+  await input(mgr, "timezone").fill(zone);
   await save(mgr, "Save business settings", "settings");
   await visit(mgr, "locations");
   await button(mgr, "Add Location").click();
@@ -167,6 +221,11 @@ export async function practiceDay({
     await input(practice, "Practitioner").selectOption({ label: name });
     await input(practice, "Location").selectOption({ label: place });
     await button(mgr, "Load working week").click();
+    if (i === 0) {
+      await input(practice, "Sunday").fill("10:00-09:00");
+      await button(mgr, "Save working week").click();
+      await mgr.getByText(/Use separate, ordered daytime intervals/).waitFor();
+    }
     for (const day of [
       "Sunday",
       "Monday",
@@ -176,7 +235,9 @@ export async function practiceDay({
       "Friday",
       "Saturday",
     ])
-      await input(practice, day).fill("00:00-12:00, 12:15-24:00");
+      await input(practice, day).fill(
+        day === dayNames[dayOff] ? "" : "08:00-12:00, 13:00-17:00",
+      );
     await save(mgr, "Save working week", "save-week");
     for (const service of i ? [names[0]] : names) {
       await input(practice, "Service").selectOption({ label: service });
@@ -216,9 +277,7 @@ export async function practiceDay({
   await mgr.getByText(/Saved capture policies at revision/).waitFor();
   for (const kind of ["absence", "extra"]) {
     await input(practice, "Local date").fill(
-      new Date(Date.now() + (kind === "extra" ? 5 : 4) * 86400000)
-        .toISOString()
-        .slice(0, 10),
+      workDate(kind === "extra" ? 5 : 4),
     );
     await button(mgr, "Load date").click();
     await input(practice, "Change").selectOption(kind);
@@ -248,9 +307,20 @@ export async function practiceDay({
   console.log(
     "Browser manager configured invitations, verified staff link, week, grid, source boundaries, suspension and service wording",
   );
-  await visit(reception, "today");
+  await ensureSession(reception);
+  async function readSurface(view, endpoint) {
+    const reply = reception.waitForResponse((r) =>
+      r.url().includes("/" + endpoint + "?"),
+    );
+    await visit(reception, view);
+    assert.equal((await reply).status(), 200, view);
+  }
+  await readSurface("today", "agenda");
+  await reception
+    .getByText("Loading agenda…", { exact: true })
+    .waitFor({ state: "hidden" });
   await shot(reception, "reception-today");
-  await visit(reception, "calendar");
+  await readSurface("calendar", "calendar");
   async function register(given) {
     await visit(reception, "booking");
     await button(reception, "Register new customer").click();
@@ -264,6 +334,8 @@ export async function practiceDay({
     await reception
       .getByRole("heading", { name: "Customer registered" })
       .waitFor();
+    await button(reception, "Finish registration").click();
+    await button(reception, "Register new customer").waitFor();
   }
   for (const name of ["Alex", "Sam", "Max"]) await register(name);
   await visit(reception, "clients");
@@ -273,19 +345,34 @@ export async function practiceDay({
   await reception.getByRole("button", { name: /Sam Lake/ }).waitFor();
   await reception.getByRole("button", { name: /Alex Lake/ }).click();
   const contactVisible = [];
-  for (let i=0;i<6;i++) {
-    await button(reception,"Edit contact details").click();
-    await input(reception,"Email").fill(i%2 ? "alex@example.invalid" : "alex-office@example.invalid");
-    await button(reception,"Review changes").click();
-    const started=performance.now();
-    await save(reception,"Confirm contact correction","commit");
-    await reception.getByText("Correction recorded at revision "+(i+2)+".",{exact:true}).waitFor();
-    if(i)contactVisible.push(Math.round(performance.now()-started));
+  for (let i = 0; i < 6; i++) {
+    await button(reception, "Edit contact details").click();
+    await input(reception, "Email").fill(
+      i % 2 ? "alex@example.invalid" : "alex-office@example.invalid",
+    );
+    await button(reception, "Review changes").click();
+    const started = performance.now();
+    await save(reception, "Confirm contact correction", "commit");
+    await reception
+      .getByText("Correction recorded at revision " + (i + 2) + ".", {
+        exact: true,
+      })
+      .waitFor();
+    if (i) contactVisible.push(Math.round(performance.now() - started));
   }
-  const sorted=contactVisible.toSorted((a,b)=>a-b);
-  const contactTiming={warmups:1,samples:sorted.length,p50:sorted[Math.ceil(sorted.length*.5)-1],
-    p95:sorted[Math.ceil(sorted.length*.95)-1],max:sorted.at(-1),over_5000:sorted.filter(x=>x>5000).length};
-  console.log("Contact correction click to visible receipt, milliseconds",JSON.stringify(contactTiming));
+  const sorted = contactVisible.toSorted((a, b) => a - b);
+  const contactTiming = {
+    warmups: 1,
+    samples: sorted.length,
+    p50: sorted[Math.ceil(sorted.length * 0.5) - 1],
+    p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
+    max: sorted.at(-1),
+    over_5000: sorted.filter((x) => x > 5000).length,
+  };
+  console.log(
+    "Contact correction click to visible receipt, milliseconds",
+    JSON.stringify(contactTiming),
+  );
   let noShowAt;
   async function book(
     given,
@@ -357,6 +444,7 @@ export async function practiceDay({
     await button(reception, "Check in").waitFor();
     return reception.url();
   }
+  await ensureSession(reception);
   const missed = await book("Max", today, false, names[0], people[1]);
   await book("Alex", today, true, names[1]);
   for (const action of [
@@ -370,14 +458,24 @@ export async function practiceDay({
   await reception.getByText("Completed", { exact: false }).first().waitFor();
   await shot(reception, "completed");
   const affected = await book("Sam", later, false);
+  if (await ensureSession(mgr)) {
+    await visit(mgr, "settings");
+    await input(practice, "Practitioner").selectOption({ label: people[1] });
+    await input(practice, "Location").selectOption({ label: place });
+    await input(practice, "Service").selectOption({ label: names[0] });
+  }
   await input(practice, "Local date").fill(later);
   await button(mgr, "Load date").click();
   await input(practice, "From").fill("");
   await input(practice, "Until").fill("");
   await input(practice, "Change").selectOption("closure");
   await save(mgr, "Save date change", "exception");
-  await visit(reception, "calendar");
-  await reception.goto(affected);
+  await readSurface("calendar", "calendar");
+  await reception.getByLabel("Date", { exact: true }).fill(later);
+  await reception
+    .locator('main a[href*="/appointments/' + affected.split("/").at(-1) + '"]')
+    .first()
+    .click();
   await button(reception, "Check in").waitFor();
   assert.equal(
     Number(
@@ -393,9 +491,7 @@ export async function practiceDay({
   await reception
     .getByLabel("Practitioner", { exact: true })
     .selectOption({ label: people[1] });
-  await reception
-    .getByLabel(/Practitioner-local date/)
-    .fill(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+  await reception.getByLabel(/Practitioner-local date/).fill(workDate(3));
   await reception
     .getByLabel("Available time", { exact: true })
     .selectOption({ index: 1 });
@@ -417,6 +513,7 @@ export async function practiceDay({
   await button(mgr, "Withdraw date change").click();
   while (Date.now() < noShowAt + 1000)
     await delay(Math.min(30000, noShowAt + 1000 - Date.now()));
+  await ensureSession(reception);
   await reception.goto(missed);
   await button(reception, "Mark no-show").click();
   await button(reception, "Confirm no-show").click();
@@ -443,16 +540,64 @@ export async function practiceDay({
       ),
       "1",
     );
-  const summary = { date: today, samples, contactTiming };
+  // Both desks see the same recorded outcome. Assigned-only staff cannot open the other practitioner's visit.
+  for (const [page, person, allowed] of [
+    [colleague, accounts[1], true],
+    [assigned, accounts[2], false],
+  ]) {
+    await ensureSession(page);
+    const response = await page.request.get(
+      app +
+        "/api/workspace/tenants/" +
+        tenant +
+        "/appointments/" +
+        missed.split("/").at(-1),
+      { headers: { "X-Reserve-Subject": person.id } },
+    );
+    if (allowed) {
+      assert.equal(
+        response.status(),
+        200,
+        "Reception can retrieve this same visit",
+      );
+    } else {
+      assert.equal(response.status(), 422);
+      assert.deepEqual(await response.json(), {
+        error: "appointment_unavailable",
+      });
+    }
+  }
+  const summary = { date: today, timezone: zone, samples, contactTiming };
+  if (!preview) {
+    await reception.getByText("Account", { exact: true }).first().click();
+    await Promise.all([
+      reception.waitForURL(app + "/"),
+      button(reception, "Sign out of this browser").click(),
+    ]);
+    const gate = await reception.request.get(base + "booking", {
+      maxRedirects: 0,
+    });
+    assert.ok([302, 303].includes(gate.status()));
+    const denied = await reception.request.get(
+      app + "/api/workspace/tenants/" + tenant + "/context",
+    );
+    assert.equal(denied.status(), 401);
+    assert.equal(await button(reception, "Find customer").count(), 0);
+  }
+  if (preview) {
+    for (const [page, surface] of [
+      [mgr, "settings"],
+      [reception, "calendar"],
+      [colleague, "today"],
+      [assigned, "today"],
+    ]) {
+      await ensureSession(page);
+      await visit(page, surface);
+    }
+  }
   writeFileSync(
     join(dir, "working-day.json"),
     JSON.stringify(summary, null, 2),
   );
-  if (!preview) {
-    await reception.getByText("Account", { exact: true }).first().click();
-    await button(reception, "Sign out of this browser").click();
-    await visit(reception, "booking");
-    assert.equal(await button(reception, "Find customer").count(), 0);
-  }
   console.log("Browser practice rehearsal", JSON.stringify(summary));
 }

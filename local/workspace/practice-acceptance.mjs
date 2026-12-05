@@ -255,6 +255,31 @@ for (const [u, t] of [
     (await rpc(u.access, "practice_sources", { ...sources, target: t })).ok,
     false,
   );
+// Same expected revision, two distinct operation keys. Exactly one history row wins.
+const beforeRace = await manage("practice_sources", sources);
+const edits = [randomUUID(), randomUUID()].map((operation_id) => ({
+  ...sources,
+  expected: beforeRace.revision,
+  operation_id,
+  requirements,
+}));
+const race = await Promise.all(
+  edits.map((input) => rpc(owner.access, "practice_sources", input)),
+);
+assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+assert.equal(
+  (await manage("practice_sources", sources)).revision,
+  beforeRace.revision + 1,
+);
+assert.equal(
+  sql(
+    "select count(*) from reserve_internal.practice_configuration_changes where tenant_id='" +
+      target +
+      "' and revision=" +
+      (beforeRace.revision + 1),
+  ),
+  "1",
+);
 const pair = { target, staff: practitioner, member_user: assigned.id };
 const { creation_key } = await manage("prepare_staff_link", {
   ...pair,
@@ -305,6 +330,17 @@ assert.equal(new Set(customers).size, 3);
 const ids = { target, service, location, practitioner, customer: customers[0] };
 const day = await call(first, "creation_day", { ...ids, on_date: date });
 assert.ok(day.starts.length >= 10);
+for (const account of [assigned, foreign]) {
+  const denied = await rpc(account.access, "creation_review", {
+    ...ids,
+    start_ms: day.starts[0],
+  });
+  assert.equal(
+    denied.status,
+    403,
+    "Operator creation requires current tenant authority",
+  );
+}
 const originalCount = Number(
   sql(
     "select count(*) from reserve_internal.appointments where tenant_id='" +
@@ -500,16 +536,41 @@ await manage("save_dated_exception", {
   expected: 1,
   cancel: true,
 });
-const config = await manage("practice_sources", sources);
-await manage("practice_sources", {
-  ...sources,
-  expected: config.revision,
-  operation_id: randomUUID(),
-  requirements: { ...requirements, resources: true },
-});
+const outstanding = await command(
+  first,
+  practitioner,
+  day.starts[0] + 3 * 86400000,
+);
+for (const source of ["external", "hours", "capacity", "resources"]) {
+  const config = await manage("practice_sources", sources);
+  await manage("practice_sources", {
+    ...sources,
+    expected: config.revision,
+    operation_id: randomUUID(),
+    requirements: { ...requirements, [source]: true },
+  });
+  const blocked = await rpc(first.access, "creation_day", {
+    ...ids,
+    on_date: date,
+  });
+  assert.equal(blocked.status, 409, source);
+  assert.equal(
+    (await blocked.json()).message,
+    "required_source_unavailable",
+    source,
+  );
+  const stale = await rpc(first.access, "commit_creation", outstanding);
+  assert.equal(stale.status, 409, source);
+}
 assert.equal(
-  (await rpc(first.access, "creation_day", { ...ids, on_date: date })).ok,
-  false,
+  Number(
+    sql(
+      "select count(*) from reserve_internal.appointments where tenant_id='" +
+        target +
+        "'",
+    ),
+  ),
+  originalCount + booked,
 );
 const receipt = await commit(historical.user, {
   ...historical.cmd,

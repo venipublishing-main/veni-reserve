@@ -134,6 +134,7 @@ export function PracticeForm({
             <label>
               Wording for the customer
               <textarea
+                  className="block min-h-20 w-full rounded border border-slate-400 bg-white p-2"
                 value={item.wording}
                 maxLength={1200}
                 onChange={(e) => setItem({ ...item, wording: e.target.value })}

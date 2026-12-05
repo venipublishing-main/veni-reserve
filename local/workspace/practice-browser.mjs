@@ -64,7 +64,8 @@ const cookie = (res, name) =>
 let browser,
   server,
   proxy,
-  created = false;
+  created = false,
+  stopping = false;
 try {
   writeFileSync(
     ".dev.vars",
@@ -88,7 +89,7 @@ try {
       "local/workspace/budget.vite.config.ts",
     ],
     {
-      stdio: "ignore",
+      stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true,
       env: {
         ...process.env,
@@ -98,6 +99,16 @@ try {
       },
     },
   );
+  server.stderr.on("data", (chunk) => {
+    const text = chunk.toString();
+    const code = text.match(
+      /ECONNRESET|EPIPE|EADDRINUSE|ERR_[A-Z_]+|FATAL ERROR|out of memory|Assertion failed/i,
+    )?.[0];
+    if (code) console.error("Local Worker diagnostic", code);
+  });
+  server.once("exit", (code, signal) => {
+    if (!stopping) console.log("Local Worker process exit", code, signal);
+  });
   for (let i = 0; i < 90; i++) {
     assert.equal(server.exitCode, null, "Local Worker exited");
     try {
@@ -114,7 +125,7 @@ try {
     channel: process.platform === "win32" ? "msedge" : "chromium",
     headless: !preview,
   });
-  async function login(account) {
+  async function login(account, existingPage) {
     const login = await local("/login"),
       start = await local(login.headers.get("location"));
     const authorize = await request(start.headers.get("location"));
@@ -142,18 +153,21 @@ try {
     assert.equal(callback.status, 303);
     const session = cookie(callback, "vr_session");
     assert.ok(session);
-    const ctx = await browser.newContext({
-      viewport: { width: 1280, height: 900 },
-    });
+    const ctx =
+      existingPage?.context() ??
+      (await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+      }));
     await ctx.addCookies([
       {
         name: "vr_session",
-        value: session.slice(11),
+        value: session.slice("vr_session=".length),
         url: app,
         httpOnly: true,
         sameSite: "Strict",
       },
     ]);
+    if (existingPage) return existingPage;
     const page = await ctx.newPage();
     page.setDefaultTimeout(25000);
     page.on("response", (r) => {
@@ -164,10 +178,28 @@ try {
     return page;
   }
   const team = await Promise.all(
-    [manager, reception, colleague, assigned].map(login),
+    [manager, reception, colleague, assigned].map((account) => login(account)),
   );
   await practiceDay({
     pages: team,
+    ensureSession: async (page) => {
+      const account = [manager, reception, colleague, assigned][
+        team.indexOf(page)
+      ];
+      const status = await page.request.get(app + "/api/workspace/context", {
+        headers: { "X-Reserve-Subject": account.id },
+        maxRedirects: 0,
+      });
+      if (status.status() === 401) {
+        console.log(
+          "Private workspace returned 401 after session expiry. Completing a fresh Reserve PKCE sign-in.",
+        );
+        await login(account, page);
+        return true;
+      }
+      assert.equal(status.status(), 200);
+      return false;
+    },
     accounts: [reception, colleague, assigned],
     app,
     tenant,
@@ -178,10 +210,11 @@ try {
     console.log("Local practice preview is open. Close the browser to finish.");
     await new Promise((r) => browser.once("disconnected", r));
   }
-} catch(error) {
-  console.error("Working-day rehearsal stopped",error.message);
+} catch (error) {
+  console.error("Working-day rehearsal stopped", error.message);
   throw error;
 } finally {
+  stopping = true;
   await browser?.close();
   server?.kill();
   if (created) unlinkSync(".dev.vars");

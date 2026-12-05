@@ -81,6 +81,8 @@ describe("authenticated practice Worker dispatch", () => {
       async () => new Response(null, { status }),
     );
     expect(response.status).toBe(expected);
-    expect(await response.json()).toEqual(expect.objectContaining({error:expect.any(String)}));
+    expect(await response.json()).toEqual(
+      expect.objectContaining({ error: expect.any(String) }),
+    );
   });
 });

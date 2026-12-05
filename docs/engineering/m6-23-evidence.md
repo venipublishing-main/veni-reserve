@@ -8,6 +8,10 @@ Named operator booking and moves now evaluate active operational staff, location
 
 The private practice history is tenant-scoped, attributed and append-only for application roles. Source and wording decisions use expected revisions and original operation keys. Catalogue, Staff identity, schedule, invitation, role, appointment and receipt authorities retain their existing records. Membership acceptance requires the intended verified Account email, a live admitted session and a valid invitation. Reception and assigned staff have separate roles. A business manager can withdraw desk access and correct a verified Staff link. Named operator booking can create a pending attendance confirmation when the manager enables it for that Service and Location.
 
+## Populated migration rehearsal
+
+The local v54 fixture committed a reviewed appointment before the v55 migration. The before/after comparison preserved data across 67 existing tables, all 274 existing routine owners, security modes and configurations, and 908 existing policy, ownership and grant records. Nine additional EXECUTE grants are enumerated in the checker. They cover four shared authority predicates for both new private executors and the existing capture-management predicate for the manager executor. An initial check rejected those additions. The corrected check asserts the exact additions alongside every historical privilege. The 55-version replay manifest records file names and normalized SQL SHA-256 digests in the working-day artifact.
+
 ## Measurements and incident classification
 
 One Windows run at an intermediate v55 revision completed 20 paired Auth/PostgREST booking attempts including warmups. For each scenario, the first pair warmed the path and the following four pairs provided eight measured requests. All winners were verified in the database. Replayed receipts described the same appointments. A dated closure removed availability while preserving existing visits. Turning on a required equipment source prevented bookings.
@@ -23,10 +27,10 @@ These times include network and retry time. PostgreSQL execution, browser click-
 |---|---|
 | Operator-booking HTTP 503 | Reproduced under paired load. In one pair both responses arrived after 8,023 and 8,291 ms. A further run logged PostgreSQL cancellation SQLSTATE 57014. This class is a measured performance/timeout failure. The original Windows incident lacks enough correlation to assign it the same cause. Keep independent and ten-way workload gates open. |
 | Start Service timeout | Prior browser timeout remains unresolved until repeated real operator journeys include transport, receipt and lifecycle evidence. |
-| Appointment detail connection refusal | Prior transport incident. The original listener/process evidence is insufficient to distinguish a workstation interruption from an application failure. |
-| Confirmation authorization redirect | Historical authority or session incident remains unresolved. A successful fresh session alone cannot identify the cause or demonstrate the absence of recurrence. |
+| Appointment detail connection refusal | An Edge detail navigation returned connection refused. In the follow-up, the Worker still served health with HTTP 200 after private context returned 401. The unauthenticated detail redirect reached the local Account consent UI on port 5193, outside the disposable Reserve listener. This is a separate observed transport dependency. Original incident correlation remains open. |
+| Confirmation authorization redirect | The pilot deliberately caps the Worker session at 300 seconds. A real session expiry returned 401 and required another Account sign-in. The historic confirmation redirect has no matching session-age evidence. |
 | Staff preparation HTTP 401 | Historical authority or session incident remains unresolved. The fresh-account invitation path was separately observed to require explicit workspace authorization. That client-side guard has been corrected. |
-| Contact correction latency | Performance variability remains open. The integrated harness measures click to visible committed revision separately from its HTTP response and provides a warmup and five measured operations. |
+| Contact correction latency | Two Windows runs each used one warmup and five measured click-to-visible corrections. Median / p95 / maximum were 3,133 / 3,188 / 3,188 ms and 3,176 / 3,705 / 3,705 ms. Neither sample had a timeout or retry. Historic variability remains open. |
 | Manager workspace context failures | During a loaded Windows rehearsal, context and capacity reads returned 503. Keep the five-second budget and exercise context recovery under representative multi-desk use. |
 
 ## Qualification and next milestone
