@@ -433,6 +433,7 @@ jobs:
           node local/workspace/setmore-rehearsal.mjs
           node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --races
           node local/workspace/practice-browser.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/account-relay-acceptance.mjs "$RUNNER_TEMP/reserve-m32" .tmp/website
       # Run the historical real-time quota benchmark on the populated runner
       # after preserving the v54 -> v55 comparison and working-day evidence.
       - name: Rehearse clean v54, measure reception decisions and compare protected booking paths

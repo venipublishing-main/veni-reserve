@@ -46,11 +46,11 @@
   },
   {
     "run": "v59-recovery",
-    "outcome": "In progress at this commit. See draft PR for the terminal observation.",
+    "outcome": "Interrupted after approximately 114 minutes of the planned 240. A local browser transport callback propagated an upstream socket hang-up while fetching OAuth authorization. Independent correlation to a canonical Account fault is unavailable.",
     "signedInFour": true,
     "httpFailures": {
-      "503 context": 3,
-      "401 context": 7
+      "401 context": 38,
+      "503 context": 3
     },
     "checkpoints": [
       {
@@ -84,7 +84,41 @@
         "definitiveRetries": 0,
         "contextReadRetries": 0,
         "projectionReadRetries": 0
+      },
+      {
+        "minutes": 40,
+        "activeRounds": 2,
+        "explicitSignIns": 3,
+        "bookings": 2,
+        "matchedReceipts": 2,
+        "affected": 2,
+        "cancelled": 2,
+        "configurationChanges": 2,
+        "offlineRecoveries": 1,
+        "restarts": 1,
+        "reconciledAfterError": 0,
+        "definitiveRetries": 0,
+        "contextReadRetries": 0,
+        "projectionReadRetries": 0
+      },
+      {
+        "minutes": 100,
+        "activeRounds": 2,
+        "explicitSignIns": 3,
+        "bookings": 2,
+        "matchedReceipts": 2,
+        "affected": 2,
+        "cancelled": 2,
+        "configurationChanges": 2,
+        "offlineRecoveries": 1,
+        "restarts": 1,
+        "reconciledAfterError": 0,
+        "definitiveRetries": 0,
+        "contextReadRetries": 0,
+        "projectionReadRetries": 0
       }
-    ]
+    ],
+    "verifiedThroughMinutes": 100,
+    "terminalSocketHangUp": true
   }
 ]

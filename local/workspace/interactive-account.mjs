@@ -52,6 +52,21 @@ export async function startAccount(website) {
   });
   return server;
 }
+// Playwright includes request headers in thrown transport errors. Return a
+// failed HTTP response to the browser without retaining OAuth request details.
+async function forwardAccount(route, options, headers = {}) {
+  let response;
+  try {
+    response = await route.fetch({...options,maxRedirects:0});
+  } catch {
+    console.warn("Disposable Account upstream transport failure");
+    return route.fulfill({status:502,contentType:"text/plain",headers,body:"Account transport unavailable"});
+  }
+  if(!response.ok() && response.status() >= 400)
+    console.log("Disposable Account upstream HTTP",response.status());
+  return route.fulfill({response,headers:{...response.headers(),...headers}});
+}
+
 export async function bindAccount(ctx, website, provider, clientId, app) {
   assert.equal(
     execFileSync("git", ["-C", website, "rev-parse", "HEAD"], {
@@ -88,22 +103,10 @@ export async function bindAccount(ctx, website, provider, clientId, app) {
       };
       if (req.method() === "OPTIONS")
         return route.fulfill({ status: 204, headers: cors });
-      const res = await route.fetch({
-        url: provider.transportOrigin + url.pathname + url.search,
-        headers: await req.allHeaders(),
-        maxRedirects: 0,
-      });
-      if (!res.ok())
-        console.log(
-          "Disposable Account",
-          req.method(),
-          url.pathname.includes("authorizations") ? "consent" : "auth",
-          res.status(),
-        );
-      return route.fulfill({
-        response: res,
-        headers: { ...res.headers(), ...cors },
-      });
+      return forwardAccount(route,{
+        url:provider.transportOrigin+url.pathname+url.search,
+        headers:await req.allHeaders()
+      },cors);
     }
     if (url.origin === site) {
       if (url.pathname === "/assets/js/supabase-config.js")
@@ -156,8 +159,7 @@ export async function bindAccount(ctx, website, provider, clientId, app) {
       });
 
     if (url.origin === provider.origin && provider.transportOrigin !== provider.origin) {
-      const response = await route.fetch({url:provider.transportOrigin+url.pathname+url.search,maxRedirects:0});
-      return route.fulfill({response});
+      return forwardAccount(route,{url:provider.transportOrigin+url.pathname+url.search});
     }
     if (url.origin === app || url.origin === provider.origin || url.origin === provider.transportOrigin)
       return route.continue();
