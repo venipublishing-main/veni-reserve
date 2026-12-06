@@ -25,4 +25,6 @@ export const stages = [
   "20261204135308_reserve_reception_decisions.sql",
   "20261205031747_reserve_practice_configuration.sql",
   "20261205122542_reserve_operational_review.sql",
+  "20261206031848_reserve_scoped_projection.sql",
+  "20261206032629_reserve_named_desk_coordination.sql",
 ];

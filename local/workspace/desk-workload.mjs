@@ -1,5 +1,7 @@
 // Two independently authorized receptionists act once a minute for 25 minutes.
-// Run only against the disposable M6.24 stack. Stop on an unconfirmed outcome.
+// Run only against the named disposable qualification stacks. Stop on an unconfirmed outcome.
+import process from "node:process";
+import {enrollPractice} from "./pilot-enrollment.mjs";
 import console from "node:console";
 import { performance } from "node:perf_hooks";
 import { configurePractice } from "./practice-fixture.mjs";
@@ -14,8 +16,9 @@ import {
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
-assert.equal(localProvider.origin, "http://127.0.0.1:56621");
+assert.ok(["http://127.0.0.1:56621","http://127.0.0.1:56821","http://127.0.0.1:57021",'http://127.0.0.2:56821','http://127.0.0.2:57021','http://127.0.0.2:57121'].includes(localProvider.origin));
 const practice = await configurePractice();
+if (process.argv.includes("--pilot")) enrollPractice(practice);
 const samples = [],
   committed = new Set(),
   failures = {},

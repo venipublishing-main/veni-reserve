@@ -5,7 +5,7 @@ export type OperatorBooking = Common & ({selection:"NAMED"; practitioner:string}
 type Receipt = {appointment_id:string; booking_ref:string; staff_id:string; start_ms:number};
 
 const failures = ["unauthorized","invalid_input","subject_unavailable","required_source_unavailable","policy_unavailable",
-  "ineligible","unavailable_start","booking_window","capacity_conflict","idempotency_conflict","transaction_unavailable","offer_changed","evidence_required","reviewed_creation_required"] as const;
+  "operating_envelope","ineligible","unavailable_start","booking_window","capacity_conflict","idempotency_conflict","transaction_unavailable","offer_changed","evidence_required","reviewed_creation_required"] as const;
 type Failure = typeof failures[number] | "retry_exhausted" | "outcome_unknown";
 
 /** Invoke only the operator booking RPC using the verified user's transport. Retain

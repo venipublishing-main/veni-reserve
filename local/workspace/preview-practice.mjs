@@ -9,7 +9,7 @@ assert.ok(
   website && arcana,
   "Supply the pinned Website and Arcana checkout paths.",
 );
-const stack = ".tmp/qualification-stack",
+const stack = ".tmp/performance-stack",
   node = process.execPath;
 if (!existsSync(stack))
   execFileSync(
@@ -18,13 +18,13 @@ if (!existsSync(stack))
       "local/workspace/prepare-practice.mjs",
       website,
       arcana,
-      "--qualification",
+      "--performance",
     ],
     { stdio: "inherit" },
   );
 const cfg = readFileSync(stack + "/supabase/config.toml", "utf8");
-assert.match(cfg, /^project_id = "reserve_m624_ops"$/m);
-assert.match(cfg, /^site_url = "http:\/\/127\.0\.0\.1:56632"$/m);
+assert.match(cfg, /^project_id = "reserve_m625_shift"$/m);
+assert.match(cfg, /^site_url = "http:\/\/127\.0\.0\.1:57032"$/m);
 const cli = "node_modules/supabase/dist/supabase.js";
 execFileSync(
   node,
@@ -38,9 +38,9 @@ execFileSync(
   ],
   { stdio: ["ignore", "ignore", "inherit"] },
 );
-const ledger=execFileSync("docker",["exec","supabase_db_reserve_m624_ops","psql","-U","postgres","-Atc",
+const ledger=execFileSync("docker",["exec","supabase_db_reserve_m625_shift","psql","-U","postgres","-Atc",
   "select count(*)||'|'||max(version) from supabase_migrations.schema_migrations"],{encoding:"utf8"}).trim();
-assert.equal(ledger,"56|20261205122542","The existing disposable preview needs the reviewed v56 ledger.");
+assert.equal(ledger,"58|20261206032629","The existing disposable preview needs the reviewed v58 ledger.");
 execFileSync(node,["local/workspace/operational-authority.mjs",stack],{stdio:"inherit"});
 console.log(
   "Opening the synthetic manager and reception workspaces. Close the preview when finished.",

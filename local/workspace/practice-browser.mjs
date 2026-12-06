@@ -33,13 +33,20 @@ import { practiceDay } from "./practice-day.mjs";
 
 const app = workerOrigin,
   preview = process.argv.includes("--preview");
+const shift = process.argv.includes("--shift");
+let practice;
 const preparedPreview =
   !!process.env.RESERVE_ACCOUNT_CHECKOUT &&
-  (preview || process.argv.includes("--preview-smoke"));
+  (shift || preview || process.argv.includes("--preview-smoke"));
 async function setup() {
   if (preparedPreview) {
     const { configurePractice } = await import("./practice-fixture.mjs");
     const f = await configurePractice();
+    practice = f;
+    if (["http://127.0.0.1:57021","http://127.0.0.2:57021"].includes(localProvider.origin)) {
+      const {enrollPractice}=await import("./pilot-enrollment.mjs");
+      enrollPractice(f);
+    }
     const start_ms = f.day.starts[0],
       args = { ...f.ids, start_ms };
     const offer = await f.call(f.first, "creation_review", args);
@@ -113,7 +120,7 @@ try {
     { flag: "wx", mode: 0o600 },
   );
   created = true;
-  proxy = await startBudgetProxy(localProvider.origin, true);
+  proxy = await startBudgetProxy(localProvider.transportOrigin, true);
   server = spawn(
     process.execPath,
     [
@@ -181,7 +188,7 @@ try {
       if (!existingPage)
         await bindAccount(ctx, website, localProvider, client.client_id, app);
       const page = existingPage ?? (await ctx.newPage());
-      await interactiveLogin(page, account, app);
+      await interactiveLogin(page, account, app, localProvider);
       return existingPage ?? observe(page);
     }
     const login = await local("/login"),
@@ -275,6 +282,10 @@ try {
     console.log(
       "Prepared manager, two receptionists and assigned practitioner workspaces with a reviewed synthetic appointment",
     );
+    if(shift){
+      const {receptionShift}=await import("./reception-shift.mjs");
+      await receptionShift({team,practice,app,login,dir});
+    }
   } else if (process.argv.includes("--continuity")) {
     assert.ok(
       website,

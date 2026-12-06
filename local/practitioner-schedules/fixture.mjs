@@ -9,13 +9,16 @@ import { URL, URLSearchParams } from 'node:url';
 
 const stack = process.argv[2];
 const project = readFileSync(join(stack,'supabase/config.toml'),'utf8').match(/^project_id = "([^"]+)"$/m)?.[1];
-const ports = { reserve_m32_local: [59421, 59431], reserve_m623_local: [56321, 56331], reserve_m624_local: [56521, 56531], reserve_m624_ops: [56621, 56631] };
+const ports = { reserve_m32_local: [59421, 59431], reserve_m623_local: [56321, 56331], reserve_m624_local: [56521, 56531], reserve_m624_ops: [56621, 56631], reserve_m625_ops: [56821, 56831], reserve_m625_upgrade: [57121, 57131], reserve_m625_shift: [57021, 57031] };
 assert.ok(Object.hasOwn(ports, project));
 const status = JSON.parse(execFileSync(process.execPath,['node_modules/supabase/dist/supabase.js','status','--workdir',stack,'-o','json'],
   {encoding:'utf8',stdio:['ignore','pipe','ignore']}));
-const origin = 'http://127.0.0.1:' + ports[project][0];
-assert.equal(status.API_URL,origin);
-export const localProvider = {origin, publishableKey: status.PUBLISHABLE_KEY};
+const advertisedOrigin = 'http://127.0.0.1:' + ports[project][0];
+assert.equal(status.API_URL,advertisedOrigin);
+const alternateLoopback = process.env.RESERVE_TEST_WINDOWS_LOOPBACK === 'secondary';
+if (alternateLoopback) assert.ok(process.platform === 'win32' && project.startsWith('reserve_m625_'));
+const origin = alternateLoopback ? advertisedOrigin.replace('127.0.0.1', '127.0.0.2') : advertisedOrigin;
+export const localProvider = {origin: advertisedOrigin, transportOrigin: origin, publishableKey: status.PUBLISHABLE_KEY};
 export const workerOrigin = 'http://127.0.0.1:' + ports[project][1];
 const callback = workerOrigin + '/auth/veni/callback';
 

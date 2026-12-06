@@ -17,7 +17,7 @@ export async function startBudgetProxy(
   provider = "http://127.0.0.1:56321",
   decision = false,
 ) {
-  assert.match(provider, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.match(provider, /^http:\/\/(?:127\.0\.0\.1:\d+|127\.0\.0\.2:(?:56821|57021|57121))$/);
   const path = decision
     ? "/rest/v1/rpc/reserve_request_decision"
     : "/rest/v1/rpc/reserve_commit_assisted_creation";
