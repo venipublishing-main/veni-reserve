@@ -53,16 +53,21 @@ export function approveClient(client) {
 export function withdrawClient(client) {
   sql(`delete from reserve_internal.oauth_clients where client_id='${uuid(client.client_id)}'`);
 }
-// GoTrue v2.198.0 reserves account logout for direct sessions. Model provider
-// removal of one real session without withdrawing another session's consent.
+// The two local GoTrue fixture versions differ on product-token logout.
 export async function revokeSession(token) {
-  const logout = await request('/auth/v1/logout?scope=local', {method:'POST',headers:{Authorization:'Bearer '+token}});
-  assert.equal(logout.status,403);
-  assert.equal((await logout.json()).error_code,'no_authorization');
   const claims = JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
   const id = uuid(claims.session_id);
-  assert.equal(sql(`delete from auth.sessions where id='${id}' and user_id='${uuid(claims.sub)}'
-    and oauth_client_id='${uuid(claims.client_id)}' returning id`), id);
+  const session = `from auth.sessions where id='${id}' and user_id='${uuid(claims.sub)}' and oauth_client_id='${uuid(claims.client_id)}'`;
+  assert.equal(sql('select id '+session),id);
+  const logout = await request('/auth/v1/logout?scope=local', {method:'POST',headers:{Authorization:'Bearer '+token}});
+  if (logout.status === 403) {
+    // A direct Account session is required in v2.198.0. Model provider-side removal.
+    assert.equal((await logout.json()).error_code,'no_authorization');
+    assert.equal(sql('delete '+session+' returning id'),id);
+  } else {
+    assert.equal(logout.status,204);
+  }
+  assert.equal(sql('select count(*) '+session),'0');
 }
 
 export async function registerClient() {

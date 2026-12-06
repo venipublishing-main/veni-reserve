@@ -1,9 +1,13 @@
 // Exercise the optional named desk restriction through real caller-token RPCs.
 import assert from "node:assert/strict";
+import pg from "pg";
+import { setTimeout as delay } from "node:timers/promises";
+import { URL } from "node:url";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
 import {
   rpc,
+  localProvider,
   sql,
   withdrawClient,
 } from "../practitioner-schedules/fixture.mjs";
@@ -29,6 +33,116 @@ async function refused(user, decision, reason) {
     await p.call(user, "commit_creation", { ...decision, receipt_only: true }),
     { recorded: false },
   );
+}
+// Competing operators issue different decisions against the same live revision.
+async function moveOrCancel(p, booking) {
+  const selected = { target: p.target, booking, expected: 1 };
+  const day = await p.call(p.first, "appointment_move_day", {
+    ...selected,
+    on_date: p.date,
+  });
+  const intents = [
+    {
+      user: p.first,
+      operation: "move_scheduled_appointment",
+      decision: {
+        ...selected,
+        service: day.service,
+        location: day.location,
+        practitioner: day.practitioner,
+        start_ms: day.starts.at(-1),
+        review: day.review,
+      },
+    },
+    {
+      user: p.second,
+      operation: "cancel_scheduled_appointment",
+      decision: { ...selected, reason: "OTHER" },
+    },
+  ].map((x) => ({
+    ...x,
+    decision: { ...x.decision, request_key: randomUUID(), receipt_only: false },
+  }));
+  const attempt = await Promise.all(
+    intents.map((x) => rpc(x.user.access, x.operation, x.decision)),
+  );
+  assert.equal(
+    attempt.filter((r) => r.ok).length,
+    1,
+    "Exactly one revision wins",
+  );
+  for (const [i, x] of intents.entries()) {
+    const outcome = await attempt[i].json();
+    const recovered = await p.call(x.user, x.operation, {
+      ...x.decision,
+      receipt_only: true,
+    });
+    if (attempt[i].ok) {
+      assert.equal(outcome.revision, 2);
+      assert.deepEqual(recovered, outcome);
+    } else {
+      assert.ok(["40001", "PT409"].includes(outcome.code));
+      assert.deepEqual(recovered, { recorded: false });
+    }
+  }
+  const subject = ` where tenant_id='${p.target}' and appointment_id='${booking}'`;
+  for (const relation of ["appointment_history", "appointment_outbox"])
+    assert.equal(
+      sql(
+        "select count(distinct revision) from reserve_internal." +
+          relation +
+          subject,
+      ),
+      "2",
+    );
+}
+// An enrolled desk can lose its seat while a reviewed booking is waiting.
+async function changeSeatDuringBooking(practice, input) {
+  const origin = new URL(localProvider.transportOrigin);
+  assert.ok(["127.0.0.1", "127.0.0.2"].includes(origin.hostname));
+  const db = new pg.Client({
+    host: origin.hostname,
+    port: Number(origin.port) + 1,
+    user: "postgres",
+    password: "postgres",
+    database: "postgres",
+    connectionTimeoutMillis: 5000,
+  });
+  await db.connect();
+  let pending;
+  try {
+    await db.query("begin isolation level serializable");
+    const swapped = await db.query(
+      `update reserve_internal.named_desk_envelopes e set first_membership=m.id
+       from reserve.memberships m where m.tenant_id=e.tenant_id and m.user_id=$2 and e.tenant_id=$1`,
+      [practice.target, practice.owner.id],
+    );
+    assert.equal(swapped.rowCount, 1);
+    pending = rpc(practice.first.access, "commit_creation", input);
+    const until = Date.now() + 10000;
+    for (;;) {
+      const wait = await db.query(
+        "select exists(select from pg_stat_activity w where pg_backend_pid()=any(pg_blocking_pids(w.pid))) blocked",
+      );
+      if (wait.rows[0].blocked) break;
+      assert.ok(
+        Date.now() < until,
+        "Expected a booking waiting for the seat change",
+      );
+      await delay(20);
+    }
+    await db.query("commit");
+    const attempted = await pending;
+    assert.equal(attempted.ok, false);
+    assert.ok(["40001", "PT409"].includes((await attempted.json()).code));
+    await refused(practice.first, input, "operating_envelope");
+  } finally {
+    await db.query("rollback");
+    await db.end();
+    if (pending) await pending;
+  }
+  sql(`begin isolation level serializable; update reserve_internal.named_desk_envelopes e set first_membership=m.id
+    from reserve.memberships m where m.tenant_id=e.tenant_id and m.user_id='${practice.first.id}' and e.tenant_id='${practice.target}';commit`);
 }
 try {
   const source = (
@@ -72,6 +186,7 @@ try {
     await review(p.owner, p.day.starts[6]),
     "operating_envelope",
   );
+  await moveOrCancel(p, receipt.appointment_id);
   const outside = await review(p.first, p.day.starts[6]);
   const staffAttributes = {
     status: "ACTIVE",
@@ -100,6 +215,7 @@ try {
 
   const fifth = await review(p.first, p.day.starts[9]);
   assert.ok((await p.call(p.first, "commit_creation", fifth)).appointment_id);
+  await changeSeatDuringBooking(p, await review(p.first, p.day.starts[6]));
   await p.manage("save_tenant_location", {
     location: null,
     expected: 0,
@@ -145,7 +261,7 @@ try {
     403,
   );
   console.log(
-    "PASS two seats, public mode overridden, five active practitioners allowed, six refused, non-seat and second-location refusal, original receipt, foreign tenant, withdrawal and private grants",
+    "PASS two seats, public mode overridden, five active practitioners allowed, six refused, concurrent move and cancellation, concurrent seat withdrawal, non-seat and second-location refusal, original receipt, foreign tenant, withdrawal and private grants",
   );
 } finally {
   withdrawClient(p.client);

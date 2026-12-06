@@ -1,0 +1,8 @@
+{"series":"PostgreSQL named-day execution milliseconds","data":{"samples":6,"p50":255.272,"p95":383.769,"max":383.769,"over_5000":0}}
+{"series":"Reviewed desk batch","data":{"batch":0,"warmup":true,"elapsedMs":2414,"committed":3,"failures":{"40001":7},"p50":2407,"p95":2413,"max":2413,"attemptRetries":17,"commitsPerSecond":1.24}}
+{"series":"Reviewed desk batch","data":{"batch":1,"warmup":false,"elapsedMs":30522,"committed":2,"failures":{"40001":8},"p50":30503,"p95":30520,"max":30520,"attemptRetries":19,"commitsPerSecond":0.07}}
+{"series":"Reviewed desk batch","data":{"batch":2,"warmup":false,"elapsedMs":5906,"committed":3,"failures":{"40001":7},"p50":5898,"p95":5905,"max":5905,"attemptRetries":17,"commitsPerSecond":0.51}}
+{"series":"Reviewed desk batch","data":{"batch":3,"warmup":false,"elapsedMs":7950,"committed":3,"failures":{"40001":7},"p50":7941,"p95":7949,"max":7949,"attemptRetries":17,"commitsPerSecond":0.38}}
+{"series":"Reviewed desk batch","data":{"batch":4,"warmup":false,"elapsedMs":20114,"committed":2,"failures":{"40001":8},"p50":18584,"p95":20112,"max":20112,"attemptRetries":20,"commitsPerSecond":0.1}}
+{"series":"Original receipt Auth/PostgREST milliseconds","data":{"samples":8,"p50":44,"p95":78,"max":78,"over_5000":0}}
+{"series":"Two-receptionist Auth/PostgREST round-trip milliseconds","data":[{"scenario":"independent practitioners","warmup_batches":1,"samples":8,"p50":743,"p95":6860,"max":6860,"retries":4,"transient_503":0,"over_5000":3},{"scenario":"same slot","warmup_batches":1,"samples":8,"p50":760,"p95":7318,"max":7318,"retries":4,"transient_503":0,"over_5000":2}]}

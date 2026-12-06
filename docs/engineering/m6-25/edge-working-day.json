@@ -261,5 +261,52 @@
     "p95": 1554,
     "max": 1554,
     "over_5000": 0
+  },
+  "concurrentDatabaseSample": {
+    "source": "pg_stat_statements snapshot on the clean v59 local database during synthetic Edge and desk work. Counts are cumulative for this database. These are distinct from individual correlated HTTP spans.",
+    "records": [
+      {
+        "operation": "commit_creation",
+        "calls": 59,
+        "meanMs": 807.3,
+        "maxMs": 6312.6,
+        "sharedBlocksRead": 4
+      },
+      {
+        "operation": "creation_review",
+        "calls": 50,
+        "meanMs": 778.4,
+        "maxMs": 7416.4,
+        "sharedBlocksRead": 0
+      },
+      {
+        "operation": "workspace_context",
+        "calls": 64,
+        "meanMs": 157.6,
+        "maxMs": 1842.4,
+        "sharedBlocksRead": 0
+      },
+      {
+        "operation": "creation_day",
+        "calls": 12,
+        "meanMs": 527,
+        "maxMs": 1395.7,
+        "sharedBlocksRead": 8
+      },
+      {
+        "operation": "today_agenda",
+        "calls": 8,
+        "meanMs": 264.7,
+        "maxMs": 926.3,
+        "sharedBlocksRead": 0
+      },
+      {
+        "operation": "creation_choices",
+        "calls": 4,
+        "meanMs": 58.4,
+        "maxMs": 74.5,
+        "sharedBlocksRead": 0
+      }
+    ]
   }
 }

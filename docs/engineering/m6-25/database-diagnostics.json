@@ -1,0 +1,19 @@
+{
+  "scope": "Allowlisted PostgreSQL diagnostic phrases over 60 minutes in the synthetic v59 writer fixture. Several phrases may describe a single error. These are database-level counts, without a one-to-one HTTP or tenant attribution.",
+  "phraseCounts": {
+    "could not serialize access due to read/write dependencies among transactions": 11,
+    "could not serialize access due to concurrent update": 1,
+    "Canceled on identification as a pivot, during write": 1,
+    "Canceled on identification as a pivot, during commit attempt": 1,
+    "Canceled on identification as a pivot, during conflict in checking": 0,
+    "canceling statement due to statement timeout": 0,
+    "canceling statement due to user request": 0,
+    "deadlock detected": 0
+  },
+  "repeatWave24": {
+    "utcWindow": "2026-12-06 05:17:31 to 05:17:41 UTC",
+    "gatewayContext502": true,
+    "upstreamResetContext": true,
+    "upstreamHeaderRead": true
+  }
+}
