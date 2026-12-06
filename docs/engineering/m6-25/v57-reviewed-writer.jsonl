@@ -1,0 +1,5 @@
+{"batch":0,"warmup":true,"elapsedMs":8634,"committed":3,"failures":{"40001":7},"p50":8630,"p95":8633,"max":8633,"attemptRetries":17,"commitsPerSecond":0.35}
+{"batch":1,"warmup":false,"elapsedMs":8176,"committed":3,"failures":{"40001":7},"p50":8169,"p95":8175,"max":8175,"attemptRetries":17,"commitsPerSecond":0.37}
+{"batch":2,"warmup":false,"elapsedMs":20835,"committed":2,"failures":{"40001":8},"p50":20822,"p95":20835,"max":20835,"attemptRetries":19,"commitsPerSecond":0.1}
+{"batch":3,"warmup":false,"elapsedMs":22910,"committed":3,"failures":{"40001":7},"p50":22881,"p95":22910,"max":22910,"attemptRetries":17,"commitsPerSecond":0.13}
+{"batch":4,"warmup":false,"elapsedMs":13965,"committed":3,"failures":{"40001":7},"p50":13950,"p95":13964,"max":13964,"attemptRetries":17,"commitsPerSecond":0.21}

@@ -1,0 +1,124 @@
+[
+  {
+    "run": "v58-enrolled",
+    "outcome": "Stopped at approximately 17 minutes when the candidate changed; partial automated observation.",
+    "signedInFour": true,
+    "httpFailures": {
+      "503 context": 4,
+      "503 calendar": 1,
+      "401 context": 12,
+      "401 calendar": 1
+    },
+    "checkpoints": [
+      {
+        "minutes": 0,
+        "activeRounds": 1,
+        "explicitSignIns": 0,
+        "bookings": 1,
+        "matchedReceipts": 1,
+        "affected": 1,
+        "cancelled": 1,
+        "configurationChanges": 1,
+        "offlineRecoveries": 0,
+        "restarts": 0,
+        "reconciledAfterError": 0,
+        "definitiveRetries": 0
+      }
+    ]
+  },
+  {
+    "run": "intermediate-enrolled",
+    "outcome": "Stopped during workspace navigation.",
+    "signedInFour": true,
+    "httpFailures": {
+      "503 agenda": 1
+    },
+    "checkpoints": []
+  },
+  {
+    "run": "v59-first",
+    "outcome": "Stopped at the original-key receipt read.",
+    "signedInFour": true,
+    "httpFailures": {
+      "503 receipt": 1
+    },
+    "checkpoints": []
+  },
+  {
+    "run": "v59-recovery",
+    "outcome": "Interrupted after approximately 114 minutes of the planned 240. A local browser transport callback propagated an upstream socket hang-up while fetching OAuth authorization. Independent correlation to a canonical Account fault is unavailable.",
+    "signedInFour": true,
+    "httpFailures": {
+      "401 context": 38,
+      "503 context": 3
+    },
+    "checkpoints": [
+      {
+        "minutes": 0,
+        "activeRounds": 1,
+        "explicitSignIns": 0,
+        "bookings": 1,
+        "matchedReceipts": 1,
+        "affected": 1,
+        "cancelled": 1,
+        "configurationChanges": 1,
+        "offlineRecoveries": 0,
+        "restarts": 0,
+        "reconciledAfterError": 0,
+        "definitiveRetries": 0,
+        "contextReadRetries": 0,
+        "projectionReadRetries": 0
+      },
+      {
+        "minutes": 40,
+        "activeRounds": 1,
+        "explicitSignIns": 1,
+        "bookings": 1,
+        "matchedReceipts": 1,
+        "affected": 1,
+        "cancelled": 1,
+        "configurationChanges": 1,
+        "offlineRecoveries": 0,
+        "restarts": 0,
+        "reconciledAfterError": 0,
+        "definitiveRetries": 0,
+        "contextReadRetries": 0,
+        "projectionReadRetries": 0
+      },
+      {
+        "minutes": 40,
+        "activeRounds": 2,
+        "explicitSignIns": 3,
+        "bookings": 2,
+        "matchedReceipts": 2,
+        "affected": 2,
+        "cancelled": 2,
+        "configurationChanges": 2,
+        "offlineRecoveries": 1,
+        "restarts": 1,
+        "reconciledAfterError": 0,
+        "definitiveRetries": 0,
+        "contextReadRetries": 0,
+        "projectionReadRetries": 0
+      },
+      {
+        "minutes": 100,
+        "activeRounds": 2,
+        "explicitSignIns": 3,
+        "bookings": 2,
+        "matchedReceipts": 2,
+        "affected": 2,
+        "cancelled": 2,
+        "configurationChanges": 2,
+        "offlineRecoveries": 1,
+        "restarts": 1,
+        "reconciledAfterError": 0,
+        "definitiveRetries": 0,
+        "contextReadRetries": 0,
+        "projectionReadRetries": 0
+      }
+    ],
+    "verifiedThroughMinutes": 100,
+    "terminalSocketHangUp": true
+  }
+]

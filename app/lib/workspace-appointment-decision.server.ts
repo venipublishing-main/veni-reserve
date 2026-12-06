@@ -106,6 +106,7 @@ export async function mutateFromWorkspace(
     case "terms_changed":
     case "assignment_changed":
     case "preview_changed":
+    case "operating_envelope":
     case "ineligible":
     case "policy_unavailable":
     case "required_source_unavailable":

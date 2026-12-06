@@ -38,6 +38,7 @@ export const moveFailures: Record<string, string> = {
   assignment_changed:
     "The reviewed assignment has changed. Read the current appointment.",
   capacity_conflict: "That time is occupied. Choose another available time.",
+  operating_envelope: "This change exceeds the practice's approved staffing or location limits.",
   ineligible:
     "This service, practitioner and location are no longer eligible together.",
   required_source_unavailable: "A required scheduling source is unavailable.",

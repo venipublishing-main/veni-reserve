@@ -1,0 +1,56 @@
+{
+  "v55LocalRoutineInventory": 284,
+  "v55CiRoutineInventory": 285,
+  "addedDisposablePublicWrapper": "reserve_sample_catalogue(text,uuid,uuid,uuid,uuid,boolean)",
+  "v57v58": [
+    {
+      "ledger": 57,
+      "tables": 69,
+      "existingRoutines": 290,
+      "disposableCatalogueFixture": 0,
+      "policiesChanged": 10,
+      "added": "reserve_internal.current_permission_rows(text[],boolean)"
+    },
+    {
+      "responses": 19,
+      "instants": 8640,
+      "v56Ms": 9946,
+      "v57Ms": 2311
+    },
+    {
+      "ledger": 58,
+      "tables": 69,
+      "existingRoutines": 291,
+      "disposableCatalogueFixture": 0,
+      "policiesChanged": 0,
+      "added": "reserve_internal.permitted_named_desk(uuid,uuid,text)"
+    }
+  ],
+  "v59": {
+    "tables": 70,
+    "routines": 292,
+    "results": 24,
+    "denyControls": 5,
+    "v58FourCallBatchesMs": [
+      682,
+      739,
+      971,
+      839,
+      1139
+    ],
+    "v59FourCallBatchesMs": [
+      296,
+      1076,
+      413,
+      286,
+      287
+    ]
+  },
+  "commercialChecks": [
+    "commercial-orders-check.sql PASS nine private RLS relations and immutable triggers, three authenticated-only RPCs, executor privileges and full order reconciliation",
+    "commercial-finance-check.sql PASS private ACLs, RLS, financial authority, immutable source scope, legal-entity/book/currency conservation, document totals, serials, exception classifications and detached financial identity",
+    "commercial-orders-check.sql PASS nine private RLS relations and immutable triggers, three authenticated-only RPCs, executor privileges and full order reconciliation",
+    "commercial-finance-check.sql PASS private ACLs, RLS, financial authority, immutable source scope, legal-entity/book/currency conservation, document totals, serials, exception classifications and detached financial identity",
+    "Preserved 2 purchases and 1 detached financial document"
+  ]
+}

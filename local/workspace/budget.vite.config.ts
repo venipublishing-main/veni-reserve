@@ -16,11 +16,17 @@ export default defineConfig(
           const origin = process.env.RESERVE_REQUEST_ORIGIN;
           if (
             provider &&
-            (!/^http:\/\/127\.0\.0\.1:\d+$/.test(provider) ||
+            (!/^http:\/\/(?:127\.0\.0\.1:\d+|127\.0\.0\.2:(?:56821|57021|57121))$/.test(provider) ||
               !origin ||
               !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
           )
             throw Error("Invalid test loopback pair");
+          const secondary = process.env.RESERVE_TEST_WINDOWS_LOOPBACK === "secondary";
+          if (secondary && !/^http:\/\/127\.0\.0\.1:(56821|57021|57121)$/.test(provider ?? ""))
+            throw Error("Expected a disposable Windows transport endpoint");
+          const connect = secondary
+            ? `const viaLoopback=(url,init)=>{const u=new URL(url);if(u.origin===${JSON.stringify(provider)})u.hostname="127.0.0.2";return globalThis.fetch(u,init)};\n`
+            : "const viaLoopback=globalThis.fetch.bind(globalThis);\n";
           if (
             provider &&
             origin &&
@@ -28,7 +34,7 @@ export default defineConfig(
               id.replaceAll("\\", "/"),
             )
           )
-            return code
+            return connect + "const fetch=viaLoopback;\n" + code
               .replaceAll("http://127.0.0.1:5193", origin)
               .replaceAll("http://127.0.0.1:56321", provider);
           if (
@@ -47,7 +53,7 @@ export default defineConfig(
               ? "reserve_request_decision"
               : "reserve_commit_assisted_creation");
           return (
-            `const fetch=(url,init)=>globalThis.fetch(url===${JSON.stringify((provider ?? "http://127.0.0.1:56321") + path)}
+            connect + `const fetch=(url,init)=>viaLoopback(url===${JSON.stringify((provider ?? "http://127.0.0.1:56321") + path)}
       ?${JSON.stringify("http://127.0.0.1:" + port + path)}:url,init);\n` + code
           );
         },

@@ -12,7 +12,7 @@ export async function guestBrowser({
   site,
   q,
   date,
-  day,
+  reader,
   policy,
   resetAttempts,
   mailbox,
@@ -83,7 +83,11 @@ export async function guestBrowser({
       try {
         const email =
             device + (recoverAfterLoss ? "-loss" : "") + "@example.invalid",
-          start = day.starts.at(-2);
+          start = (await reader.read({ q, date })).starts.at(-1);
+        assert.ok(
+          Number.isSafeInteger(start),
+          "A currently offered synthetic guest slot is required",
+        );
         const params = new URLSearchParams({
           version: q.version,
           service: q.service,
@@ -92,7 +96,12 @@ export async function guestBrowser({
           date,
           start,
         });
-        await page.goto(origin + path + "?" + params);
+        const landing = await page.goto(origin + path + "?" + params);
+        assert.equal(
+          landing?.status(),
+          200,
+          "The current offer must open a guest proposal",
+        );
         await page.getByLabel("First name", { exact: true }).fill("Synthetic");
         await page.getByLabel("Surname", { exact: true }).fill("Guest");
         await page.getByLabel("Booking email").fill(email);

@@ -1,0 +1,117 @@
+{
+  "stats": {
+    "parallel": [
+      {
+        "ms": 3222,
+        "ok": true
+      },
+      {
+        "ms": 3268,
+        "ok": false,
+        "code": "40001"
+      },
+      {
+        "ms": 677,
+        "ok": false,
+        "code": "40001"
+      },
+      {
+        "ms": 685,
+        "ok": true
+      },
+      {
+        "ms": 603,
+        "ok": false,
+        "code": "40001"
+      },
+      {
+        "ms": 629,
+        "ok": true
+      },
+      {
+        "ms": 595,
+        "ok": false,
+        "code": "40001"
+      },
+      {
+        "ms": 605,
+        "ok": true
+      },
+      {
+        "ms": 533,
+        "ok": false,
+        "code": "40001"
+      },
+      {
+        "ms": 536,
+        "ok": true
+      },
+      {
+        "ms": 2755,
+        "ok": false,
+        "code": "40001"
+      },
+      {
+        "ms": 2771,
+        "ok": true
+      }
+    ],
+    "queued": [
+      {
+        "ms": 613,
+        "ok": true
+      },
+      {
+        "ms": 1181,
+        "ok": true
+      },
+      {
+        "ms": 2520,
+        "ok": true
+      },
+      {
+        "ms": 2520,
+        "ok": false,
+        "code": "admission_budget"
+      },
+      {
+        "ms": 554,
+        "ok": true
+      },
+      {
+        "ms": 1300,
+        "ok": true
+      },
+      {
+        "ms": 658,
+        "ok": true
+      },
+      {
+        "ms": 1986,
+        "ok": true
+      },
+      {
+        "ms": 2646,
+        "ok": true
+      },
+      {
+        "ms": 2646,
+        "ok": false,
+        "code": "admission_budget"
+      },
+      {
+        "ms": 1362,
+        "ok": true
+      },
+      {
+        "ms": 2944,
+        "ok": true
+      }
+    ]
+  },
+  "incidents": {
+    "parallel/40001": 6,
+    "queued/admission_budget": 2
+  },
+  "recorded": 16
+}

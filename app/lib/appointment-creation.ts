@@ -55,6 +55,7 @@ export const creationErrors: Record<string, string> = {
     "A required availability or capacity source is unavailable.",
   policy_unavailable: "Booking settings are unavailable.",
   subject_unavailable: "The selected record is unavailable in this business.",
+  operating_envelope: "This booking is outside the practice's approved staffing or location limits.",
   ineligible: "This combination is no longer eligible.",
   idempotency_conflict: "This operation key belongs to a different decision.",
   access_denied: "Your booking access has changed.",

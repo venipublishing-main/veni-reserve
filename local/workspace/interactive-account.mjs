@@ -8,7 +8,10 @@ import { URL } from "node:url";
 
 // Transport bindings for the disposable browser only. Serve the pinned Website pages verbatim.
 // GoTrue validates the real session, registered callback, consent and PKCE verifier.
-const site = "http://127.0.0.1:56632",
+import {workerOrigin} from "../practitioner-schedules/fixture.mjs";
+const address = new URL(workerOrigin);
+address.port = String(Number(address.port) + 1);
+const site = address.origin,
   gateway = "https://api.reserve-rehearsal.invalid";
 const websiteCommit = "6678951395e3fec86b5eaf8103df342cbd1ee57d";
 const assets = new Map();
@@ -27,7 +30,7 @@ export async function startAccount(website) {
   const server = createServer((req, res) => {
     const url = new URL(req.url, site);
     if (
-      req.headers.host !== "127.0.0.1:56632" ||
+      req.headers.host !== address.host ||
       req.method !== "GET" ||
       !["/account/authorize/", "/account/sign-in/", "/account/"].includes(
         url.pathname,
@@ -45,10 +48,25 @@ export async function startAccount(website) {
   });
   await new Promise((accept, reject) => {
     server.once("error", reject);
-    server.listen(56632, "127.0.0.1", accept);
+    server.listen(Number(address.port), "127.0.0.1", accept);
   });
   return server;
 }
+// Playwright includes request headers in thrown transport errors. Return a
+// failed HTTP response to the browser without retaining OAuth request details.
+async function forwardAccount(route, options, headers = {}) {
+  let response;
+  try {
+    response = await route.fetch({...options,maxRedirects:0});
+  } catch {
+    console.warn("Disposable Account upstream transport failure");
+    return route.fulfill({status:502,contentType:"text/plain",headers,body:"Account transport unavailable"});
+  }
+  if(!response.ok() && response.status() >= 400)
+    console.log("Disposable Account upstream HTTP",response.status());
+  return route.fulfill({response,headers:{...response.headers(),...headers}});
+}
+
 export async function bindAccount(ctx, website, provider, clientId, app) {
   assert.equal(
     execFileSync("git", ["-C", website, "rev-parse", "HEAD"], {
@@ -56,7 +74,7 @@ export async function bindAccount(ctx, website, provider, clientId, app) {
     }).trim(),
     "6678951395e3fec86b5eaf8103df342cbd1ee57d",
   );
-  assert.match(provider.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.match(provider.origin, /^http:\/\/(?:127\.0\.0\.1:\d+|127\.0\.0\.2:(?:56821|57021|57121))$/);
   const allowed = new Set([
     "/account/authorize/",
     "/account/sign-in/",
@@ -85,22 +103,10 @@ export async function bindAccount(ctx, website, provider, clientId, app) {
       };
       if (req.method() === "OPTIONS")
         return route.fulfill({ status: 204, headers: cors });
-      const res = await route.fetch({
-        url: provider.origin + url.pathname + url.search,
-        headers: await req.allHeaders(),
-        maxRedirects: 0,
-      });
-      if (!res.ok())
-        console.log(
-          "Disposable Account",
-          req.method(),
-          url.pathname.includes("authorizations") ? "consent" : "auth",
-          res.status(),
-        );
-      return route.fulfill({
-        response: res,
-        headers: { ...res.headers(), ...cors },
-      });
+      return forwardAccount(route,{
+        url:provider.transportOrigin+url.pathname+url.search,
+        headers:await req.allHeaders()
+      },cors);
     }
     if (url.origin === site) {
       if (url.pathname === "/assets/js/supabase-config.js")
@@ -152,13 +158,30 @@ export async function bindAccount(ctx, website, provider, clientId, app) {
         ),
       });
 
-    if (url.origin === app || url.origin === provider.origin)
+    if (url.origin === provider.origin && provider.transportOrigin !== provider.origin) {
+      return forwardAccount(route,{url:provider.transportOrigin+url.pathname+url.search});
+    }
+    if (url.origin === app || url.origin === provider.origin || url.origin === provider.transportOrigin)
       return route.continue();
     return route.abort();
   });
 }
-export async function interactiveLogin(page, account, app) {
-  await page.goto(app + "/login");
+export async function interactiveLogin(page, account, app, provider) {
+  if (provider?.origin !== provider?.transportOrigin) {
+    // Edge follows redirects below the request-routing layer. Keep the real
+    // transaction cookie in this browser context and change only the TCP host
+    // of the final GET to the same disposable GoTrue gateway.
+    const login = await page.request.get(app+"/login",{maxRedirects:0});
+    const begin = new URL(login.headers().location,app);
+    assert.equal(begin.origin,app);
+    const start = await page.request.get(begin.href,{maxRedirects:0});
+    const authorize = new URL(start.headers().location);
+    assert.equal(authorize.origin,provider.origin);
+    assert.equal(authorize.pathname,"/auth/v1/oauth/authorize");
+    await page.goto(provider.transportOrigin+authorize.pathname+authorize.search);
+  } else {
+    await page.goto(app + "/login");
+  }
   const form = page.locator("[data-sign-in-form]"),
     allow = page.getByRole("button", { name: "Allow connection" });
   const returned = () =>

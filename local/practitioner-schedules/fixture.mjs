@@ -9,13 +9,16 @@ import { URL, URLSearchParams } from 'node:url';
 
 const stack = process.argv[2];
 const project = readFileSync(join(stack,'supabase/config.toml'),'utf8').match(/^project_id = "([^"]+)"$/m)?.[1];
-const ports = { reserve_m32_local: [59421, 59431], reserve_m623_local: [56321, 56331], reserve_m624_local: [56521, 56531], reserve_m624_ops: [56621, 56631] };
+const ports = { reserve_m32_local: [59421, 59431], reserve_m623_local: [56321, 56331], reserve_m624_local: [56521, 56531], reserve_m624_ops: [56621, 56631], reserve_m625_ops: [56821, 56831], reserve_m625_upgrade: [57121, 57131], reserve_m625_clean: [56821, 56831], reserve_m625_shift_final: [57021, 57031], reserve_m625_preview: [57021, 57031], reserve_m625_shift: [57021, 57031] };
 assert.ok(Object.hasOwn(ports, project));
 const status = JSON.parse(execFileSync(process.execPath,['node_modules/supabase/dist/supabase.js','status','--workdir',stack,'-o','json'],
   {encoding:'utf8',stdio:['ignore','pipe','ignore']}));
-const origin = 'http://127.0.0.1:' + ports[project][0];
-assert.equal(status.API_URL,origin);
-export const localProvider = {origin, publishableKey: status.PUBLISHABLE_KEY};
+const advertisedOrigin = 'http://127.0.0.1:' + ports[project][0];
+assert.equal(status.API_URL,advertisedOrigin);
+const alternateLoopback = process.env.RESERVE_TEST_WINDOWS_LOOPBACK === 'secondary';
+if (alternateLoopback) assert.ok(process.platform === 'win32' && project.startsWith('reserve_m625_'));
+const origin = alternateLoopback ? advertisedOrigin.replace('127.0.0.1', '127.0.0.2') : advertisedOrigin;
+export const localProvider = {origin: advertisedOrigin, transportOrigin: origin, publishableKey: status.PUBLISHABLE_KEY};
 export const workerOrigin = 'http://127.0.0.1:' + ports[project][1];
 const callback = workerOrigin + '/auth/veni/callback';
 
@@ -50,16 +53,21 @@ export function approveClient(client) {
 export function withdrawClient(client) {
   sql(`delete from reserve_internal.oauth_clients where client_id='${uuid(client.client_id)}'`);
 }
-// GoTrue v2.198.0 reserves account logout for direct sessions. Model provider
-// removal of one real session without withdrawing another session's consent.
+// The two local GoTrue fixture versions differ on product-token logout.
 export async function revokeSession(token) {
-  const logout = await request('/auth/v1/logout?scope=local', {method:'POST',headers:{Authorization:'Bearer '+token}});
-  assert.equal(logout.status,403);
-  assert.equal((await logout.json()).error_code,'no_authorization');
   const claims = JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
   const id = uuid(claims.session_id);
-  assert.equal(sql(`delete from auth.sessions where id='${id}' and user_id='${uuid(claims.sub)}'
-    and oauth_client_id='${uuid(claims.client_id)}' returning id`), id);
+  const session = `from auth.sessions where id='${id}' and user_id='${uuid(claims.sub)}' and oauth_client_id='${uuid(claims.client_id)}'`;
+  assert.equal(sql('select id '+session),id);
+  const logout = await request('/auth/v1/logout?scope=local', {method:'POST',headers:{Authorization:'Bearer '+token}});
+  if (logout.status === 403) {
+    // A direct Account session is required in v2.198.0. Model provider-side removal.
+    assert.equal((await logout.json()).error_code,'no_authorization');
+    assert.equal(sql('delete '+session+' returning id'),id);
+  } else {
+    assert.equal(logout.status,204);
+  }
+  assert.equal(sql('select count(*) '+session),'0');
 }
 
 export async function registerClient() {

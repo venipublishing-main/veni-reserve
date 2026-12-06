@@ -1,0 +1,21 @@
+{"node":"v24.17.0","os":"win32 10.0.19045","cpu":"Intel(R) Core(TM) i5-6500 CPU @ 3.20GHz","logical":4,"postgres":"17.11","samples":7,"warmups":1}
+{"size":1,"profile":0,"mode":"NAMED","cold":113.8,"max":187.24,"total":[140.02,187.24],"db":[138.45,185.74],"adapters":[0.02,0.04],"engine":[1.5,1.71],"rpc":1,"timeouts":0,"sourceCalls":3,"rssMiB":78}
+{"size":1,"profile":0,"mode":"NO_PREFERENCE","cold":142.91,"max":212.51,"total":[145.03,212.51],"db":[131.58,199.2],"adapters":[0.01,0.05],"engine":[13.29,15.89],"rpc":1,"timeouts":0,"sourceCalls":3,"rssMiB":83}
+{"size":1,"profile":1,"mode":"NAMED","cold":96.72,"max":138.51,"total":[109.08,138.51],"db":[107.3,137.08],"adapters":[0.04,0.08],"engine":[1.46,1.76],"rpc":1,"timeouts":0,"sourceCalls":5,"rssMiB":83}
+{"size":1,"profile":1,"mode":"NO_PREFERENCE","cold":154.15,"max":613.96,"total":[184.46,613.96],"db":[153.9,587.33],"adapters":[0.03,0.07],"engine":[26.92,30.53],"rpc":1,"timeouts":0,"sourceCalls":5,"rssMiB":91}
+{"size":5,"profile":0,"mode":"NAMED","cold":158.38,"max":114.58,"total":[105.26,114.58],"db":[102.56,113.29],"adapters":[0.01,0.24],"engine":[1.28,2.46],"rpc":1,"timeouts":0,"sourceCalls":3,"rssMiB":91}
+{"size":5,"profile":0,"mode":"NO_PREFERENCE","cold":132.18,"max":206.28,"total":[126.26,206.28],"db":[95.24,175.55],"adapters":[0.04,0.11],"engine":[30.23,31.73],"rpc":1,"timeouts":0,"sourceCalls":11,"rssMiB":94}
+{"size":5,"profile":1,"mode":"NAMED","cold":84.83,"max":140.16,"total":[103.15,140.16],"db":[101.7,138.7],"adapters":[0.07,0.1],"engine":[1.4,1.99],"rpc":1,"timeouts":0,"sourceCalls":4,"rssMiB":93}
+{"size":5,"profile":1,"mode":"NO_PREFERENCE","cold":137.85,"max":147.78,"total":[143.16,147.78],"db":[93.13,105.3],"adapters":[0.16,0.25],"engine":[45.2,51.59],"rpc":1,"timeouts":0,"sourceCalls":12,"rssMiB":95}
+{"size":20,"profile":0,"mode":"NAMED","cold":129.57,"max":202.74,"total":[109.59,202.74],"db":[108.36,201.28],"adapters":[0.01,0.02],"engine":[1.33,2.03],"rpc":1,"timeouts":0,"sourceCalls":3,"rssMiB":95}
+{"size":20,"profile":0,"mode":"NO_PREFERENCE","cold":301.62,"max":205.74,"total":[171.17,205.74],"db":[124.2,151.6],"adapters":[0.15,0.19],"engine":[49.24,57.21],"rpc":1,"timeouts":0,"sourceCalls":41,"rssMiB":113}
+{"size":20,"profile":1,"mode":"NAMED","cold":82.41,"max":207.44,"total":[142.89,207.44],"db":[141.51,206.15],"adapters":[0.07,0.09],"engine":[1.22,1.56],"rpc":1,"timeouts":0,"sourceCalls":4,"rssMiB":113}
+{"size":20,"profile":1,"mode":"NO_PREFERENCE","cold":243.49,"max":518.01,"total":[209.17,518.01],"db":[139.73,447.06],"adapters":[1.46,1.61],"engine":[69.15,86.3],"rpc":1,"timeouts":0,"sourceCalls":42,"rssMiB":115}
+{"size":50,"profile":0,"mode":"NAMED","cold":83.73,"max":145.16,"total":[101.24,145.16],"db":[99.86,143.95],"adapters":[0.01,0.01],"engine":[1.2,1.95],"rpc":1,"timeouts":0,"sourceCalls":3,"rssMiB":111}
+{"size":50,"profile":0,"mode":"NO_PREFERENCE","cold":197.4,"max":242.8,"total":[211.64,242.8],"db":[116.92,162.93],"adapters":[0.4,0.63],"engine":[87.28,96.14],"rpc":1,"timeouts":0,"sourceCalls":101,"rssMiB":122}
+{"size":50,"profile":1,"mode":"NAMED","cold":83.96,"max":107.43,"total":[98.17,107.43],"db":[96.12,106.07],"adapters":[0.1,0.14],"engine":[1.51,1.95],"rpc":1,"timeouts":0,"sourceCalls":4,"rssMiB":122}
+{"size":50,"profile":1,"mode":"NO_PREFERENCE","cold":210.53,"max":292.67,"total":[226.47,292.67],"db":[105.2,151.12],"adapters":[5.21,6.72],"engine":[103.64,134.83],"rpc":1,"timeouts":0,"sourceCalls":102,"rssMiB":127}
+{"size":100,"profile":0,"mode":"NAMED","cold":129.1,"max":154.53,"total":[100.42,154.53],"db":[99.21,153.2],"adapters":[0.01,0.01],"engine":[1.23,1.43],"rpc":1,"timeouts":0,"sourceCalls":3,"rssMiB":124}
+{"size":100,"profile":0,"mode":"NO_PREFERENCE","cold":267.46,"max":619.8,"total":[472.6,619.8],"db":[317.94,449.46],"adapters":[0.84,1.04],"engine":[162.01,181.78],"rpc":1,"timeouts":0,"sourceCalls":201,"rssMiB":175}
+{"size":100,"profile":1,"mode":"NAMED","cold":144.85,"max":134.77,"total":[99.23,134.77],"db":[98.01,132.91],"adapters":[0.12,0.13],"engine":[1.44,1.83],"rpc":1,"timeouts":0,"sourceCalls":4,"rssMiB":165}
+{"size":100,"profile":1,"mode":"NO_PREFERENCE","cold":342.41,"max":364.52,"total":[301.01,364.52],"db":[111.14,142],"adapters":[20.74,21.48],"engine":[169.99,201.05],"rpc":1,"timeouts":0,"sourceCalls":202,"rssMiB":166}

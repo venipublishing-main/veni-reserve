@@ -1,0 +1,101 @@
+[
+  {
+    "version": "20260903071048",
+    "statements": 1,
+    "canonicalStatements": 1,
+    "hostedASTsha256": "093450926010c534a3241e3fc3e944e84d7626066d2d7418f39d432a79b1b366",
+    "candidateASTsha256": "093450926010c534a3241e3fc3e944e84d7626066d2d7418f39d432a79b1b366",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20260903072229",
+    "statements": 50,
+    "canonicalStatements": 50,
+    "hostedASTsha256": "4b3e6860c38b98e7490c99cd9e9e551b07625ed96d1d312085aee0c72516bb5f",
+    "candidateASTsha256": "07e901e39caa915c8a2424c2c96b46f73f5499de638721013dd2e365f31305ed",
+    "identical": false,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160650",
+    "statements": 14,
+    "canonicalStatements": 14,
+    "hostedASTsha256": "ce93a010b1ee024342a77791707d4d6bca3e77dbfa5508d279c9935934d88b81",
+    "candidateASTsha256": "ce93a010b1ee024342a77791707d4d6bca3e77dbfa5508d279c9935934d88b81",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160716",
+    "statements": 80,
+    "canonicalStatements": 80,
+    "hostedASTsha256": "9dd7d743c110e63624f719ceec6181bac55e47f48f6b3d2b3b5080006112ab5e",
+    "candidateASTsha256": "9dd7d743c110e63624f719ceec6181bac55e47f48f6b3d2b3b5080006112ab5e",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160729",
+    "statements": 28,
+    "canonicalStatements": 28,
+    "hostedASTsha256": "e5e8f9ef8cff94282a32162791fc52e924b3710f25b1a7ab37353da2e64879d4",
+    "candidateASTsha256": "e5e8f9ef8cff94282a32162791fc52e924b3710f25b1a7ab37353da2e64879d4",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160741",
+    "statements": 49,
+    "canonicalStatements": 49,
+    "hostedASTsha256": "d04e238544092cb7c0467a3abb226fb5780f09f3977099e4898c353cdd36233e",
+    "candidateASTsha256": "d04e238544092cb7c0467a3abb226fb5780f09f3977099e4898c353cdd36233e",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160759",
+    "statements": 49,
+    "canonicalStatements": 49,
+    "hostedASTsha256": "37e0aac36138d52efc988f889fd9470463ff9113a563346cf326dc9e537285f2",
+    "candidateASTsha256": "37e0aac36138d52efc988f889fd9470463ff9113a563346cf326dc9e537285f2",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160810",
+    "statements": 55,
+    "canonicalStatements": 55,
+    "hostedASTsha256": "02433d763760ed2b05398d84b2ff4678040c0e264bf2a3d06de0c5411a50f68b",
+    "candidateASTsha256": "02433d763760ed2b05398d84b2ff4678040c0e264bf2a3d06de0c5411a50f68b",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160831",
+    "statements": 35,
+    "canonicalStatements": 35,
+    "hostedASTsha256": "5e0642ab37a82f69aca4fb2cdbaca0ea98a1dbde595374944938f507162db438",
+    "candidateASTsha256": "5e0642ab37a82f69aca4fb2cdbaca0ea98a1dbde595374944938f507162db438",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160843",
+    "statements": 40,
+    "canonicalStatements": 40,
+    "hostedASTsha256": "8760178c903abd327571b82e4457bb6f8d7fffefb2730afbbde0c28df9047866",
+    "candidateASTsha256": "8760178c903abd327571b82e4457bb6f8d7fffefb2730afbbde0c28df9047866",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  },
+  {
+    "version": "20261117160855",
+    "statements": 54,
+    "canonicalStatements": 54,
+    "hostedASTsha256": "d874984cd5f44383969d1a1f172ab5e969620f114fddbd7640790a2f36079894",
+    "candidateASTsha256": "d874984cd5f44383969d1a1f172ab5e969620f114fddbd7640790a2f36079894",
+    "identical": true,
+    "routineTokensAndASTIdentical": true
+  }
+]

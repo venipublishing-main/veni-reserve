@@ -33,13 +33,20 @@ import { practiceDay } from "./practice-day.mjs";
 
 const app = workerOrigin,
   preview = process.argv.includes("--preview");
+const shift = process.argv.includes("--shift");
+let practice;
 const preparedPreview =
   !!process.env.RESERVE_ACCOUNT_CHECKOUT &&
-  (preview || process.argv.includes("--preview-smoke"));
+  (shift || preview || process.argv.includes("--preview-smoke"));
 async function setup() {
   if (preparedPreview) {
     const { configurePractice } = await import("./practice-fixture.mjs");
     const f = await configurePractice();
+    practice = f;
+    if (["http://127.0.0.1:57021","http://127.0.0.2:57021"].includes(localProvider.origin)) {
+      const {enrollPractice}=await import("./pilot-enrollment.mjs");
+      enrollPractice(f);
+    }
     const start_ms = f.day.starts[0],
       args = { ...f.ids, start_ms };
     const offer = await f.call(f.first, "creation_review", args);
@@ -113,7 +120,7 @@ try {
     { flag: "wx", mode: 0o600 },
   );
   created = true;
-  proxy = await startBudgetProxy(localProvider.origin, true);
+  proxy = await startBudgetProxy(localProvider.transportOrigin, true);
   server = spawn(
     process.execPath,
     [
@@ -181,7 +188,7 @@ try {
       if (!existingPage)
         await bindAccount(ctx, website, localProvider, client.client_id, app);
       const page = existingPage ?? (await ctx.newPage());
-      await interactiveLogin(page, account, app);
+      await interactiveLogin(page, account, app, localProvider);
       return existingPage ?? observe(page);
     }
     const login = await local("/login"),
@@ -227,20 +234,23 @@ try {
     page.setDefaultTimeout(25000);
     page.on("response", (r) => {
       const h = r.headers();
+      const path = new URL(r.url()).pathname;
+      const last = path.split("/").at(-1);
+      const operation = /^[a-z-]{1,30}$/.test(last) ? last : "scoped-record";
       if (
         h["x-reserve-request"] &&
         r.url().startsWith(app + "/api/workspace/")
       ) {
-        // Routes may carry private IDs. Keep fixed timing fields and the random trace ID only.
+        // Routes may carry private IDs. Keep fixed operation labels, timings and the random trace ID.
         spans.push({
           id: h["x-reserve-request"],
           status: r.status(),
+          operation,
           timing: h["server-timing"],
           calls: Number(h["x-reserve-rpc-count"]),
           method: r.request().method(),
         });
       }
-      const path = new URL(r.url()).pathname;
       if (r.status() >= 400 && path.startsWith("/api/workspace"))
         console.log(
           "Workspace HTTP",
@@ -267,7 +277,11 @@ try {
       "today",
     ].entries()) {
       const path = "/app/tenants/" + tenant + "/" + surface;
-      const response = await team[i].goto(app + path);
+      let response = await team[i].goto(app + path);
+      if (shift && response?.status() === 503) {
+        console.log("Shift surface returned 503 during setup",surface);
+        response = await team[i].goto(app + path);
+      }
       assert.equal(response?.status(), 200);
       assert.equal(new URL(team[i].url()).pathname, path);
       await team[i].locator("main").waitFor();
@@ -275,6 +289,12 @@ try {
     console.log(
       "Prepared manager, two receptionists and assigned practitioner workspaces with a reviewed synthetic appointment",
     );
+    if(shift){
+      // The practitioner is off the reception floor after the initial access check.
+      await team[3].context().close();
+      const {receptionShift}=await import("./reception-shift.mjs");
+      await receptionShift({team,practice,app,login,dir});
+    }
   } else if (process.argv.includes("--continuity")) {
     assert.ok(
       website,

@@ -424,11 +424,16 @@ jobs:
         run: |
           node local/workspace/practice-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/practice-upgrade.mjs "$RUNNER_TEMP/reserve-m32" --operational
+          node local/workspace/performance-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/booking-choices-upgrade.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/envelope-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/practitioner-schedules/no-preference.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/practice-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --operational
           node local/workspace/operational-authority.mjs "$RUNNER_TEMP/reserve-m32"
           node local/workspace/setmore-rehearsal.mjs
-          node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --races
           node local/workspace/practice-browser.mjs "$RUNNER_TEMP/reserve-m32"
+          node local/workspace/account-relay-acceptance.mjs "$RUNNER_TEMP/reserve-m32" .tmp/website
       # Run the historical real-time quota benchmark on the populated runner
       # after preserving the v54 -> v55 comparison and working-day evidence.
       - name: Rehearse clean v54, measure reception decisions and compare protected booking paths
@@ -439,12 +444,12 @@ jobs:
           node local/workspace/request-acceptance.mjs "$RUNNER_TEMP/reserve-m32" --bench
           node local/published-catalogue/guest-acceptance.mjs "$RUNNER_TEMP/reserve-m32"
           pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level warn --fail-on error
-      - name: Verify the clean 56-version release candidate
+      - name: Verify the clean 59-version release candidate
         if: matrix.mode == 'through-m42'
         run: |
           pnpm exec supabase db reset --local --workdir "$RUNNER_TEMP/reserve-m32"
-          test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(*) from supabase_migrations.schema_migrations')" = '56'
-            pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level info --fail-on error
+          test "$(docker exec supabase_db_reserve_m32_local psql -U postgres -Atc 'select count(*) from supabase_migrations.schema_migrations')" = '59'
+          pnpm exec supabase db advisors --local --workdir "$RUNNER_TEMP/reserve-m32" --type security --level info --fail-on error
       - name: Retain working-day screenshots and timings
         if: always() && matrix.mode == 'through-m42'
         uses: actions/upload-artifact@v4
