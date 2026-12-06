@@ -27,4 +27,5 @@ export const stages = [
   "20261205122542_reserve_operational_review.sql",
   "20261206031848_reserve_scoped_projection.sql",
   "20261206032629_reserve_named_desk_coordination.sql",
+  "20261206041730_reserve_operator_choice_scope.sql",
 ];

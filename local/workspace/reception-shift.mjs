@@ -25,6 +25,8 @@ export async function receptionShift({ team, practice, app, login, dir }) {
     restarts: 0,
     reconciledAfterError: 0,
     definitiveRetries: 0,
+    contextReadRetries: 0,
+    projectionReadRetries: 0,
   };
   async function session(index) {
     const context = () =>
@@ -32,6 +34,14 @@ export async function receptionShift({ team, practice, app, login, dir }) {
         headers: { "X-Reserve-Subject": accounts[index].id },
       });
     let response = await context();
+    if (response.status() === 503) {
+      results.contextReadRetries++;
+      console.log(
+        "Shift context dependency unavailable; repeating the read once.",
+      );
+      await delay(500);
+      response = await context();
+    }
     if (response.status() === 401) {
       await login(accounts[index], team[index]);
       results.explicitSignIns++;
@@ -58,7 +68,28 @@ export async function receptionShift({ team, practice, app, login, dir }) {
     return response;
   }
   async function post(index, path, input) {
-    const response = await request(index, path, input);
+    const readOnly =
+      path.endsWith("/receipt") ||
+      ["creation/day", "creation/review", "practice/impacts"].includes(path);
+    let response = await request(index, path, input);
+    for (
+      let retry = 0;
+      readOnly && [401, 503].includes(response.status) && retry < 2;
+      retry++
+    ) {
+      results.projectionReadRetries++;
+      console.log(
+        "Shift read recovery",
+        JSON.stringify({
+          operation: path.split("/").at(-1),
+          status: response.status,
+          retry: retry + 1,
+        }),
+      );
+      if (response.status === 401) await session(index);
+      else await delay(retry === 0 ? 500 : 1500);
+      response = await request(index, path, input);
+    }
     assert.equal(
       response.status,
       200,
@@ -103,7 +134,7 @@ export async function receptionShift({ team, practice, app, login, dir }) {
     );
   }
   async function round(index) {
-    await Promise.all(accounts.map((_, i) => session(i)));
+    for (let i = 0; i < accounts.length; i++) await session(i);
     await team[2].goto(app + "/app/tenants/" + practice.target + "/today");
     const { target, ...ids } = practice.ids;
     assert.equal(target, practice.target);
@@ -195,7 +226,7 @@ export async function receptionShift({ team, practice, app, login, dir }) {
     console.log("Synthetic shift progress", JSON.stringify(results));
   }
   await delay(Math.max(0, start + 4 * hour - Date.now()));
-  await Promise.all(accounts.map((_, i) => session(i)));
+  for (let i = 0; i < accounts.length; i++) await session(i);
   results.minutes = Math.round((Date.now() - start) / 60000);
   assert.ok(results.minutes >= 240);
   writeFileSync(

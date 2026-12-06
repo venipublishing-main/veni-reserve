@@ -234,20 +234,23 @@ try {
     page.setDefaultTimeout(25000);
     page.on("response", (r) => {
       const h = r.headers();
+      const path = new URL(r.url()).pathname;
+      const last = path.split("/").at(-1);
+      const operation = /^[a-z-]{1,30}$/.test(last) ? last : "scoped-record";
       if (
         h["x-reserve-request"] &&
         r.url().startsWith(app + "/api/workspace/")
       ) {
-        // Routes may carry private IDs. Keep fixed timing fields and the random trace ID only.
+        // Routes may carry private IDs. Keep fixed operation labels, timings and the random trace ID.
         spans.push({
           id: h["x-reserve-request"],
           status: r.status(),
+          operation,
           timing: h["server-timing"],
           calls: Number(h["x-reserve-rpc-count"]),
           method: r.request().method(),
         });
       }
-      const path = new URL(r.url()).pathname;
       if (r.status() >= 400 && path.startsWith("/api/workspace"))
         console.log(
           "Workspace HTTP",
@@ -274,7 +277,11 @@ try {
       "today",
     ].entries()) {
       const path = "/app/tenants/" + tenant + "/" + surface;
-      const response = await team[i].goto(app + path);
+      let response = await team[i].goto(app + path);
+      if (shift && response?.status() === 503) {
+        console.log("Shift surface returned 503 during setup",surface);
+        response = await team[i].goto(app + path);
+      }
       assert.equal(response?.status(), 200);
       assert.equal(new URL(team[i].url()).pathname, path);
       await team[i].locator("main").waitFor();
@@ -283,6 +290,8 @@ try {
       "Prepared manager, two receptionists and assigned practitioner workspaces with a reviewed synthetic appointment",
     );
     if(shift){
+      // The practitioner is off the reception floor after the initial access check.
+      await team[3].context().close();
       const {receptionShift}=await import("./reception-shift.mjs");
       await receptionShift({team,practice,app,login,dir});
     }

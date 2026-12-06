@@ -1,0 +1,265 @@
+{
+  "source": "Synthetic Windows Edge working-day journey, v59 catalogue policies, secondary loopback",
+  "traceCount": 199,
+  "transport": "Server-Timing durations in ms. Account and RPC are network-inclusive. Context is nested in the RPC or Worker path. Browser times include rendering and subsequent requests.",
+  "statusCounts": {
+    "200": 184,
+    "201": 13,
+    "303": 1,
+    "503": 1
+  },
+  "serverTiming": {
+    "account": {
+      "n": 199,
+      "p50": 34.0,
+      "p95": 394.0,
+      "max": 5015.0
+    },
+    "context": {
+      "n": 199,
+      "p50": 69.0,
+      "p95": 493.0,
+      "max": 1395.0
+    },
+    "rpc": {
+      "n": 199,
+      "p50": 145.0,
+      "p95": 1258.0,
+      "max": 2797.0
+    },
+    "worker": {
+      "n": 199,
+      "p50": 210.0,
+      "p95": 1508.0,
+      "max": 5015.0
+    },
+    "calls": {
+      "n": 199,
+      "p50": 2,
+      "p95": 2,
+      "max": 2
+    }
+  },
+  "visible": [
+    {
+      "label": "Save business settings",
+      "ms": 261
+    },
+    {
+      "label": "Save Location",
+      "ms": 210
+    },
+    {
+      "label": "Save Service",
+      "ms": 344
+    },
+    {
+      "label": "Save Service",
+      "ms": 314
+    },
+    {
+      "label": "Save Staff",
+      "ms": 341
+    },
+    {
+      "label": "Save Staff",
+      "ms": 290
+    },
+    {
+      "label": "Save relationship",
+      "ms": 211
+    },
+    {
+      "label": "Save relationship",
+      "ms": 419
+    },
+    {
+      "label": "Save relationship",
+      "ms": 208
+    },
+    {
+      "label": "Save relationship",
+      "ms": 237
+    },
+    {
+      "label": "Save relationship",
+      "ms": 254
+    },
+    {
+      "label": "Save relationship",
+      "ms": 248
+    },
+    {
+      "label": "Save relationship",
+      "ms": 246
+    },
+    {
+      "label": "Issue invitation",
+      "ms": 192
+    },
+    {
+      "label": "Accept practice invitation",
+      "ms": 251
+    },
+    {
+      "label": "Issue invitation",
+      "ms": 301
+    },
+    {
+      "label": "Accept practice invitation",
+      "ms": 201
+    },
+    {
+      "label": "Issue invitation",
+      "ms": 323
+    },
+    {
+      "label": "Accept practice invitation",
+      "ms": 299
+    },
+    {
+      "label": "Save booking limits",
+      "ms": 212
+    },
+    {
+      "label": "Save grace period",
+      "ms": 184
+    },
+    {
+      "label": "Save working week",
+      "ms": 216
+    },
+    {
+      "label": "Save capacity requirements",
+      "ms": 344
+    },
+    {
+      "label": "Save capacity requirements",
+      "ms": 292
+    },
+    {
+      "label": "Save working week",
+      "ms": 322
+    },
+    {
+      "label": "Save capacity requirements",
+      "ms": 460
+    },
+    {
+      "label": "Save wording",
+      "ms": 406
+    },
+    {
+      "label": "Save wording",
+      "ms": 609
+    },
+    {
+      "label": "Save date change",
+      "ms": 250
+    },
+    {
+      "label": "Save date change",
+      "ms": 249
+    },
+    {
+      "label": "Confirm contact correction",
+      "ms": 617
+    },
+    {
+      "label": "Confirm contact correction",
+      "ms": 1376
+    },
+    {
+      "label": "Confirm contact correction",
+      "ms": 1504
+    },
+    {
+      "label": "Confirm contact correction",
+      "ms": 642
+    },
+    {
+      "label": "Confirm contact correction",
+      "ms": 623
+    },
+    {
+      "label": "Confirm contact correction",
+      "ms": 573
+    },
+    {
+      "label": "Find times to displayed list",
+      "ms": 1379
+    },
+    {
+      "label": "Confirm booking to displayed appointment",
+      "ms": 5371
+    },
+    {
+      "label": "Open appointment to available detail",
+      "ms": 1539
+    },
+    {
+      "label": "Find times to displayed list",
+      "ms": 938
+    },
+    {
+      "label": "Original receipt to displayed booking",
+      "ms": 1652
+    },
+    {
+      "label": "Open appointment to available detail",
+      "ms": 1626
+    },
+    {
+      "label": "Mark confirmed to visible receipt",
+      "ms": 2486
+    },
+    {
+      "label": "Check in to visible receipt",
+      "ms": 924
+    },
+    {
+      "label": "Start service to visible receipt",
+      "ms": 874
+    },
+    {
+      "label": "Confirm completion to visible receipt",
+      "ms": 933
+    },
+    {
+      "label": "Find times to displayed list",
+      "ms": 878
+    },
+    {
+      "label": "Confirm booking to displayed appointment",
+      "ms": 1676
+    },
+    {
+      "label": "Open appointment to available detail",
+      "ms": 1021
+    },
+    {
+      "label": "Save date change",
+      "ms": 349
+    },
+    {
+      "label": "Confirm reschedule to visible receipt",
+      "ms": 2440
+    },
+    {
+      "label": "Confirm cancellation to visible receipt",
+      "ms": 1430
+    },
+    {
+      "label": "Confirm no-show to visible receipt",
+      "ms": 897
+    }
+  ],
+  "contactAfterWarmup": {
+    "warmups": 1,
+    "samples": 5,
+    "p50": 692,
+    "p95": 1554,
+    "max": 1554,
+    "over_5000": 0
+  }
+}

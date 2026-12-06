@@ -21,12 +21,12 @@ create trigger operator_booking_fence after insert or update or delete on reserv
 -- Configuration in excess of the pilot envelope closes new allocations.
 create function reserve_internal.permitted_named_desk(target uuid,site uuid,mode text) returns boolean
 language sql stable security definer set search_path='' as $$
- select coalesce((select coalesce(mode='NAMED' and site=e.location_id
+ select coalesce(mode='NAMED' and site=e.location_id
    and reserve_internal.current_membership_id(target) in (e.first_membership,e.second_membership)
    and (select count(*) from (select 1 from reserve_internal.staff_members
       where tenant_id=target and status='ACTIVE' limit 6) staff)<=5
    and not exists(select from reserve_internal.locations where tenant_id=target and status='ACTIVE' and id<>e.location_id),false)
-   from reserve_internal.named_desk_envelopes e where e.tenant_id=target),true)
+   from reserve_internal.named_desk_envelopes e where e.tenant_id=target
 $$;
 alter function reserve_internal.permitted_named_desk(uuid,uuid,text) owner to postgres;
 revoke all on function reserve_internal.permitted_named_desk(uuid,uuid,text) from public,anon,authenticated,service_role;
@@ -67,6 +67,7 @@ declare
   actor uuid:=reserve_internal.schedule_actor(); fingerprint jsonb; prior reserve_internal.operator_booking_requests;
   booking uuid:=gen_random_uuid(); ref text; assignment reserve_internal.booking_assignment;
   result jsonb; generation_at_commit bigint; issued bigint; now_seconds bigint; label text; business_zone text; answers jsonb; form jsonb; item jsonb; val jsonb; expected_review text;
+  enrolled boolean;
   assisted boolean:=coalesce(review like '3.%.%.%',false); channel text:=capture->>'channel';
 begin
   if not reserve_internal.operator_can_book(target) then raise exception using errcode='PT403',message='unauthorized'; end if;
@@ -116,15 +117,17 @@ begin
     answers:=reserve_internal.check_capture(form,capture);
   else label:=reserve_internal.creation_subject(target,customer,service,location);
   end if;
-  -- Independent named writes share the configuration row. Configuration, public
-  -- intake and conversion still acquire the incompatible write lock. The
-  -- exclusion constraint and SERIALIZABLE snapshot arbitrate occupied ranges.
-  select generation into generation_at_commit from reserve_internal.operator_booking_gates
-    where tenant_id=target for share;
-  if not found then raise exception using errcode='PT409',message='required_source_unavailable'; end if;
-  if not reserve_internal.permitted_named_desk(target,location,selection) then
-    raise exception using errcode='PT409',message='operating_envelope';
+  -- NULL means this tenant has no enrollment. Preserve its canonical writer.
+  enrolled:=reserve_internal.permitted_named_desk(target,location,selection);
+  if enrolled is false then raise exception using errcode='PT409',message='operating_envelope'; end if;
+  if enrolled then
+    select generation into generation_at_commit from reserve_internal.operator_booking_gates
+      where tenant_id=target for share;
+  else
+    update reserve_internal.operator_booking_gates set generation=generation+1
+      where tenant_id=target returning generation into generation_at_commit;
   end if;
+  if not found then raise exception using errcode='PT409',message='required_source_unavailable'; end if;
   insert into reserve_internal.operator_booking_requests values(target,actor,request_key,reserve_internal.current_membership_id(target),generation_at_commit,fingerprint,booking);
 
   if not exists(select from reserve_internal.customers c where c.tenant_id=target and c.id=customer)
@@ -207,7 +210,13 @@ begin
     if prior.fingerprint<>fingerprint then raise exception using errcode='PT409',message='idempotency_conflict'; end if;
     return jsonb_build_object('appointment_id',prior.appointment_id,'revision',prior.revision,'operation',operation);
   end if;
-  perform generation from reserve_internal.operator_booking_gates where tenant_id=target for share;
+  -- Only an unenrolled tenant yields NULL. Obtain the gate before locking the
+  -- appointment, whose current location is needed to authorize a move.
+  if reserve_internal.permitted_named_desk(target,null,null) is null then
+    update reserve_internal.operator_booking_gates set generation=generation+1 where tenant_id=target;
+  else
+    perform generation from reserve_internal.operator_booking_gates where tenant_id=target for share;
+  end if;
   if not found then raise exception using errcode='PT409',message='required_source_unavailable'; end if;
   select * into current_row from reserve_internal.appointments where tenant_id=target and id=booking for update;
   if not found then raise exception using errcode='PT409',message='subject_unavailable'; end if;
@@ -217,7 +226,7 @@ begin
   case operation
   when 'rescheduled' then
     if current_row.status<>'SCHEDULED' then raise exception using errcode='PT409',message='invalid_state'; end if;
-    if not reserve_internal.permitted_named_desk(target,coalesce(location,current_row.location_id),selection) then
+    if reserve_internal.permitted_named_desk(target,coalesce(location,current_row.location_id),selection) is false then
       raise exception using errcode='PT409',message='operating_envelope';
     end if;
     assignment:=reserve_internal.resolve_booking_assignment(target,coalesce(service,current_row.service_id),

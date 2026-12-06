@@ -98,6 +98,8 @@ try {
     attributes: { ...staffAttributes, status: "INACTIVE" },
   });
 
+  const fifth = await review(p.first, p.day.starts[9]);
+  assert.ok((await p.call(p.first, "commit_creation", fifth)).appointment_id);
   await p.manage("save_tenant_location", {
     location: null,
     expected: 0,
@@ -143,7 +145,7 @@ try {
     403,
   );
   console.log(
-    "PASS two seats, public mode overridden, non-seat and second-location refusal, original receipt, foreign tenant, withdrawal and private grants",
+    "PASS two seats, public mode overridden, five active practitioners allowed, six refused, non-seat and second-location refusal, original receipt, foreign tenant, withdrawal and private grants",
   );
 } finally {
   withdrawClient(p.client);

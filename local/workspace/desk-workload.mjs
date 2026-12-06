@@ -1,7 +1,7 @@
 // Two independently authorized receptionists act once a minute for 25 minutes.
 // Run only against the named disposable qualification stacks. Stop on an unconfirmed outcome.
 import process from "node:process";
-import {enrollPractice} from "./pilot-enrollment.mjs";
+import { enrollPractice } from "./pilot-enrollment.mjs";
 import console from "node:console";
 import { performance } from "node:perf_hooks";
 import { configurePractice } from "./practice-fixture.mjs";
@@ -16,7 +16,14 @@ import {
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
-assert.ok(["http://127.0.0.1:56621","http://127.0.0.1:56821","http://127.0.0.1:57021",'http://127.0.0.2:56821','http://127.0.0.2:57021','http://127.0.0.2:57121'].includes(localProvider.origin));
+assert.ok(
+  [
+    "http://127.0.0.1:56621",
+    "http://127.0.0.1:56821",
+    "http://127.0.0.1:57021",
+    "http://127.0.0.1:57121",
+  ].includes(localProvider.origin),
+);
 const practice = await configurePractice();
 if (process.argv.includes("--pilot")) enrollPractice(practice);
 const samples = [],
@@ -85,17 +92,22 @@ async function desk(account, practitioner, transitions) {
       target: tenant,
     });
   }
-  if (!context.ok) return;
+  if (!context.ok)
+    return { stage: "context", code: context.code ?? context.status };
   const selected = { ...practice.ids, practitioner };
   const day = await measureRpc(account, "creation_day", {
     ...selected,
     on_date: date,
   });
   if (!day.ok || !Number.isSafeInteger(day.data.starts?.[2 * (wave % 4)]))
-    return;
+    return {
+      stage: "day",
+      code: day.ok ? "insufficient_starts" : (day.code ?? day.status),
+    };
   const selection = { ...selected, start_ms: day.data.starts[2 * (wave % 4)] };
   const review = await measureRpc(account, "creation_review", selection);
-  if (!review.ok) return;
+  if (!review.ok)
+    return { stage: "review", code: review.code ?? review.status };
   const command = {
     ...selection,
     request_key: randomUUID(),
@@ -117,7 +129,7 @@ async function desk(account, practitioner, transitions) {
     }
     if (!probe.ok || probe.data.recorded !== false) {
       uncertain = true;
-      return;
+      return { stage: "receipt", code: probe.code ?? probe.status };
     }
     if (
       !["40001", "40P01", "57014", "PT503"].includes(result.code) &&
@@ -125,7 +137,8 @@ async function desk(account, practitioner, transitions) {
     )
       break;
   }
-  if (!result.ok) return;
+  if (!result.ok)
+    return { stage: "commit", code: result.code ?? result.status };
   assert.ok(result.data.appointment_id);
   assert.ok(!committed.has(result.data.appointment_id));
   committed.add(result.data.appointment_id);
@@ -135,7 +148,7 @@ async function desk(account, practitioner, transitions) {
   });
   if (!verify.ok) {
     uncertain = true;
-    return;
+    return { stage: "verify", code: verify.code ?? verify.status };
   }
   assert.deepEqual(verify.data, result.data);
   receipts++;
@@ -157,12 +170,14 @@ async function desk(account, practitioner, transitions) {
       });
       if (!check.ok) {
         uncertain = true;
-        return;
+        return { stage: op + ".receipt", code: check.code ?? check.status };
       }
-      if (check.data.recorded === false) return;
+      if (check.data.recorded === false)
+        return { stage: op, code: update.code ?? update.status };
     }
     expected++;
   }
+  return { stage: "complete", revision: expected };
 }
 while (Date.now() < end && !uncertain) {
   const started = Date.now();
@@ -171,7 +186,7 @@ while (Date.now() < end && !uncertain) {
       .filter((a) => Date.now() - lifetime.get(a) > 180000)
       .map(renew),
   );
-  await Promise.all([
+  const outcomes = await Promise.all([
     desk(practice.first, practice.staff[0], [
       "confirm_pending_appointment",
       "check_in_appointment",
@@ -201,6 +216,7 @@ while (Date.now() < end && !uncertain) {
       elapsedMs: Date.now() - begin,
       requests: samples.length,
       committed: committed.size,
+      outcomes,
       uncertain,
     }),
   );
@@ -224,6 +240,15 @@ assert.equal(
   receipts,
   persisted,
   "Every observed creation must have its own verified receipt",
+);
+const audit = JSON.parse(
+  sql(`select jsonb_build_object(
+    'historyGaps',count(*) filter(where a.revision<>(select count(distinct h.revision) from reserve_internal.appointment_history h where (h.tenant_id,h.appointment_id)=(a.tenant_id,a.id))),
+    'outboxGaps',count(*) filter(where exists(select from generate_series(1,a.revision) n where not exists(select from reserve_internal.appointment_outbox o where (o.tenant_id,o.appointment_id,o.revision)=(a.tenant_id,a.id,n)))),
+    'withoutOriginalKey',count(*) filter(where not exists(select from reserve_internal.operator_booking_requests r where (r.tenant_id,r.appointment_id)=(a.tenant_id,a.id))),
+    'overlappingActive',count(*) filter(where reserve_internal.consumes_capacity(a.status) and exists(select from reserve_internal.appointments b
+       where (b.tenant_id,b.staff_id)=(a.tenant_id,a.staff_id) and b.id<>a.id and b.occupied && a.occupied and reserve_internal.consumes_capacity(b.status))))
+    from reserve_internal.appointments a where a.tenant_id='${uuid(practice.target)}'`),
 );
 const latency = Object.fromEntries(
   [...new Set(samples.map((s) => s.op))].map((op) => {
@@ -256,6 +281,7 @@ console.log(
     renewals,
     writeRetries,
     statuses,
+    audit,
     successfulCalls,
     uncertain,
     failures,
@@ -263,4 +289,5 @@ console.log(
   }),
 );
 
+assert.deepEqual(Object.values(audit), [0, 0, 0, 0]);
 assert.equal(uncertain, false, "Original-key reconciliation required");

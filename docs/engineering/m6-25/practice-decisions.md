@@ -19,7 +19,8 @@ All rows above require a decision before service selection. The provisional rehe
 In the Reserve checkout with Docker Desktop running, install the pinned package dependencies and the local browser tools from the [M6.24 operating guide](../m6-24/transition-and-recovery.md). From PowerShell run the following with your pinned Arcana and Website checkout paths.
 
 ```powershell
-node local/workspace/preview-practice.mjs E:/Dev/veni-website-reserve-admission <path-to-pinned-Arcana>
+$arcana = Read-Host 'Path to your Arcana checkout at ae1c4929'
+node local/workspace/preview-practice.mjs E:/Dev/veni-website-reserve-admission $arcana --performance
 ```
 
 The launcher uses disposable synthetic data and opens the prepared local workspaces in Edge. Use ports 57020–57022, 57031 and 57032. The optional Windows transport diagnostic uses `$env:RESERVE_TEST_WINDOWS_LOOPBACK='secondary'` before launching and the same registered callbacks. The practice manager should inspect registration, correction, named booking, affected visits, cancellation and recovery. Record the human reviewer, date and any failure separately from automated Edge results.
