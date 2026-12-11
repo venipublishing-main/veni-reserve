@@ -43,7 +43,7 @@ async function setup() {
     const { configurePractice } = await import("./practice-fixture.mjs");
     const f = await configurePractice();
     practice = f;
-    if (["http://127.0.0.1:57021","http://127.0.0.2:57021"].includes(localProvider.origin)) {
+    if (shift || ["http://127.0.0.1:57021","http://127.0.0.2:57021"].includes(localProvider.origin)) {
       const {enrollPractice}=await import("./pilot-enrollment.mjs");
       enrollPractice(f);
     }
@@ -120,7 +120,7 @@ try {
     { flag: "wx", mode: 0o600 },
   );
   created = true;
-  proxy = await startBudgetProxy(localProvider.transportOrigin, true);
+  proxy = shift ? await (await import("./qualification/bridge.mjs")).bridge() : await startBudgetProxy(localProvider.transportOrigin, true);
   server = spawn(
     process.execPath,
     [
@@ -141,6 +141,7 @@ try {
         RESERVE_REQUEST_PROVIDER: localProvider.origin,
         RESERVE_REQUEST_ORIGIN: app,
         RESERVE_TEST_PROXY_PORT: String(proxy.port),
+        RESERVE_SHIFT_BRIDGE: shift ? "1" : "0",
       },
     },
   );
@@ -353,6 +354,7 @@ try {
     resolve(dir, "workspace-timing.json"),
     JSON.stringify(spans, null, 2),
   );
+  if(shift) for(const span of spans) console.log("Worker span",JSON.stringify(span));
   accountServer?.close();
   stopping = true;
   await browser?.close();

@@ -1,0 +1,83 @@
+name: Independent transaction qualification
+on:
+  pull_request:
+    branches: [codex/m6-25-performance-qualification]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reserve-qualification-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  qualification:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false && github.head_ref == 'codex/m6-26-transaction-qualification'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      SUPABASE_EXPERIMENTAL_STACK: "0"
+      WRANGLER_SEND_METRICS: "false"
+      RESERVE_ACCOUNT_CHECKOUT: ${{ github.workspace }}/.tmp/website
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website
+          ref: 6678951395e3fec86b5eaf8103df342cbd1ee57d
+          fetch-depth: 0
+          path: .tmp/website
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website-preview
+          ref: ae1c4929ce8d8aaa954eacfe9b4494bfb2924301
+          path: .tmp/arcana
+          persist-credentials: false
+      - name: Prepare the canonical foundation and the historical M4 control
+        run: |
+          git rev-parse HEAD
+          git cat-file -e 4fed5e5a253ee04dcdcd9d99f2b0844bede637de^{commit} || git fetch --no-tags origin 4fed5e5a253ee04dcdcd9d99f2b0844bede637de
+          stack="$RUNNER_TEMP/reserve-m32"
+          echo "STACK=$stack" >> "$GITHUB_ENV"
+          node local/practitioner-schedules/prepare.mjs .tmp/website "$stack" --complete .tmp/arcana
+          node local/workspace/qualification/stage.mjs "$stack" 44
+          pnpm exec supabase start --workdir "$stack" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
+      - name: Original ten-way independent and scarce allocation control
+        run: node local/workspace/qualification/health.mjs "$STACK" local/practitioner-schedules/engine-performance.mjs
+      - name: Compare five transaction arms with clean inventory on one host
+        run: |
+          for arm in v56 v57 v59 shared guard; do
+            case "$arm" in v56) n=56;; v57) n=57;; *) n=59;; esac
+            node local/workspace/qualification/stage.mjs "$STACK" "$n"
+            pnpm exec supabase db reset --local --workdir "$STACK" > /dev/null
+            node local/workspace/qualification/health.mjs "$STACK" local/workspace/qualification/compare.mjs "$arm"
+          done
+      - name: Ordering, interruptions, original keys and isolation
+        run: |
+          node local/workspace/qualification/health.mjs "$STACK" local/workspace/qualification/accept.mjs
+          node local/workspace/envelope-acceptance.mjs "$STACK"
+      - name: Prepare isolated Chromium
+        run: |
+          npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
+          .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
+      - name: Isolated synchronized two-desk rehearsal
+        run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/qualification/desks.mjs 2
+      - name: Five practitioners with simultaneous second-practice searches
+        run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/qualification/desks.mjs 5
+      - name: Four elapsed hours with interactive Account and receipt checks
+        timeout-minutes: 255
+        run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/practice-browser.mjs --shift
+      - name: Count PostgreSQL conflict categories without logging statements
+        if: always()
+        run: |
+          docker logs supabase_db_reserve_m32_local 2>&1 | grep -Eo 'could not serialize access due to [a-z ]+|Canceled on identification as [a-z ]+' | sort | uniq -c || true
