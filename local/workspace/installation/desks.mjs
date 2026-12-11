@@ -21,13 +21,15 @@ export async function rehearse({
   const base = app + "/api/workspace/tenants/" + target + "/";
   // Send one browser's workspace POSTs to a separate workerd process without
   // changing the signed origin, cookie, body or CSRF headers. No upstream proxy.
+  let peerPosts = 0;
   const viaPeer = async (page) =>
     page.route(base + "**", async (route) => {
       const req = route.request();
       const url = new URL(req.url());
       assert.equal(url.origin, app);
       assert.equal(url.hostname, "127.0.0.1");
-      assert.equal(req.method(), "POST");
+      if (req.method() !== "POST") return route.fallback();
+      peerPosts++;
       const headers = await req.allHeaders();
       await new Promise((resolve, reject) => {
         const out = request(
@@ -232,11 +234,14 @@ export async function rehearse({
     const state = await p.manage("read_no_show_grace", {});
     assert.equal(state.no_show_grace_minutes, 6 + n);
   }
+  assert.ok(peerPosts >= 60);
   await restart();
   team[1] = await login(p.first);
   await viaPeer(team[1]);
+  const beforeReconnect = peerPosts;
   const after = await post(1, "creation/receipt", original.input, "recovery");
   assert.deepEqual(after, original.result);
+  assert.equal(peerPosts, beforeReconnect + 1);
   console.log(
     "PASS independent Worker processes, Worker restart, fresh browser process, new PKCE session and original creation receipt after lifecycle changes",
   );
@@ -251,6 +256,21 @@ export async function rehearse({
   }
   console.log(
     "Installation results",
-    JSON.stringify({ roster: roster.size, rounds, receipts, audit, summary }),
+    JSON.stringify({
+      roster: roster.size,
+      rounds,
+      receipts,
+      audit,
+      peerPosts,
+      summary,
+    }),
   );
+  for (const [op, { p95 }] of Object.entries(summary)) {
+    const objective = ["day", "commit", "commit_verified"].includes(op)
+      ? 2000
+      : ["review", "receipt"].includes(op)
+        ? 500
+        : 1000;
+    assert.ok(p95 <= objective, op + " p95 above objective");
+  }
 }
