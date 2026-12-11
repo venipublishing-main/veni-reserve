@@ -4,7 +4,7 @@
 
 ## Engineering basis
 
-[Reserve #84](https://github.com/venipublishing-main/veni-reserve/pull/84) is stacked on [#83](https://github.com/venipublishing-main/veni-reserve/pull/83) at `944401d656f580c29ff61130f92c6ad165085b8a`, whose parent is `f195e428e5f83c45e556748d5e24658a2d9b5cd7`. Use the exact review head and job links recorded on #84, never a floating branch for approval.
+[Reserve #84](https://github.com/venipublishing-main/veni-reserve/pull/84) is stacked on [#83](https://github.com/venipublishing-main/veni-reserve/pull/83) at `944401d656f580c29ff61130f92c6ad165085b8a`, whose PR base is `f195e428e5f83c45e556748d5e24658a2d9b5cd7` and immediate Git parent is `d224fae4d1527a432151eeb5c4e9e6ae45870081`. Use the exact review head and job links recorded on #84, never a floating branch for approval.
 
 The [preserved measurements](accepted-m626.json) come from [Linux job 149718084437](https://github.com/venipublishing-main/veni-reserve/actions/runs/48706247132/job/149718084437) and [regression attempt 2](https://github.com/venipublishing-main/veni-reserve/actions/runs/48706247091/attempts/2). The two 25-minute runs produced 100 independent bookings, 250 transitions and 350 verified receipts. Logical commit p95 was 446 and 396 ms. The four-hour Chromium run renewed access by explicit sign-in, exercised offline recovery, restart and withdrawal, and retained the 300-second policy. The 1,206 infrastructure samples, comparison arms, dependency outcomes and failures remain separate from M6.27. The guarded ten-way comparison admitted 16 and refused 24 of 40. The original independent commercial control committed 12 of 40. Neither test grants commercial scale approval. The shift was not repeated.
 

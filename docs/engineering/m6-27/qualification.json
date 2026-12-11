@@ -1,0 +1,215 @@
+{
+  "head": "8213d71ecbeda041bfe86e6184bbc3bb9e2e24f1",
+  "run": 48769166722,
+  "job": 149928542100,
+  "healthSamples": 10,
+  "rosters": [
+    {
+      "roster": 2,
+      "rounds": 10,
+      "receipts": 70,
+      "audit": {
+        "gaps": 0,
+        "overlaps": 0,
+        "revisions": 70,
+        "appointments": 20
+      },
+      "peerPosts": 61,
+      "summary": {
+        "day": {
+          "n": 20,
+          "p95": 164,
+          "max": 173
+        },
+        "review": {
+          "n": 20,
+          "p95": 174,
+          "max": 211
+        },
+        "commit": {
+          "n": 20,
+          "p95": 494,
+          "max": 495
+        },
+        "receipt": {
+          "n": 71,
+          "p95": 81,
+          "max": 114
+        },
+        "commit_verified": {
+          "n": 20,
+          "p95": 566,
+          "max": 566
+        },
+        "confirmation": {
+          "n": 10,
+          "p95": 279,
+          "max": 279
+        },
+        "confirmation_verified": {
+          "n": 10,
+          "p95": 351,
+          "max": 351
+        },
+        "cancel": {
+          "n": 10,
+          "p95": 252,
+          "max": 252
+        },
+        "cancel_verified": {
+          "n": 10,
+          "p95": 320,
+          "max": 320
+        },
+        "check-in": {
+          "n": 10,
+          "p95": 147,
+          "max": 147
+        },
+        "check-in_verified": {
+          "n": 10,
+          "p95": 242,
+          "max": 242
+        },
+        "start-service": {
+          "n": 10,
+          "p95": 151,
+          "max": 151
+        },
+        "start-service_verified": {
+          "n": 10,
+          "p95": 254,
+          "max": 254
+        },
+        "complete-service": {
+          "n": 10,
+          "p95": 138,
+          "max": 138
+        },
+        "complete-service_verified": {
+          "n": 10,
+          "p95": 210,
+          "max": 210
+        },
+        "contact_visible": {
+          "n": 6,
+          "p95": 288,
+          "max": 288
+        },
+        "manager_save": {
+          "n": 6,
+          "p95": 129,
+          "max": 129
+        }
+      }
+    },
+    {
+      "roster": 5,
+      "rounds": 10,
+      "receipts": 70,
+      "audit": {
+        "gaps": 0,
+        "overlaps": 0,
+        "revisions": 70,
+        "appointments": 20
+      },
+      "peerPosts": 61,
+      "summary": {
+        "day": {
+          "n": 20,
+          "p95": 156,
+          "max": 163
+        },
+        "review": {
+          "n": 20,
+          "p95": 160,
+          "max": 186
+        },
+        "commit": {
+          "n": 20,
+          "p95": 490,
+          "max": 494
+        },
+        "receipt": {
+          "n": 71,
+          "p95": 96,
+          "max": 114
+        },
+        "commit_verified": {
+          "n": 20,
+          "p95": 552,
+          "max": 563
+        },
+        "confirmation": {
+          "n": 10,
+          "p95": 279,
+          "max": 279
+        },
+        "confirmation_verified": {
+          "n": 10,
+          "p95": 361,
+          "max": 361
+        },
+        "cancel": {
+          "n": 10,
+          "p95": 258,
+          "max": 258
+        },
+        "cancel_verified": {
+          "n": 10,
+          "p95": 330,
+          "max": 330
+        },
+        "check-in": {
+          "n": 10,
+          "p95": 147,
+          "max": 147
+        },
+        "check-in_verified": {
+          "n": 10,
+          "p95": 216,
+          "max": 216
+        },
+        "start-service": {
+          "n": 10,
+          "p95": 137,
+          "max": 137
+        },
+        "start-service_verified": {
+          "n": 10,
+          "p95": 208,
+          "max": 208
+        },
+        "complete-service": {
+          "n": 10,
+          "p95": 141,
+          "max": 141
+        },
+        "complete-service_verified": {
+          "n": 10,
+          "p95": 243,
+          "max": 243
+        },
+        "contact_visible": {
+          "n": 6,
+          "p95": 296,
+          "max": 296
+        },
+        "manager_save": {
+          "n": 6,
+          "p95": 129,
+          "max": 129
+        }
+      }
+    }
+  ],
+  "controls": [
+    "coordinator ACL, direct RPC denial, operator, session, tenant and key isolation, expiry and retirement",
+    "one-connection PostgREST saturation with bounded acquisition failure",
+    "live queued expiry, direct lifecycle denial and wrong-command proof isolation",
+    "live guard connection loss, busy receipt fence, caller interruption, restart recovery and duplicate key",
+    "four refused same-seat tabs, independent peer, lost response, stale review, rollback receipt, withdrawal",
+    "independent Worker processes, Worker restart, fresh browser process, new PKCE session and original creation receipt after lifecycle changes",
+    "independent Worker processes, Worker restart, fresh browser process, new PKCE session and original creation receipt after lifecycle changes"
+  ]
+}
