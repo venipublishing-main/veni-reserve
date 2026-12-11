@@ -36,8 +36,9 @@ async function block() {
 async function waiting() {
   const end = performance.now() + 3000;
   while (performance.now() < end) {
+    await db.query("select pg_stat_clear_snapshot()");
     const { rows } = await db.query(
-      "select pid from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid)) and application_name='reserve-qualification'",
+      "select pid from pg_locks where locktype='advisory' and not granted and pg_backend_pid()=any(pg_blocking_pids(pid))",
     );
     if (rows.length) return rows[0].pid;
     await delay(10);
@@ -82,11 +83,12 @@ try {
   const pid = await waiting();
   // Only this test's own waiting backend in this disposable database.
   await db.query(
-    "select pg_terminate_backend(pid) from pg_stat_activity where pid=$1 and application_name='reserve-qualification' and pg_backend_pid()=any(pg_blocking_pids(pid))",
+    "select pg_terminate_backend(pid) from pg_locks where pid=$1 and locktype='advisory' and not granted and pg_backend_pid()=any(pg_blocking_pids(pid))",
     [pid],
   );
   assert.equal((await interrupted).state, "not_dispatched");
   await db.query("rollback");
+  const later = await command(9);
   await block();
   const stale = attempt(b, p.first.access, op, z);
   await waiting();
@@ -107,6 +109,25 @@ try {
     (await p.call(p.first, op, { ...z, receipt_only: true })).recorded,
     false,
   );
+  await block();
+  const withdrawn = attempt(b, p.first.access, op, later);
+  await waiting();
+  // Independent administrative transaction commits before the writer is admitted.
+  sql(
+    "begin isolation level serializable;update reserve_internal.named_desk_envelopes e set first_membership=m.id from reserve.memberships m where m.tenant_id=e.tenant_id and m.user_id='" +
+      uuid(p.owner.id) +
+      "' and e.tenant_id='" +
+      tenant +
+      "';commit",
+  );
+  await db.query("rollback");
+  const refused = await withdrawn;
+  assert.equal(refused.status, 409);
+  assert.equal(refused.data.message, "operating_envelope");
+  assert.deepEqual(
+    await p.call(p.first, op, { ...x, receipt_only: true }),
+    tabs[0].receipt,
+  );
   assert.equal(
     Number(
       sql(
@@ -118,7 +139,7 @@ try {
     2,
   );
   console.log(
-    "PASS cross-pool duplicate tabs, lost reply, pool restart, original receipts, expiration, interrupted wait and concurrent configuration",
+    "PASS cross-pool duplicate tabs, lost reply, pool restart, original receipts, expiration, interrupted wait, concurrent configuration and committed seat withdrawal",
   );
 } finally {
   await db.end();

@@ -33,7 +33,8 @@ import { practiceDay } from "./practice-day.mjs";
 
 const app = workerOrigin,
   preview = process.argv.includes("--preview");
-const shift = process.argv.includes("--shift");
+const smoke = process.argv.includes("--shift-smoke");
+const shift = smoke || process.argv.includes("--shift");
 let practice;
 const preparedPreview =
   !!process.env.RESERVE_ACCOUNT_CHECKOUT &&
@@ -105,7 +106,7 @@ const cookie = (res, name) =>
     .find((s) => s.startsWith(name + "="))
     ?.split(";")[0];
 const spans = [];
-let browser,
+let browser, deskBrowser,
   server,
   accountServer,
   proxy,
@@ -175,16 +176,22 @@ try {
   const { chromium } = createRequire(resolve(".tmp/edge/package.json"))(
     "playwright-core",
   );
-  browser = await chromium.launch({
+  const launch = () => chromium.launch({
     channel: process.platform === "win32" ? "msedge" : "chromium",
     headless: !preview,
   });
+  browser=await launch();
+  async function restart(){
+    await deskBrowser?.close();
+    deskBrowser=await launch();
+  }
+  if(shift)await restart();
   const website = process.env.RESERVE_ACCOUNT_CHECKOUT;
   if (website) accountServer = await startAccount(website);
   async function login(account, existingPage) {
     const ctx =
       existingPage?.context() ??
-      (await browser.newContext({ viewport: { width: 1280, height: 900 } }));
+      (await (shift && account === reception ? deskBrowser : browser).newContext({ viewport: { width: 1280, height: 900 } }));
     if (website) {
       if (!existingPage)
         await bindAccount(ctx, website, localProvider, client.client_id, app);
@@ -294,7 +301,7 @@ try {
       // The practitioner is off the reception floor after the initial access check.
       await team[3].context().close();
       const {receptionShift}=await import("./reception-shift.mjs");
-      await receptionShift({team,practice,app,login,dir});
+      await receptionShift({team,practice,app,login,dir,restart,smoke});
     }
   } else if (process.argv.includes("--continuity")) {
     assert.ok(
@@ -357,6 +364,7 @@ try {
   if(shift) for(const span of spans) console.log("Worker span",JSON.stringify(span));
   accountServer?.close();
   stopping = true;
+  await deskBrowser?.close();
   await browser?.close();
   server?.kill();
   if (created) unlinkSync(".dev.vars");

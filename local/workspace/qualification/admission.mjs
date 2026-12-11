@@ -1,6 +1,7 @@
 // Disposable loopback coordinator. No table access or operator token on the lock connection.
 // The existing RPC runs separately, with its own fresh serializable snapshot.
 import pg from "pg";
+import { randomUUID } from "node:crypto";
 import { URL } from "node:url";
 import { performance } from "node:perf_hooks";
 import { setTimeout, clearTimeout } from "node:timers";
@@ -137,7 +138,7 @@ export async function attempt(
   signal,
 ) {
   const start = performance.now(),
-    trace = { dispatched: false },
+    trace = { dispatched: false, correlation: randomUUID() },
     encoded = JSON.stringify(body);
   const write = writes.has(op) && body.receipt_only !== true;
   if (write) {
@@ -162,6 +163,7 @@ export async function attempt(
         body: encoded,
         headers: {
           Authorization: "Bearer " + token,
+          "X-Reserve-Request": trace.correlation,
           "Content-Type": "application/json",
         },
         signal: signal

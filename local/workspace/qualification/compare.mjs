@@ -11,7 +11,7 @@ import {
 } from "../../practitioner-schedules/fixture.mjs";
 import { configurePractice } from "../practice-fixture.mjs";
 import { enrollPractice } from "../pilot-enrollment.mjs";
-import { instance, localDb, transact } from "./admission.mjs";
+import { instance, localDb, transact, attempt } from "./admission.mjs";
 
 const arm = process.argv[3];
 assert.ok(["v56", "v57", "v59", "shared", "guard"].includes(arm));
@@ -27,6 +27,7 @@ await db.connect();
 const tenant = uuid(p.target);
 const scopes = new Map();
 let busy = false,
+  gatePeak = 0,
   peak = 0,
   blocked = 0,
   observations = 0;
@@ -34,9 +35,15 @@ async function sample() {
   const { rows } = await db.query(`with writers as materialized (
    select pid,cardinality(pg_blocking_pids(pid))>0 blocked from pg_stat_activity
    where state='active' and pid<>pg_backend_pid() and query ilike '%reserve_commit_creation%')
-   select w.pid,w.blocked,c.relname,c.relkind,l.locktype,l.page
+   select w.pid,w.blocked,c.relname,c.relkind,l.locktype,l.page,
+     exists(select from pg_locks g where g.pid=w.pid and g.relation='reserve_internal.operator_booking_gates'::regclass
+       and g.mode in ('RowShareLock','RowExclusiveLock')) as at_gate
    from writers w left join pg_locks l on l.pid=w.pid and l.mode='SIReadLock'
    left join pg_class c on c.oid=l.relation`);
+  gatePeak = Math.max(
+    gatePeak,
+    new Set(rows.filter((x) => x.at_gate).map((x) => x.pid)).size,
+  );
   peak = Math.max(peak, new Set(rows.map((x) => x.pid)).size);
   blocked = Math.max(
     blocked,
@@ -117,13 +124,14 @@ try {
     );
   }
   for (const [index, width] of [1, 2, 10].entries()) {
-    peak = blocked = observations = 0;
+    gatePeak = peak = blocked = observations = 0;
     scopes.clear();
     const all = [];
     for (let round = 0; round < 5; round++) {
       const jobs = [];
       for (let i = 0; i < width; i++)
         jobs.push(await command(i, index * 5 + round));
+      const started = Date.now();
       busy = true;
       const capture = observe();
       const results = await Promise.all(
@@ -139,15 +147,44 @@ try {
         busy = false;
       });
       await capture;
+      // Keep overloaded controls observable. A negative receipt during a
+      // timeout is provisional. Only probe again, never replay an uncertain write.
+      if (results.some((x) => x.state === "uncertain")) {
+        const limit = Date.now() + 30000;
+        for (;;) {
+          const { rows } = await db.query(
+            "select count(*)::int n from pg_stat_activity where pid<>pg_backend_pid() and state='active' and query ilike '%reserve_commit_creation%'",
+          );
+          if (!rows[0].n || Date.now() > limit) break;
+          await delay(100);
+        }
+        await Promise.all(
+          results.map(async (x, i) => {
+            if (x.state !== "uncertain") return;
+            const probe = await attempt(
+              null,
+              jobs[i].account.access,
+              "commit_creation",
+              { ...jobs[i].input, receipt_only: true },
+            );
+            x.metrics.lateProbe = probe.status;
+            x.metrics.total = Date.now() - started;
+            if (probe.status === 200 && probe.data.appointment_id) {
+              x.receipt = probe.data;
+              x.state = x.metrics.state = "committed";
+              x.metrics.recorded = true;
+            }
+          }),
+        );
+      }
+      const metrics = results.map((x) => x.metrics);
+      console.log("Batch", arm, width, round, JSON.stringify(metrics));
       for (const result of results) {
-        assert.notEqual(result.state, "uncertain");
         if (result.receipt) {
           uuid(result.receipt.appointment_id);
           recorded++;
         }
       }
-      const metrics = results.map((x) => x.metrics);
-      console.log("Batch", arm, width, round, JSON.stringify(metrics));
       if (round > 0) all.push(...metrics);
     }
     const p95 = (a) => a.sort((a, b) => a - b)[Math.ceil(a.length * 0.95) - 1];
@@ -159,9 +196,11 @@ try {
         width,
         n: all.length,
         committed: all.filter((x) => x.recorded).length,
+        uncertain: all.filter((x) => x.state === "uncertain").length,
         refused: all.filter((x) => x.state === "not_dispatched").length,
         errors: attempts.filter((x) => x.code).map((x) => x.code),
         peak,
+        gatePeak,
         blocked,
         observations,
         attempt95: p95(attempts.map((x) => x.rpc).filter(Number.isFinite)),

@@ -64,12 +64,15 @@ jobs:
           done
       - name: Ordering, interruptions, original keys and isolation
         run: |
+          node local/workspace/qualification/health.mjs "$STACK" local/workspace/qualification/dependencies.mjs
           node local/workspace/qualification/health.mjs "$STACK" local/workspace/qualification/accept.mjs
           node local/workspace/envelope-acceptance.mjs "$STACK"
       - name: Prepare isolated Chromium
         run: |
           npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
           .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
+      - name: Browser restart and withdrawal preflight
+        run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/practice-browser.mjs --shift-smoke
       - name: Isolated synchronized two-desk rehearsal
         run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/qualification/desks.mjs 2
       - name: Five practitioners with simultaneous second-practice searches

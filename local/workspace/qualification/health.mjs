@@ -2,6 +2,7 @@ import pg from "pg";
 import { cpus, freemem, totalmem, platform } from "node:os";
 import { performance } from "node:perf_hooks";
 import { spawn, execFileSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { setInterval, clearInterval } from "node:timers";
 import process from "node:process";
 import assert from "node:assert/strict";
@@ -28,7 +29,19 @@ const inventory = () =>
     '{{.Config.Image}} {{.Image}} {{.State.Status}} {{with index .State "Health"}}{{.Status}}{{end}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.RestartCount}}',
     ...containers,
   );
-const original = inventory();
+// A local db reset restarts Auth. Never measure during that startup period.
+let original = inventory();
+for (let i = 0; i < 45 && original.includes("starting"); i++) {
+  await delay(1000);
+  original = inventory();
+}
+assert.doesNotMatch(original, /unhealthy|starting|exited/);
+assert.match(original, /postgres:17\.11\.0\.006 /);
+assert.match(original, /postgrest:v16\.5 /);
+assert.match(
+  original,
+  platform() === "linux" ? /gotrue:v2\.198\.0 / : /gotrue:v2\.197\.0 /,
+);
 console.log(
   "Host",
   platform(),
