@@ -121,19 +121,21 @@ export function createReserveOAuth(config: ReserveOAuthConfig, { fetcher = fetch
     return u.origin === config.appOrigin && request.method === "GET";
   }
   class AccountUnavailable extends Error {}
-  async function providerRequest(path: string, init: RequestInit) {
+  async function providerRequest(path: string, init: RequestInit, deadline?: number) {
+    const budget=deadline===undefined?5000:Math.min(5000,deadline-Date.now());
+    if(budget<1) throw new AccountUnavailable();
     const response = await fetcher(`${config.providerOrigin}${path}`, { ...init,
       // Never follow a provider redirect. Manual mode works in the local Worker
       // runtime; every 3xx is rejected below alongside other non-2xx statuses.
-      redirect: "manual", signal: AbortSignal.timeout(5000) }).catch(() => {throw new AccountUnavailable();});
+      redirect: "manual", signal: AbortSignal.timeout(budget) }).catch(() => {throw new AccountUnavailable();});
     if (response.status >= 500 || response.status === 429) throw new AccountUnavailable();
     if (!response.ok) throw new Error("provider rejected");
     return response;
   }
-  async function activeSubject(token: string) {
+  async function activeSubject(token: string, deadline?: number) {
     const authResponse = await providerRequest("/auth/v1/user", { headers: {
       apikey: config.publishableKey, Authorization: `Bearer ${token}`
-    }});
+    }},deadline);
     const user: unknown = await authResponse.json();
     if (!user || typeof user !== "object" || Array.isArray(user) ||
         !UUID.test(String((user as Record<string, unknown>).id))) throw new Error("user verification failed");
@@ -143,7 +145,7 @@ export function createReserveOAuth(config: ReserveOAuthConfig, { fetcher = fetch
     const liveResponse = await providerRequest("/rest/v1/rpc/reserve_current_reserve_user", {
       method: "POST", headers: { apikey: config.publishableKey,
         Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "{}"
-    });
+    },deadline);
     const liveId: unknown = await liveResponse.json();
     if (liveId !== subject) throw new Error("revoked or unauthorized session");
 
@@ -225,11 +227,11 @@ export function createReserveOAuth(config: ReserveOAuthConfig, { fetcher = fetch
       return session;
     } catch { return null; }
   }
-  async function currentSession(request: Request, distinguishOutage = false) {
+  async function currentSession(request: Request, distinguishOutage = false, deadline?: number) {
     const session = await sessionFromCookie(request);
     if (!session) return null;
     try {
-      const verified = await activeSubject(session.token);
+      const verified = await activeSubject(session.token,deadline);
       if (verified.subject !== session.subject) return null;
       return { id: verified.subject, token: session.token };
     } catch (error) { if (distinguishOutage && error instanceof AccountUnavailable) throw error; return null; }

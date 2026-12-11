@@ -1,0 +1,368 @@
+{
+  "owner": "Website",
+  "reference": "../m6-24/adoption-manifest.json",
+  "reconciliation": "../m6-25/ledger-comparison.json",
+  "basis": "2026-12-11, hosted 43 through 20261203085204. Ordered source identities only. Website assigns new forward versions after ledger freeze. Never backfill old timestamps.",
+  "sequence": [
+    {
+      "stage": 1,
+      "source": "20260903070000_fixture_account_foundation.sql",
+      "sha256LF": "a2726f9d5e14aa85576276161adbaba9119aab2f709a4788379d656dcf26bfa7",
+      "action": "fixture-exclude"
+    },
+    {
+      "stage": 2,
+      "source": "20260903071048_revoke_handle_new_user_rpc_access.sql",
+      "sha256LF": "0ddf2b6f9c4326836ca8188df279a1da1719c81cd0e0e171e03908ae85de97b0",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 3,
+      "source": "20260903072229_arcana_stage3_pilot_foundation.sql",
+      "sha256LF": "25fac0f67da74a4271638e051205d7a4e5b7e9902353d12b68bda4b15e79d285",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 4,
+      "source": "20261117160650_reserve_shared_tenant_core.sql",
+      "sha256LF": "4d57e752399b2788390261fe362b182ad52e9b3ecb56676ab3c1eb0dd5a5467d",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 5,
+      "source": "20261117160716_reserve_shared_roles_audit.sql",
+      "sha256LF": "656759bf01da57ed36200071169dc1779dbf0f8f794f9b776e6a5ecc9e39b923",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 6,
+      "source": "20261117160729_reserve_shared_rls.sql",
+      "sha256LF": "d229b9c7b14461a56d4baff818b6e641511cd23f6a644bf692e738857b6e2911",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 7,
+      "source": "20261117160741_reserve_shared_business_settings.sql",
+      "sha256LF": "f291dbfe9af09537b9e1e0abb899d24928a7461bc1d5ff01a6e6c7acfc44966c",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 8,
+      "source": "20261117160759_reserve_shared_bootstrap.sql",
+      "sha256LF": "03e29ceed909abe89488b6e6a17fca212de608f087b5d77fe9326591b67a26e5",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 9,
+      "source": "20261117160810_reserve_shared_private_theme.sql",
+      "sha256LF": "943a96c01c162a2fec845d6cfab02ebb52018794eba62a6d1185fa66c9e9e0c3",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 10,
+      "source": "20261117160831_reserve_shared_locations.sql",
+      "sha256LF": "9b0cca47b54a5c3ace578420d5199f72d96e3e07e0233c89fad6ee1c756b966d",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 11,
+      "source": "20261117160843_reserve_shared_services.sql",
+      "sha256LF": "e6b9d415b9589f98030fee9c7e5f92fcc82b986eae21e9e5b66793e013b910bc",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 12,
+      "source": "20261117160855_reserve_shared_staff_eligibility.sql",
+      "sha256LF": "ed3c5d062b33b3a9cfee23d4a85381681b5d8d6f84e5daefef410b979439ba22",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 13,
+      "source": "20261119075047_reserve_shared_onboarding.sql",
+      "sha256LF": "16d9974fdc25485ce0c0200e878835c0b672005d2d8e822593bfd2a23e61cba6",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 14,
+      "source": "20261119090000_performance_shared_foundation.sql",
+      "sha256LF": "3d7c8f95a68a64f322f53acee786daf173c701942a0f1edd434b6fda2f6b8669",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 15,
+      "source": "20261119091000_performance_role.sql",
+      "sha256LF": "b029981b7cac8cbf9771afafb589497a6648d8e8a059ead80d9566f99756fd63",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 16,
+      "source": "20261120024423_account_reserve_publish_decisions.sql",
+      "sha256LF": "ab986dbe8c311c6ca194010684e00899a1b5863990a7cefbb2570b97c241c980",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 17,
+      "source": "20261120025136_account_direct_session_boundaries.sql",
+      "sha256LF": "374be41ba46261443c0358a5cc2b33eecbb6f902054399a2a2987f7e83026a6b",
+      "action": "installed-preserve"
+    },
+    {
+      "stage": 18,
+      "source": "20261121093212_reserve_practitioner_schedules.sql",
+      "sha256LF": "c8041e5cde921b30f1119450f34dae521d0b5b0c2d9dd6ec15c9dbb06740a905",
+      "action": "forward-review"
+    },
+    {
+      "stage": 19,
+      "source": "20261121100232_reserve_dated_exceptions.sql",
+      "sha256LF": "de0cc32346900062dbd66defbc832ada2a52cb91af4e711e6cd003d4d05b1e08",
+      "action": "forward-review"
+    },
+    {
+      "stage": 20,
+      "source": "20261121110943_reserve_effective_service_day.sql",
+      "sha256LF": "6689a4bcbdba4778e7c73f87170699f11c1128cb14ebd63840eabf4525ff9c2c",
+      "action": "forward-review"
+    },
+    {
+      "stage": 21,
+      "source": "20261122021851_reserve_no_preference_day.sql",
+      "sha256LF": "39d78ede811731867d0443bba3f016781909558fea5a4a61ac7927b7ba55cfcf",
+      "action": "forward-review"
+    },
+    {
+      "stage": 22,
+      "source": "20261122024248_reserve_extra_availability.sql",
+      "sha256LF": "5a4d59f9f04df848308062f48b76ab49d7538e53109ebf79025706802a5d4f63",
+      "action": "forward-review"
+    },
+    {
+      "stage": 23,
+      "source": "20261122105114_reserve_booking_window.sql",
+      "sha256LF": "d61784de79dca92c11cfbb3daa8a423cc7184aa8e907802fec68bb2d9701be31",
+      "action": "forward-review"
+    },
+    {
+      "stage": 24,
+      "source": "20261123060707_reserve_appointment_foundation.sql",
+      "sha256LF": "66963c2cbb03a4f660e07c09923ffb2588ca699ac05233bac1d25013e5b3f90b",
+      "action": "forward-review"
+    },
+    {
+      "stage": 25,
+      "source": "20261123064233_reserve_atomic_appointment_commit.sql",
+      "sha256LF": "0fd8b1af2b52bd198efea111308cc9bbbf303ce8bf31b63a3d1e4d39b7d0ae6f",
+      "action": "forward-review"
+    },
+    {
+      "stage": 26,
+      "source": "20261123074920_reserve_appointment_lifecycle.sql",
+      "sha256LF": "47d47269d42474d71071e087fffa6de087b1d0f1cba1d9d83dc047b6ce57cec0",
+      "action": "forward-review"
+    },
+    {
+      "stage": 27,
+      "source": "20261124081849_reserve_customer_booking_evidence.sql",
+      "sha256LF": "83091f99fda1db4efbeaeb7374d9aca56bb323a7e7f3242895f9bd67512f91ab",
+      "action": "forward-review"
+    },
+    {
+      "stage": 28,
+      "source": "20261124091352_reserve_public_booking_actor.sql",
+      "sha256LF": "21ee9ff803bcd4169b76bb61b7f51238a7b9cc1ee0904434c8b62234e15467a7",
+      "action": "forward-review"
+    },
+    {
+      "stage": 29,
+      "source": "20261124181708_reserve_workspace_context.sql",
+      "sha256LF": "23433b8d89c4869028f4180e617bb54d63762a8ea92030f91358b9e2269d1bf6",
+      "action": "forward-review"
+    },
+    {
+      "stage": 30,
+      "source": "20261125035248_reserve_canonical_product_admission.sql",
+      "sha256LF": "62c21966f3438758243a7a0c89eee1d13b21125bfa0e8441eb5e18e91571f435",
+      "action": "forward-review"
+    },
+    {
+      "stage": 31,
+      "source": "20261125063000_reserve_today_agenda.sql",
+      "sha256LF": "96b0747c36806bc8f1354de76e5c8d27513021814003fc4b5d25adaeb0650310",
+      "action": "forward-review"
+    },
+    {
+      "stage": 32,
+      "source": "20261125124957_reserve_staff_link_lifecycle.sql",
+      "sha256LF": "373e96fc55f4169fbf668c5ed301407a59fa3bb2018e135957d38e585f7b8d0f",
+      "action": "forward-review"
+    },
+    {
+      "stage": 33,
+      "source": "20261125130104_reserve_operational_calendar.sql",
+      "sha256LF": "be1dd77302d91f7fcbd1a7e2fdd20dfc5565a86af7e9c0eec9ac609c625323f7",
+      "action": "forward-review"
+    },
+    {
+      "stage": 34,
+      "source": "20261125180459_reserve_require_staff_creation_key.sql",
+      "sha256LF": "40ab2129d3fbca733767abbf759286af95fe784fb0ec4f1b4314501e44f14a38",
+      "action": "forward-review"
+    },
+    {
+      "stage": 35,
+      "source": "20261126044556_reserve_staff_decision_lifecycle.sql",
+      "sha256LF": "8f8b00c347c45072217ff4f5f3a218d520cc11ebf7709961aa33e90e6dc75a31",
+      "action": "forward-review"
+    },
+    {
+      "stage": 36,
+      "source": "20261126044836_reserve_appointment_detail.sql",
+      "sha256LF": "87bae8f5394b84e5d05ea9ee26c06fe52f1cf6f28ff496d1645bd48c6458532e",
+      "action": "forward-review"
+    },
+    {
+      "stage": 37,
+      "source": "20261126053856_reserve_workspace_confirmation.sql",
+      "sha256LF": "6ed03cbc37b4a6309a83e3063b9a9f1350e161abe94cc6540a3e0ba156b9d5d0",
+      "action": "forward-review"
+    },
+    {
+      "stage": 38,
+      "source": "20261126065152_reserve_workspace_check_in.sql",
+      "sha256LF": "80885e9374a5e365af731d96dc041d10b9950f63af59e6c443d2c284f3bd99ea",
+      "action": "forward-review"
+    },
+    {
+      "stage": 39,
+      "source": "20261126075021_reserve_workspace_start_service.sql",
+      "sha256LF": "c9f50c4902f1f6cbe1638fa156cd790a5e114af23bd453e8d9379c6ee573355d",
+      "action": "forward-review"
+    },
+    {
+      "stage": 40,
+      "source": "20261126083319_reserve_workspace_complete_service.sql",
+      "sha256LF": "82a329db831817f8453886b9d7b871ab9c84a006469ee66a4a8ea4c511bd358b",
+      "action": "forward-review"
+    },
+    {
+      "stage": 41,
+      "source": "20261126091757_reserve_workspace_cancellation.sql",
+      "sha256LF": "593acba3f848a857a123afe504aed78e78c85530b64c8e121b7b466452774ab7",
+      "action": "forward-review"
+    },
+    {
+      "stage": 42,
+      "source": "20261126101047_reserve_workspace_no_show.sql",
+      "sha256LF": "4c1d72b21c7585909573b2dcee6746e1adff6dcf9cdde587c6854138fce7a9e8",
+      "action": "forward-review"
+    },
+    {
+      "stage": 43,
+      "source": "20261127045452_reserve_workspace_rescheduling.sql",
+      "sha256LF": "f947aca9d145f0bdba772bcc64ae84be8fbdf788450e476dfee9519449ca659c",
+      "action": "forward-review"
+    },
+    {
+      "stage": 44,
+      "source": "20261127101022_reserve_practitioner_reassignment.sql",
+      "sha256LF": "7cc7d35d02820a9689eb74dc5448984f669c0359acc88e9ddc4f2f81eb7e03d5",
+      "action": "forward-review"
+    },
+    {
+      "stage": 45,
+      "source": "20261127110650_reserve_reschedule_receipt_only.sql",
+      "sha256LF": "a5d2ae44000c04f74e2ab02a0d316922a86229036b3fa4a0bee5870e6e62d9df",
+      "action": "forward-review"
+    },
+    {
+      "stage": 46,
+      "source": "20261128035927_reserve_named_preview_snapshot.sql",
+      "sha256LF": "4fd8b1c461b2cedb447e6a6650d362c5a371090d26e178f76d5055dda00af65a",
+      "action": "forward-review"
+    },
+    {
+      "stage": 47,
+      "source": "20261128073416_reserve_reviewed_operator_creation.sql",
+      "sha256LF": "152fa58cd1cd2cc06f88521d993641bce59ee1d6026ff812ece82636a1a31e3b",
+      "action": "forward-review"
+    },
+    {
+      "stage": 48,
+      "source": "20261128104000_reserve_customer_registration.sql",
+      "sha256LF": "0945204ec83a590766db87a4330b0ef2e29b9a3c5d7c95ba855634e58112aba8",
+      "action": "forward-review"
+    },
+    {
+      "stage": 49,
+      "source": "20261128113500_reserve_customer_contact_management.sql",
+      "sha256LF": "7e9434713c3ebf0e529079f3dff33c379f537626c274fe34b90f0056af17f1b3",
+      "action": "forward-review"
+    },
+    {
+      "stage": 50,
+      "source": "20261202090000_reserve_assisted_booking.sql",
+      "sha256LF": "49d6125e99c4397551f27d3b9a117febdc358b5f5f0ff788975b35b262092dea",
+      "action": "forward-review"
+    },
+    {
+      "stage": 51,
+      "source": "20261202140000_reserve_assisted_capture_management.sql",
+      "sha256LF": "93bf6f6672d40dfff586143b51278e3b8c47c6385fa5c14710e87eb92832a51d",
+      "action": "forward-review"
+    },
+    {
+      "stage": 52,
+      "source": "20261202150858_reserve_booking_admission.sql",
+      "sha256LF": "7eeae4a315623a440d5c9f3d61bee2774277b077cdb2b8232c9d20f788faa16b",
+      "action": "forward-review"
+    },
+    {
+      "stage": 53,
+      "source": "20261204050717_reserve_guest_intake.sql",
+      "sha256LF": "09c5f28018ec76ef527b42c30fa724e2938d579ebce252ef8e9ef55cd5901638",
+      "action": "forward-review"
+    },
+    {
+      "stage": 54,
+      "source": "20261204135308_reserve_reception_decisions.sql",
+      "sha256LF": "43e7c132e4ba15fbce10e500344cdc0e3e620da4ad3b6e2fec566c69de571afc",
+      "action": "forward-review"
+    },
+    {
+      "stage": 55,
+      "source": "20261205031747_reserve_practice_configuration.sql",
+      "sha256LF": "e48d0762befd5dd0c39192a4ede913f45dc3a2d2c526b3fc5ba869fa6153d192",
+      "action": "forward-review"
+    },
+    {
+      "stage": 56,
+      "source": "20261205122542_reserve_operational_review.sql",
+      "sha256LF": "b5bf3dce0d3353b66194991840161a86db353c374d5e49f3ffc4e7e79fa45297",
+      "action": "forward-review"
+    },
+    {
+      "stage": 57,
+      "source": "20261206031848_reserve_scoped_projection.sql",
+      "sha256LF": "a686fc495ff672f2c40e6238307a035bda24464670a700eedbfd73d6aafb9312",
+      "action": "forward-review"
+    },
+    {
+      "stage": 58,
+      "source": "20261206032629_reserve_named_desk_coordination.sql",
+      "sha256LF": "fe2d45962102588db3aaf86f7522951210e1949cb7528746a9b69e629a3c3410",
+      "action": "forward-review"
+    },
+    {
+      "stage": 59,
+      "source": "20261206041730_reserve_operator_choice_scope.sql",
+      "sha256LF": "599310d19b0976b8db99195ad0a74184085a9479da1d685acd26890e8722b6fe",
+      "action": "forward-review"
+    },
+    {
+      "stage": 60,
+      "source": "20261211102752_reserve_staff_dispatch.sql",
+      "sha256LF": "61a721bdc8eb4a09e7fcf48199ff32912a5d4052a27f5c6a076d977a61df561e",
+      "action": "forward-review"
+    }
+  ]
+}

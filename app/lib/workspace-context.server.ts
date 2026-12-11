@@ -15,12 +15,14 @@ export function workspaceRpc(
   body: object = {},
   timeoutMs = 5000,
   correlation?: string,
+  internalHeaders?: Record<string,string>,
 ) {
   return fetch(env.SUPABASE_URL + "/rest/v1/rpc/reserve_" + name, {
     method: "POST",
     redirect: "manual",
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
+      ...internalHeaders,
       ...(correlation ? {"X-Reserve-Request":correlation} : {}),
       apikey: env.SUPABASE_PUBLISHABLE_KEY!,
       Authorization: "Bearer " + token,
