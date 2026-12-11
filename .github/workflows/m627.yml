@@ -49,10 +49,7 @@ jobs:
           git cat-file -e 4fed5e5a253ee04dcdcd9d99f2b0844bede637de^{commit} || git fetch --no-tags origin 4fed5e5a253ee04dcdcd9d99f2b0844bede637de
           stack="$RUNNER_TEMP/reserve-m32"
           echo "STACK=$stack" >> "$GITHUB_ENV"
-          node local/practitioner-schedules/prepare.mjs .tmp/website "$stack" --complete .tmp/arcana
-          node local/workspace/qualification/stage.mjs "$stack" 44
-          node local/workspace/qualification/stage.mjs "$stack" 59
-          cp integration/veni-publishing/supabase/migrations/20261211102752_reserve_staff_dispatch.sql "$stack/supabase/migrations/"
+          node local/workspace/installation/preview.mjs .tmp/website .tmp/arcana --ci
           pnpm exec supabase start --workdir "$stack" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
           pnpm exec supabase migration list --local --workdir "$stack"
           pnpm exec supabase db advisors --local --workdir "$stack" --type security --level error

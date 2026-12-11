@@ -314,6 +314,7 @@ try {
   );
   assert.equal((await write(p.first, z, paused)).status, 403);
   assert.equal((await dispatch(p.first, z)).status, 403);
+  assert.equal((await dispatch(p.first, z, { recovery: true })).status, 200);
   assert.equal((await dispatch(p.first, x, { recovery: true })).status, 200);
   assert.deepEqual(await lookup(p.first, x), original);
   assert.equal(
