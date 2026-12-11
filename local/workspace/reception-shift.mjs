@@ -1,5 +1,9 @@
 // Four elapsed hours on the synthetic morning desk. Only aggregate timing,
 // enrollment and outcome counts leave the browser.
+import {
+  request as accountRequest,
+  signIn,
+} from "../practitioner-schedules/fixture.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
@@ -7,7 +11,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export async function receptionShift({ team, practice, app, login, dir }) {
+export async function receptionShift({
+  team,
+  practice,
+  app,
+  login,
+  dir,
+  restart,
+  smoke,
+}) {
   const start = Date.now(),
     hour = 3600000,
     base = app + "/api/workspace/tenants/" + practice.target + "/";
@@ -33,7 +45,14 @@ export async function receptionShift({ team, practice, app, login, dir }) {
       team[index].request.get(base + "context", {
         headers: { "X-Reserve-Subject": accounts[index].id },
       });
+    const started = Date.now();
     let response = await context();
+    console.log(
+      "Worker context",
+      response.status(),
+      Date.now() - started,
+      response.headers()["server-timing"],
+    );
     if (response.status() === 503) {
       results.contextReadRetries++;
       console.log(
@@ -51,6 +70,7 @@ export async function receptionShift({ team, practice, app, login, dir }) {
     assert.equal((await response.json()).selected.id, practice.target);
   }
   async function request(index, path, input) {
+    const started = Date.now();
     const response = await team[index].evaluate(
       async ({ url, subject, input }) => {
         const r = await globalThis.fetch(url, {
@@ -64,6 +84,12 @@ export async function receptionShift({ team, practice, app, login, dir }) {
         return { status: r.status, data: await r.json() };
       },
       { url: base + path, subject: accounts[index].id, input },
+    );
+    console.log(
+      "Worker",
+      path.split("/").at(-1),
+      response.status,
+      Date.now() - started,
     );
     return response;
   }
@@ -126,6 +152,11 @@ export async function receptionShift({ team, practice, app, login, dir }) {
           attempt: attempt + 1,
         }),
       );
+      assert.equal(
+        result.status,
+        401,
+        "Ambiguous dispatch stays pending. Recovery must be receipt-only.",
+      );
       if (!attempt) results.definitiveRetries++;
     }
     throw Error(
@@ -160,12 +191,12 @@ export async function receptionShift({ team, practice, app, login, dir }) {
     );
     assert.ok(receipt.appointment_id);
     results.bookings++;
-    if (index === 1) {
+    if (index === 1 || smoke) {
       await team[1].context().setOffline(true);
       await assert.rejects(() => post(1, "creation/receipt", input));
       await team[1].context().setOffline(false);
       results.offlineRecoveries++;
-      await team[1].context().close();
+      await restart();
       team[1] = await login(accounts[1]);
       results.restarts++;
     }
@@ -214,6 +245,7 @@ export async function receptionShift({ team, practice, app, login, dir }) {
   for (let index = 0; index < 4; index++) {
     await delay(Math.max(0, start + index * hour - Date.now()));
     await round(index);
+    if (smoke) break;
     // Short active checks and a real idle break before the next hour.
     for (let check = 1; check <= 4; check++) {
       await delay(
@@ -225,9 +257,28 @@ export async function receptionShift({ team, practice, app, login, dir }) {
     results.minutes = Math.round((Date.now() - start) / 60000);
     console.log("Synthetic shift progress", JSON.stringify(results));
   }
-  await delay(Math.max(0, start + 4 * hour - Date.now()));
+  if (!smoke) await delay(Math.max(0, start + 4 * hour - Date.now()));
   for (let i = 0; i < accounts.length; i++) await session(i);
   results.minutes = Math.round((Date.now() - start) / 60000);
+  const token = await signIn(practice.first);
+  const revoked = await accountRequest(
+    "/auth/v1/user/oauth/grants?client_id=" + practice.client.client_id,
+    { method: "DELETE", headers: { Authorization: "Bearer " + token } },
+  );
+  assert.equal(revoked.status, 204);
+  const denied = await team[1].request.get(base + "context", {
+    headers: { "X-Reserve-Subject": practice.first.id },
+  });
+  assert.ok(
+    [401, 403, 404].includes(denied.status()),
+    "withdrawn session must lose access",
+  );
+  results.withdrawalStatus = denied.status();
+  await session(2);
+  if (smoke) {
+    console.log("Short Account control passed", JSON.stringify(results));
+    return;
+  }
   assert.ok(results.minutes >= 240);
   writeFileSync(
     join(dir, "reception-shift.json"),

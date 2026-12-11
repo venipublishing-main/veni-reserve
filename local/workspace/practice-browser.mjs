@@ -33,7 +33,8 @@ import { practiceDay } from "./practice-day.mjs";
 
 const app = workerOrigin,
   preview = process.argv.includes("--preview");
-const shift = process.argv.includes("--shift");
+const smoke = process.argv.includes("--shift-smoke");
+const shift = smoke || process.argv.includes("--shift");
 let practice;
 const preparedPreview =
   !!process.env.RESERVE_ACCOUNT_CHECKOUT &&
@@ -43,7 +44,7 @@ async function setup() {
     const { configurePractice } = await import("./practice-fixture.mjs");
     const f = await configurePractice();
     practice = f;
-    if (["http://127.0.0.1:57021","http://127.0.0.2:57021"].includes(localProvider.origin)) {
+    if (shift || ["http://127.0.0.1:57021","http://127.0.0.2:57021"].includes(localProvider.origin)) {
       const {enrollPractice}=await import("./pilot-enrollment.mjs");
       enrollPractice(f);
     }
@@ -105,7 +106,7 @@ const cookie = (res, name) =>
     .find((s) => s.startsWith(name + "="))
     ?.split(";")[0];
 const spans = [];
-let browser,
+let browser, deskBrowser,
   server,
   accountServer,
   proxy,
@@ -120,7 +121,7 @@ try {
     { flag: "wx", mode: 0o600 },
   );
   created = true;
-  proxy = await startBudgetProxy(localProvider.transportOrigin, true);
+  proxy = shift ? await (await import("./qualification/bridge.mjs")).bridge() : await startBudgetProxy(localProvider.transportOrigin, true);
   server = spawn(
     process.execPath,
     [
@@ -141,6 +142,7 @@ try {
         RESERVE_REQUEST_PROVIDER: localProvider.origin,
         RESERVE_REQUEST_ORIGIN: app,
         RESERVE_TEST_PROXY_PORT: String(proxy.port),
+        RESERVE_SHIFT_BRIDGE: shift ? "1" : "0",
       },
     },
   );
@@ -174,16 +176,22 @@ try {
   const { chromium } = createRequire(resolve(".tmp/edge/package.json"))(
     "playwright-core",
   );
-  browser = await chromium.launch({
+  const launch = () => chromium.launch({
     channel: process.platform === "win32" ? "msedge" : "chromium",
     headless: !preview,
   });
+  browser=await launch();
+  async function restart(){
+    await deskBrowser?.close();
+    deskBrowser=await launch();
+  }
+  if(shift)await restart();
   const website = process.env.RESERVE_ACCOUNT_CHECKOUT;
   if (website) accountServer = await startAccount(website);
   async function login(account, existingPage) {
     const ctx =
       existingPage?.context() ??
-      (await browser.newContext({ viewport: { width: 1280, height: 900 } }));
+      (await (shift && account === reception ? deskBrowser : browser).newContext({ viewport: { width: 1280, height: 900 } }));
     if (website) {
       if (!existingPage)
         await bindAccount(ctx, website, localProvider, client.client_id, app);
@@ -293,7 +301,7 @@ try {
       // The practitioner is off the reception floor after the initial access check.
       await team[3].context().close();
       const {receptionShift}=await import("./reception-shift.mjs");
-      await receptionShift({team,practice,app,login,dir});
+      await receptionShift({team,practice,app,login,dir,restart,smoke});
     }
   } else if (process.argv.includes("--continuity")) {
     assert.ok(
@@ -353,8 +361,10 @@ try {
     resolve(dir, "workspace-timing.json"),
     JSON.stringify(spans, null, 2),
   );
+  if(shift) for(const span of spans) console.log("Worker span",JSON.stringify(span));
   accountServer?.close();
   stopping = true;
+  await deskBrowser?.close();
   await browser?.close();
   server?.kill();
   if (created) unlinkSync(".dev.vars");

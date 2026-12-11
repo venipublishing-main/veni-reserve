@@ -11,7 +11,8 @@ import {
   sql,
   uuid,
 } from "../practitioner-schedules/fixture.mjs";
-export async function configurePractice() {
+export async function configurePractice(roster = 2) {
+  assert.ok([2, 5].includes(roster));
   const client = await registerClient();
   approveClient(client);
   async function user() {
@@ -167,7 +168,7 @@ export async function configurePractice() {
     services.push(service_id);
     await link("SERVICE_LOCATION", null, service_id, location);
   }
-  for (const name of ["Dr Linden", "Dr Reed"]) {
+  for (const name of ["Dr Linden", "Dr Reed", "Dr Rose", "Dr West", "Dr Grey"].slice(0, roster)) {
     const { staff_id } = await manage("save_tenant_staff", {
       staff: null,
       expected: 0,

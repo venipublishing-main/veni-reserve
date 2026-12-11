@@ -47,6 +47,10 @@ export default defineConfig(
           if (!Number.isInteger(port) || port < 1024 || port > 65535)
             throw Error("Missing loopback test proxy");
 
+          if (process.env.RESERVE_SHIFT_BRIDGE === "1" && provider) {
+            const proxy = "http://127.0.0.1:" + port;
+            return connect + `const fetch=(url,init)=>viaLoopback(url.startsWith(${JSON.stringify(provider + "/rest/v1/rpc/reserve_")}) ? url.replace(${JSON.stringify(provider)},${JSON.stringify(proxy)}) : url,init);\n` + code;
+          }
           const path =
             "/rest/v1/rpc/" +
             (provider
