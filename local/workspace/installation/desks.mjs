@@ -131,7 +131,9 @@ export async function rehearse({
   }
   const { target: business, ...ids } = p.ids;
   assert.equal(business, target);
-  const rounds = 10;
+  // At n=10 nearest-rank p95 equals the maximum. Keep the maximum and
+  // collect at least twenty distinct samples per lifecycle class.
+  const rounds = 20;
   for (let wave = 0; wave < rounds; wave++) {
     const selected = await Promise.all(
       [1, 2].map(async (i) => {
@@ -183,8 +185,8 @@ export async function rehearse({
  from reserve_internal.appointments a where a.tenant_id='${target}'`),
   );
   assert.deepEqual(audit, {
-    appointments: 20,
-    revisions: 70,
+    appointments: 2 * rounds,
+    revisions: 7 * rounds,
     gaps: 0,
     overlaps: 0,
   });
@@ -234,7 +236,7 @@ export async function rehearse({
     const state = await p.manage("read_no_show_grace", {});
     assert.equal(state.no_show_grace_minutes, 6 + n);
   }
-  assert.ok(peerPosts >= 60);
+  assert.equal(peerPosts, 6 * rounds);
   await restart();
   team[1] = await login(p.first);
   await viaPeer(team[1]);

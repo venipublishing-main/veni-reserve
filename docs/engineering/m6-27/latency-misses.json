@@ -1,0 +1,213 @@
+{
+  "commit": "a917e4bc9a14e015e6c85c7e536875ae59059cba",
+  "run": 48773911296,
+  "roster5": "Not run after roster 2 missed objective",
+  "outcomes": [
+    {
+      "attempt": 1,
+      "job": 149944744457,
+      "observations": {
+        "roster": 2,
+        "rounds": 10,
+        "receipts": 70,
+        "audit": {
+          "gaps": 0,
+          "overlaps": 0,
+          "revisions": 70,
+          "appointments": 20
+        },
+        "peerPosts": 61,
+        "summary": {
+          "day": {
+            "n": 20,
+            "p95": 237,
+            "max": 238
+          },
+          "review": {
+            "n": 20,
+            "p95": 271,
+            "max": 290
+          },
+          "commit": {
+            "n": 20,
+            "p95": 640,
+            "max": 653
+          },
+          "receipt": {
+            "n": 71,
+            "p95": 372,
+            "max": 481
+          },
+          "commit_verified": {
+            "n": 20,
+            "p95": 769,
+            "max": 882
+          },
+          "confirmation": {
+            "n": 10,
+            "p95": 387,
+            "max": 387
+          },
+          "confirmation_verified": {
+            "n": 10,
+            "p95": 501,
+            "max": 501
+          },
+          "cancel": {
+            "n": 10,
+            "p95": 660,
+            "max": 660
+          },
+          "cancel_verified": {
+            "n": 10,
+            "p95": 1141,
+            "max": 1141
+          },
+          "check-in": {
+            "n": 10,
+            "p95": 356,
+            "max": 356
+          },
+          "check-in_verified": {
+            "n": 10,
+            "p95": 728,
+            "max": 728
+          },
+          "start-service": {
+            "n": 10,
+            "p95": 273,
+            "max": 273
+          },
+          "start-service_verified": {
+            "n": 10,
+            "p95": 688,
+            "max": 688
+          },
+          "complete-service": {
+            "n": 10,
+            "p95": 915,
+            "max": 915
+          },
+          "complete-service_verified": {
+            "n": 10,
+            "p95": 1321,
+            "max": 1321
+          },
+          "contact_visible": {
+            "n": 6,
+            "p95": 381,
+            "max": 381
+          },
+          "manager_save": {
+            "n": 6,
+            "p95": 151,
+            "max": 151
+          }
+        }
+      }
+    },
+    {
+      "attempt": 2,
+      "job": 149947850903,
+      "observations": {
+        "roster": 2,
+        "rounds": 10,
+        "receipts": 70,
+        "audit": {
+          "gaps": 0,
+          "overlaps": 0,
+          "revisions": 70,
+          "appointments": 20
+        },
+        "peerPosts": 61,
+        "summary": {
+          "day": {
+            "n": 20,
+            "p95": 265,
+            "max": 278
+          },
+          "review": {
+            "n": 20,
+            "p95": 240,
+            "max": 255
+          },
+          "commit": {
+            "n": 20,
+            "p95": 734,
+            "max": 740
+          },
+          "receipt": {
+            "n": 71,
+            "p95": 150,
+            "max": 552
+          },
+          "commit_verified": {
+            "n": 20,
+            "p95": 836,
+            "max": 838
+          },
+          "confirmation": {
+            "n": 10,
+            "p95": 461,
+            "max": 461
+          },
+          "confirmation_verified": {
+            "n": 10,
+            "p95": 629,
+            "max": 629
+          },
+          "cancel": {
+            "n": 10,
+            "p95": 409,
+            "max": 409
+          },
+          "cancel_verified": {
+            "n": 10,
+            "p95": 515,
+            "max": 515
+          },
+          "check-in": {
+            "n": 10,
+            "p95": 491,
+            "max": 491
+          },
+          "check-in_verified": {
+            "n": 10,
+            "p95": 1042,
+            "max": 1042
+          },
+          "start-service": {
+            "n": 10,
+            "p95": 295,
+            "max": 295
+          },
+          "start-service_verified": {
+            "n": 10,
+            "p95": 388,
+            "max": 388
+          },
+          "complete-service": {
+            "n": 10,
+            "p95": 232,
+            "max": 232
+          },
+          "complete-service_verified": {
+            "n": 10,
+            "p95": 370,
+            "max": 370
+          },
+          "contact_visible": {
+            "n": 6,
+            "p95": 381,
+            "max": 381
+          },
+          "manager_save": {
+            "n": 6,
+            "p95": 157,
+            "max": 157
+          }
+        }
+      }
+    }
+  ]
+}

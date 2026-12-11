@@ -73,8 +73,11 @@ it("expires while waiting without dispatching", async () => {
   expect(call).toHaveBeenCalledTimes(1);
   expect(tx.outcome()).toBe("not_dispatched");
 });
-it("does not probe a provisional negative while an old writer holds the permit", async () => {
-  const call = vi.fn(async () => Response.json({}, { status: 503 }));
+it("does not expose a provisional negative while an old writer holds the permit", async () => {
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ recorded: false }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }));
   vi.stubGlobal("fetch", call);
   await expect(
     begin().call(env, "jwt", "commit_creation", {
@@ -82,13 +85,46 @@ it("does not probe a provisional negative while an old writer holds the permit",
       receipt_only: true,
     }),
   ).rejects.toThrow();
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(call.mock.calls[1][0]).toMatch(/reserve_desk_dispatch$/);
+});
+it("returns a confirmed original receipt without reserving another seat", async () => {
+  const evidence = { appointment_id: crypto.randomUUID() };
+  const call = vi.fn().mockResolvedValueOnce(Response.json(evidence));
+  vi.stubGlobal("fetch", call);
+  const result = await begin().call(env, "jwt", "commit_creation", {
+    ...body,
+    receipt_only: true,
+  });
+  expect(await result.json()).toEqual(evidence);
   expect(call).toHaveBeenCalledTimes(1);
+  expect(call.mock.calls[0][0]).toMatch(/reserve_commit_creation$/);
+  expect(call.mock.calls[0][1].headers).not.toHaveProperty(
+    "X-Reserve-Installation",
+  );
+});
+it("observes a commit between a provisional negative and successful retirement", async () => {
+  const evidence = { appointment_id: crypto.randomUUID() };
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ recorded: false }))
+    .mockResolvedValueOnce(Response.json({ settled: true }))
+    .mockResolvedValueOnce(Response.json(evidence));
+  vi.stubGlobal("fetch", call);
+  const result = await begin().call(env, "jwt", "confirm_pending_appointment", {
+    ...body,
+    receipt_only: true,
+  });
+  expect(await result.json()).toEqual(evidence);
+  expect(call.mock.calls[0][1].body).toBe(call.mock.calls[2][1].body);
+  expect(call.mock.calls[1][0]).toMatch(/reserve_desk_dispatch$/);
 });
 it("records dispatch loss as uncertainty and reconciles with a new request", async () => {
   const call = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ permit }))
     .mockRejectedValueOnce(Error("transport"))
+    .mockResolvedValueOnce(Response.json({ recorded: false }))
     .mockResolvedValueOnce(Response.json({ settled: true }))
     .mockResolvedValueOnce(Response.json({ recorded: false }));
   vi.stubGlobal("fetch", call);
@@ -99,11 +135,11 @@ it("records dispatch loss as uncertainty and reconciles with a new request", asy
     ...body,
     receipt_only: true,
   });
-  expect(JSON.parse(call.mock.calls[2][1].body)).toMatchObject({
+  expect(JSON.parse(call.mock.calls[3][1].body)).toMatchObject({
     recovery: true,
     operation_key: body.request_key,
   });
-  expect(call.mock.calls[3][1].headers).not.toHaveProperty("X-Reserve-Permit");
+  expect(call.mock.calls[4][1].headers).not.toHaveProperty("X-Reserve-Permit");
 });
 it("rejects missing credentials and pre-exhausted Account budgets", async () => {
   const call = vi.fn();

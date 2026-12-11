@@ -90,17 +90,33 @@ export function deskTransport(
       return result.permit;
     };
     if (recovery) {
-      // A busy writer may still commit. Return a negative receipt only after
-      // retirement succeeds and a separate transaction observes the outcome.
+      const lookup = () =>
+        workspaceRpc(
+          bindings,
+          token,
+          name,
+          body,
+          remaining(deadline),
+          correlation,
+        );
+      // A canonical positive is immutable and already scoped to the original
+      // operator and fingerprint. The route still validates its complete shape.
+      const prior = await lookup();
+      if (!prior.ok) return prior;
+      const evidence = await prior
+        .clone()
+        .json<{ recorded?: boolean; appointment_id?: string }>();
+      if (
+        evidence.recorded !== false &&
+        evidence.appointment_id &&
+        tenantIdPattern.test(evidence.appointment_id)
+      )
+        return prior;
+      if (evidence.recorded !== false) throw Error("Unverified receipt");
+      // Never expose a provisional negative. Retire the matching permit, then
+      // ask a new transaction, which can now see any intervening commit.
       await admission(true);
-      return workspaceRpc(
-        bindings,
-        token,
-        name,
-        body,
-        remaining(deadline),
-        correlation,
-      );
+      return lookup();
     }
     permit ??= await admission(false);
     if (!permit || !tenantIdPattern.test(permit) || signal.aborted)

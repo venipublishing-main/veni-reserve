@@ -56,10 +56,12 @@ jobs:
       - name: Exercise the real PostgreSQL authority and interrupted dispatch
         run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/installation/accept.mjs
       - name: Install Chromium for the disposable Worker
+        id: browser
         run: |
           npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
           .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
       - name: Two practitioners with two named operators
         run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/practice-browser.mjs --installation
       - name: Five practitioners, manager edits and contact correction
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/practice-browser.mjs --installation --five
