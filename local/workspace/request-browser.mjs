@@ -8,7 +8,6 @@ import { resolve, join } from "node:path";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import process from "node:process";
-import { performance } from "node:perf_hooks";
 import {
   newUser,
   sql,
@@ -16,7 +15,7 @@ import {
   ok,
 } from "../practitioner-schedules/fixture.mjs";
 import { keyFile } from "../published-catalogue/fixture.mjs";
-import { startBudgetProxy, delayCommit } from "./budget-proxy.mjs";
+import { startBudgetProxy, delayCommit, assertWorkerDeadline } from "./budget-proxy.mjs";
 
 export async function requestBrowser({
   f,
@@ -193,8 +192,7 @@ export async function requestBrowser({
         r.url().endsWith("/requests/commit"),
       );
       await confirm.click();
-      assert.equal((await response).status(), 503);
-      assert.ok(performance.now() - sample.started >= 4800);
+      assertWorkerDeadline(await response, sample);
       assert.equal(!!sample.committed, device !== "mobile");
       const envelopes = await page.evaluate(() =>
         Object.keys(globalThis.localStorage)

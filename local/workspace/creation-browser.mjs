@@ -1,6 +1,5 @@
 import process from "node:process";
-import { performance } from "node:perf_hooks";
-import { delayCommit } from "./budget-proxy.mjs";
+import { delayCommit, assertWorkerDeadline } from "./budget-proxy.mjs";
 import { admissionBrowser } from "./booking-admission-browser.mjs";
 import { captureBrowser } from "./capture-browser.mjs";
 import assert from "node:assert/strict";
@@ -187,8 +186,7 @@ export async function creationBrowser({
   await button("Confirm booking").click();
   await button("Check booking receipt").waitFor();
   if(pre){
-    assert.equal((await beforeResponse).status(),503);
-    assert.ok(performance.now()-pre.started>=4800 && performance.now()-pre.started<8200,"actual before-commit deadline");
+    assertWorkerDeadline(await beforeResponse,pre);
     assert.equal(count(),1);
   }
   const journal = await page.evaluate(() =>
@@ -215,6 +213,7 @@ export async function creationBrowser({
     },
     { times: 1 },
   );
+  const afterResponse=budget?page.waitForResponse(r=>r.url().endsWith("/creation/commit")):null;
   await button("Retry exact booking").click();
   await page
     .getByText("Booking outcome is unconfirmed.", { exact: false })
@@ -222,7 +221,7 @@ export async function creationBrowser({
   if(post){
     assert.ok(post.committed);
     assert.equal(post.key,pre.key);
-    assert.ok(performance.now()-post.started>=4800 && performance.now()-post.started<8200,"actual lost-response deadline");
+    assertWorkerDeadline(await afterResponse,post);
     assert.equal(count(),2);
     console.log("PASS five-second workspace transport before commit and after durable commit, original key retained");
   }

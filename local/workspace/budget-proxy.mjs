@@ -13,6 +13,19 @@ export function delayCommit(side) {
   armed = sample;
   return sample;
 }
+// The five-second deadline starts before Account and workspace context.
+// Verify both the real browser request and the Worker's end-to-end timer.
+// The proxy must have intercepted this write, but gets only the residual time.
+export function assertWorkerDeadline(response, sample) {
+  assert.equal(response.status(), 503);
+  assert.ok(sample.key && Number.isFinite(sample.started));
+  const timing = response.headers()["server-timing"] ?? "";
+  const worker = Number(/\bworker;dur=([0-9.]+)/.exec(timing)?.[1]);
+  const browser = response.request().timing().responseStart;
+  assert.ok(worker >= 4800 && worker < 6200, "Worker deadline ms " + worker);
+  assert.ok(browser >= 4800 && browser < 8200, "Browser deadline ms " + browser);
+}
+
 export async function startBudgetProxy(
   provider = "http://127.0.0.1:56321",
   decision = false,
