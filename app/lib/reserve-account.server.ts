@@ -2,6 +2,8 @@ import { createReserveOAuth, PRIMARY_PROVIDER, STAGING_ORIGIN, TEST_ORIGIN, TEST
 
 export type AccountBindings = {
   VENI_ENV: string;
+  RESERVE_DESK_TENANT?: string;
+  RESERVE_DESK_CREDENTIAL?: string;
   VENI_ACCOUNT_MODE?: string;
   SUPABASE_URL?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;

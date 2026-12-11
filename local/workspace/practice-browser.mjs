@@ -35,19 +35,23 @@ const app = workerOrigin,
   preview = process.argv.includes("--preview");
 const smoke = process.argv.includes("--shift-smoke");
 const shift = smoke || process.argv.includes("--shift");
-let practice;
+const installation=process.argv.includes("--installation");
+let practice,dispatchBindings;
 const preparedPreview =
   !!process.env.RESERVE_ACCOUNT_CHECKOUT &&
-  (shift || preview || process.argv.includes("--preview-smoke"));
+  (installation || shift || preview || process.argv.includes("--preview-smoke"));
 async function setup() {
   if (preparedPreview) {
     const { configurePractice } = await import("./practice-fixture.mjs");
-    const f = await configurePractice();
+    const f = await configurePractice(installation && process.argv.includes("--five") ? 5 : 2);
     practice = f;
-    if (shift || ["http://127.0.0.1:57021","http://127.0.0.2:57021"].includes(localProvider.origin)) {
+    if (installation){
+      dispatchBindings=(await import("./installation/fixture.mjs")).install(f);
+    }else if (shift || ["http://127.0.0.1:57021","http://127.0.0.2:57021"].includes(localProvider.origin)) {
       const {enrollPractice}=await import("./pilot-enrollment.mjs");
       enrollPractice(f);
     }
+    if(!installation){
     const start_ms = f.day.starts[0],
       args = { ...f.ids, start_ms };
     const offer = await f.call(f.first, "creation_review", args);
@@ -58,6 +62,7 @@ async function setup() {
       receipt_only: false,
     });
     assert.ok(receipt.appointment_id);
+    }
     return {
       client: f.client,
       manager: f.owner,
@@ -91,6 +96,7 @@ const { client, manager, reception, colleague, assigned, owner, tenant } =
 const dir = resolve(".tmp/practice-browser");
 mkdirSync(dir, { recursive: true });
 const vars = {
+  ...dispatchBindings,
   SUPABASE_URL: localProvider.origin,
   SUPABASE_PUBLISHABLE_KEY: localProvider.publishableKey,
   VENI_ACCOUNT_MODE: "shared",
@@ -121,7 +127,7 @@ try {
     { flag: "wx", mode: 0o600 },
   );
   created = true;
-  proxy = shift ? await (await import("./qualification/bridge.mjs")).bridge() : await startBudgetProxy(localProvider.transportOrigin, true);
+  proxy = installation ? undefined : shift ? await (await import("./qualification/bridge.mjs")).bridge() : await startBudgetProxy(localProvider.transportOrigin, true);
   server = spawn(
     process.execPath,
     [
@@ -141,8 +147,9 @@ try {
         ...process.env,
         RESERVE_REQUEST_PROVIDER: localProvider.origin,
         RESERVE_REQUEST_ORIGIN: app,
-        RESERVE_TEST_PROXY_PORT: String(proxy.port),
+        RESERVE_TEST_PROXY_PORT: String(proxy?.port ?? 0),
         RESERVE_SHIFT_BRIDGE: shift ? "1" : "0",
+        RESERVE_DIRECT_WORKER: installation ? "1" : "0",
       },
     },
   );
@@ -295,8 +302,12 @@ try {
       await team[i].locator("main").waitFor();
     }
     console.log(
-      "Prepared manager, two receptionists and assigned practitioner workspaces with a reviewed synthetic appointment",
+      "Prepared manager, two receptionists and assigned practitioner workspaces",
     );
+    if(installation && !preview){
+      const {rehearse}=await import("./installation/desks.mjs");
+      await rehearse({team,practice,app,login});
+    }
     if(shift){
       // The practitioner is off the reception floor after the initial access check.
       await team[3].context().close();

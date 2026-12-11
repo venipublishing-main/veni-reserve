@@ -1,3 +1,4 @@
+import { deskTransport } from "../lib/desk-dispatch.server";
 import { WorkspaceTiming } from "../lib/workspace-timing.server";
 import { practiceConfiguration } from "../lib/practice-configuration.server";
 import { workspaceRequests } from "../lib/reception-requests.server";
@@ -34,10 +35,15 @@ import { tenantWorkspace } from "../lib/tenant-workspace.server";
 
 export async function loader(args: LoaderFunctionArgs) {
   const timing = new WorkspaceTiming();
-  return timing.finish(await handleWorkspace(args, timing));
+  const deadline=Date.now()+5000;
+  const transport=deskTransport(env,deadline,timing.correlation,args.request.signal);
+  const response=timing.finish(await handleWorkspace(args,timing,transport.call,deadline));
+  const outcome=transport.outcome();
+  if(outcome) response.headers.set("X-Reserve-Dispatch",outcome);
+  return response;
 }
-async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: WorkspaceTiming) {
-  const workspaceRpc: typeof providerRpc = (bindings, token, name, body, timeout) => timing.measure("rpc", () => providerRpc(bindings, token, name, body, timeout, timing.correlation));
+async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: WorkspaceTiming, dispatch: typeof providerRpc, deadline: number) {
+  const workspaceRpc: typeof providerRpc = (bindings, token, name, body, timeout) => timing.measure("rpc", () => dispatch(bindings, token, name, body, timeout, timing.correlation));
   const account = reserveAccount(request, env);
   if (!account) return unavailable();
   const url = new URL(request.url);
@@ -61,7 +67,7 @@ async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: 
         ? rejectAccountWrite(request, error(fault.error, fault.status))
         : account.signOut(request);
     }
-    const session = await timing.measure("account", () => account.currentSession(request, true));
+    const session = await timing.measure("account", () => account.currentSession(request, true, deadline));
     if (!session) return error("unauthenticated", 401);
     const fault = workspaceSubjectError(request, session.id);
     if (fault)

@@ -1,0 +1,850 @@
+{
+  "commit": "944401d656f580c29ff61130f92c6ad165085b8a",
+  "regression": {
+    "run": 48706247091,
+    "attempt": 2,
+    "tests": 953,
+    "securityAssertions": 345,
+    "jobs": 6
+  },
+  "qualification": {
+    "run": 48706247132,
+    "job": 149718084437
+  },
+  "comparisons": [
+    {
+      "arm": "v56",
+      "width": 1,
+      "n": 4,
+      "committed": 4,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {},
+      "peak": 1,
+      "gatePeak": 1,
+      "blocked": 0,
+      "observations": 263,
+      "attempt95": 698,
+      "return95": 699,
+      "logical95": 753
+    },
+    {
+      "arm": "v56",
+      "width": 2,
+      "n": 8,
+      "committed": 8,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {
+        "40001": 4
+      },
+      "peak": 2,
+      "gatePeak": 2,
+      "blocked": 1,
+      "observations": 531,
+      "attempt95": 761,
+      "return95": 1440,
+      "logical95": 1492
+    },
+    {
+      "arm": "v56",
+      "width": 10,
+      "n": 40,
+      "committed": 12,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {
+        "40001": 96
+      },
+      "peak": 10,
+      "gatePeak": 10,
+      "blocked": 9,
+      "observations": 996,
+      "attempt95": 1194,
+      "return95": 3173,
+      "logical95": 3241
+    },
+    {
+      "arm": "v57",
+      "width": 1,
+      "n": 4,
+      "committed": 4,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {},
+      "peak": 1,
+      "gatePeak": 1,
+      "blocked": 0,
+      "observations": 233,
+      "attempt95": 587,
+      "return95": 587,
+      "logical95": 642
+    },
+    {
+      "arm": "v57",
+      "width": 2,
+      "n": 8,
+      "committed": 8,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {
+        "40001": 4
+      },
+      "peak": 2,
+      "gatePeak": 2,
+      "blocked": 1,
+      "observations": 479,
+      "attempt95": 690,
+      "return95": 1307,
+      "logical95": 1363
+    },
+    {
+      "arm": "v57",
+      "width": 10,
+      "n": 40,
+      "committed": 12,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {
+        "40001": 96
+      },
+      "peak": 10,
+      "gatePeak": 10,
+      "blocked": 9,
+      "observations": 942,
+      "attempt95": 1084,
+      "return95": 3160,
+      "logical95": 3225
+    },
+    {
+      "arm": "v59",
+      "width": 1,
+      "n": 4,
+      "committed": 4,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {},
+      "peak": 1,
+      "gatePeak": 1,
+      "blocked": 0,
+      "observations": 76,
+      "attempt95": 190,
+      "return95": 190,
+      "logical95": 207
+    },
+    {
+      "arm": "v59",
+      "width": 2,
+      "n": 8,
+      "committed": 8,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {
+        "40001": 4
+      },
+      "peak": 2,
+      "gatePeak": 2,
+      "blocked": 1,
+      "observations": 151,
+      "attempt95": 217,
+      "return95": 406,
+      "logical95": 423
+    },
+    {
+      "arm": "v59",
+      "width": 10,
+      "n": 40,
+      "committed": 12,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {
+        "40001": 96
+      },
+      "peak": 10,
+      "gatePeak": 10,
+      "blocked": 9,
+      "observations": 258,
+      "attempt95": 296,
+      "return95": 839,
+      "logical95": 861
+    },
+    {
+      "arm": "shared",
+      "width": 1,
+      "n": 4,
+      "committed": 4,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {},
+      "peak": 1,
+      "gatePeak": 1,
+      "blocked": 0,
+      "observations": 74,
+      "attempt95": 185,
+      "return95": 185,
+      "logical95": 201
+    },
+    {
+      "arm": "shared",
+      "width": 2,
+      "n": 8,
+      "committed": 8,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {
+        "40001": 4
+      },
+      "peak": 2,
+      "gatePeak": 2,
+      "blocked": 0,
+      "observations": 150,
+      "attempt95": 220,
+      "return95": 432,
+      "logical95": 461
+    },
+    {
+      "arm": "shared",
+      "width": 10,
+      "n": 40,
+      "committed": 13,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {
+        "40001": 95
+      },
+      "peak": 10,
+      "gatePeak": 10,
+      "blocked": 0,
+      "observations": 379,
+      "attempt95": 794,
+      "return95": 1912,
+      "logical95": 1934
+    },
+    {
+      "arm": "guard",
+      "width": 1,
+      "n": 4,
+      "committed": 4,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {},
+      "peak": 1,
+      "gatePeak": 1,
+      "blocked": 0,
+      "observations": 76,
+      "attempt95": 190,
+      "return95": 192,
+      "logical95": 209
+    },
+    {
+      "arm": "guard",
+      "width": 2,
+      "n": 8,
+      "committed": 8,
+      "uncertain": 0,
+      "refused": 0,
+      "errors": {},
+      "peak": 2,
+      "gatePeak": 1,
+      "blocked": 0,
+      "observations": 155,
+      "attempt95": 232,
+      "return95": 411,
+      "logical95": 439
+    },
+    {
+      "arm": "guard",
+      "width": 10,
+      "n": 40,
+      "committed": 16,
+      "uncertain": 0,
+      "refused": 24,
+      "errors": {
+        "tenant_capacity": 24
+      },
+      "peak": 7,
+      "gatePeak": 1,
+      "blocked": 0,
+      "observations": 346,
+      "attempt95": 259,
+      "return95": 907,
+      "logical95": 923
+    }
+  ],
+  "dependencies": [
+    {
+      "mode": "default",
+      "name": "negative",
+      "conflict": false,
+      "plan": "Result",
+      "hits": 0,
+      "reads": 0,
+      "locks": []
+    },
+    {
+      "mode": "default",
+      "name": "occupancy",
+      "conflict": true,
+      "plan": "Index Scan",
+      "index": "appointments_tenant_id_staff_id_occupied_excl",
+      "hits": 25,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "appointments_tenant_id_staff_id_occupied_excl",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "mode": "default",
+      "name": "receipt",
+      "conflict": true,
+      "plan": "Index Scan",
+      "index": "operator_booking_requests_pkey",
+      "hits": 1,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "operator_booking_requests_pkey",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "mode": "default",
+      "name": "membership",
+      "conflict": false,
+      "plan": "Index Scan",
+      "index": "memberships_tenant_user_key",
+      "hits": 2,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "memberships",
+          "relkind": "r",
+          "locktype": "tuple",
+          "page": 0
+        },
+        {
+          "relname": "memberships_tenant_user_key",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "mode": "default",
+      "name": "gate",
+      "conflict": false,
+      "plan": "LockRows",
+      "index": "operator_booking_gates_pkey",
+      "hits": 3,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "operator_booking_gates_pkey",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        },
+        {
+          "relname": "operator_booking_gates",
+          "relkind": "r",
+          "locktype": "tuple",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "mode": "default",
+      "name": "outbox",
+      "conflict": true,
+      "plan": "Index Only Scan",
+      "index": "appointment_outbox_tenant_id_appointment_id_event_type_revi_key",
+      "hits": 1,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "appointment_outbox_tenant_id_appointment_id_event_type_revi_key",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "mode": "default",
+      "name": "positive",
+      "conflict": true,
+      "plan": "Index Scan",
+      "index": "appointments_location_agenda_order",
+      "hits": 2,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "appointments",
+          "relkind": "r",
+          "locktype": "page",
+          "page": 5
+        },
+        {
+          "relname": "appointments_location_agenda_order",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "mode": "prefer_index",
+      "name": "negative",
+      "conflict": false,
+      "plan": "Result",
+      "hits": 0,
+      "reads": 0,
+      "locks": []
+    },
+    {
+      "mode": "prefer_index",
+      "name": "occupancy",
+      "conflict": true,
+      "plan": "Index Scan",
+      "index": "appointments_tenant_id_staff_id_occupied_excl",
+      "hits": 1,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "appointments_tenant_id_staff_id_occupied_excl",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "mode": "prefer_index",
+      "name": "receipt",
+      "conflict": true,
+      "plan": "Index Scan",
+      "index": "operator_booking_requests_pkey",
+      "hits": 1,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "operator_booking_requests_pkey",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "mode": "prefer_index",
+      "name": "membership",
+      "conflict": false,
+      "plan": "Index Scan",
+      "index": "memberships_tenant_user_key",
+      "hits": 2,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "memberships",
+          "relkind": "r",
+          "locktype": "tuple",
+          "page": 0
+        },
+        {
+          "relname": "memberships_tenant_user_key",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "mode": "prefer_index",
+      "name": "gate",
+      "conflict": false,
+      "plan": "LockRows",
+      "index": "operator_booking_gates_pkey",
+      "hits": 3,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "operator_booking_gates_pkey",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        },
+        {
+          "relname": "operator_booking_gates",
+          "relkind": "r",
+          "locktype": "tuple",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "mode": "prefer_index",
+      "name": "outbox",
+      "conflict": true,
+      "plan": "Index Only Scan",
+      "index": "appointment_outbox_tenant_id_appointment_id_event_type_revi_key",
+      "hits": 1,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "appointment_outbox_tenant_id_appointment_id_event_type_revi_key",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "mode": "prefer_index",
+      "name": "positive",
+      "conflict": true,
+      "plan": "Index Scan",
+      "index": "appointments_location_agenda_order",
+      "hits": 2,
+      "reads": 0,
+      "locks": [
+        {
+          "relname": "appointments",
+          "relkind": "r",
+          "locktype": "page",
+          "page": 5
+        },
+        {
+          "relname": "appointments_location_agenda_order",
+          "relkind": "i",
+          "locktype": "page",
+          "page": 1
+        }
+      ]
+    }
+  ],
+  "desks": [
+    {
+      "smoke": false,
+      "count": 2,
+      "active": 2,
+      "rounds": 25,
+      "elapsed": 1500145,
+      "background": 0,
+      "errors": 0,
+      "persisted": 50,
+      "audit": {
+        "outboxGaps": 0,
+        "historyGaps": 0,
+        "overlappingActive": 0,
+        "withoutOriginalKey": 0
+      },
+      "summary": {
+        "workspace_context": {
+          "n": 50,
+          "attempts": 50,
+          "rpc95": 55,
+          "logical95": 55,
+          "max": 56
+        },
+        "creation_day": {
+          "n": 50,
+          "attempts": 50,
+          "rpc95": 136,
+          "logical95": 136,
+          "max": 142
+        },
+        "creation_review": {
+          "n": 50,
+          "attempts": 50,
+          "rpc95": 155,
+          "logical95": 155,
+          "max": 157
+        },
+        "commit_creation": {
+          "n": 50,
+          "attempts": 50,
+          "rpc95": 245,
+          "wait95": 217,
+          "return95": 424,
+          "logical95": 446,
+          "max": 525
+        },
+        "cancel_scheduled_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 101,
+          "wait95": 219,
+          "return95": 322,
+          "logical95": 363,
+          "max": 366
+        },
+        "confirm_pending_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 111,
+          "wait95": 184,
+          "return95": 277,
+          "logical95": 310,
+          "max": 314
+        },
+        "check_in_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 99,
+          "wait95": 57,
+          "return95": 147,
+          "logical95": 173,
+          "max": 178
+        },
+        "start_service_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 100,
+          "wait95": 1,
+          "return95": 102,
+          "logical95": 137,
+          "max": 140
+        },
+        "complete_service_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 106,
+          "wait95": 2,
+          "return95": 107,
+          "logical95": 146,
+          "max": 156
+        },
+        "practice_sources": {
+          "n": 18,
+          "attempts": 18,
+          "rpc95": 130,
+          "logical95": 130,
+          "max": 130
+        }
+      }
+    },
+    {
+      "smoke": false,
+      "count": 5,
+      "active": 5,
+      "rounds": 25,
+      "elapsed": 1500094,
+      "background": 716,
+      "errors": 0,
+      "persisted": 50,
+      "audit": {
+        "outboxGaps": 0,
+        "historyGaps": 0,
+        "overlappingActive": 0,
+        "withoutOriginalKey": 0
+      },
+      "summary": {
+        "workspace_context": {
+          "n": 50,
+          "attempts": 50,
+          "rpc95": 37,
+          "logical95": 37,
+          "max": 38
+        },
+        "creation_day": {
+          "n": 50,
+          "attempts": 50,
+          "rpc95": 127,
+          "logical95": 127,
+          "max": 128
+        },
+        "creation_review": {
+          "n": 50,
+          "attempts": 50,
+          "rpc95": 122,
+          "logical95": 122,
+          "max": 135
+        },
+        "commit_creation": {
+          "n": 50,
+          "attempts": 50,
+          "rpc95": 187,
+          "wait95": 190,
+          "return95": 374,
+          "logical95": 396,
+          "max": 412
+        },
+        "cancel_scheduled_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 81,
+          "wait95": 170,
+          "return95": 243,
+          "logical95": 269,
+          "max": 272
+        },
+        "confirm_pending_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 84,
+          "wait95": 162,
+          "return95": 243,
+          "logical95": 271,
+          "max": 279
+        },
+        "check_in_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 83,
+          "wait95": 55,
+          "return95": 135,
+          "logical95": 157,
+          "max": 182
+        },
+        "start_service_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 78,
+          "wait95": 1,
+          "return95": 79,
+          "logical95": 102,
+          "max": 107
+        },
+        "complete_service_appointment": {
+          "n": 25,
+          "attempts": 25,
+          "rpc95": 77,
+          "wait95": 2,
+          "return95": 78,
+          "logical95": 104,
+          "max": 107
+        },
+        "practice_sources": {
+          "n": 18,
+          "attempts": 18,
+          "rpc95": 129,
+          "logical95": 129,
+          "max": 129
+        }
+      }
+    }
+  ],
+  "originalTen": [
+    {
+      "label": "independent",
+      "size": 10,
+      "width": 10,
+      "samples": 40,
+      "cold_batch_ms": 1496,
+      "max_ms": 1082,
+      "median_ms": 1033,
+      "p95_ms": 1081,
+      "committed": 12,
+      "failures": {
+        "retry_exhausted": 28
+      },
+      "attempts": 108,
+      "serialization_or_deadlock_aborts": 96,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 2.87
+    },
+    {
+      "label": "scarce",
+      "size": 10,
+      "width": 10,
+      "samples": 40,
+      "cold_batch_ms": 6762,
+      "max_ms": 7044,
+      "median_ms": 3653,
+      "p95_ms": 6898,
+      "committed": 4,
+      "failures": {
+        "capacity_conflict": 36
+      },
+      "attempts": 76,
+      "serialization_or_deadlock_aborts": 36,
+      "explicit_timeouts": 0,
+      "commitments_per_second": 0.14
+    }
+  ],
+  "health": {
+    "Original ten-way independent and scarce allocation control": {
+      "n": 13,
+      "maxAuthMs": 34,
+      "maxGatewayMs": 52,
+      "maxDbMs": 47,
+      "maxLocks": 3
+    },
+    "Compare five transaction arms with clean inventory on one host": {
+      "n": 20,
+      "maxAuthMs": 44,
+      "maxGatewayMs": 60,
+      "maxDbMs": 50,
+      "maxLocks": 2
+    },
+    "Ordering, interruptions, original keys and isolation": {
+      "n": 4,
+      "maxAuthMs": 30,
+      "maxGatewayMs": 38,
+      "maxDbMs": 42,
+      "maxLocks": 0
+    },
+    "Browser restart and withdrawal preflight": {
+      "n": 3,
+      "maxAuthMs": 33,
+      "maxGatewayMs": 48,
+      "maxDbMs": 43,
+      "maxLocks": 0
+    },
+    "Isolated synchronized two-desk rehearsal": {
+      "n": 102,
+      "maxAuthMs": 30,
+      "maxGatewayMs": 39,
+      "maxDbMs": 45,
+      "maxLocks": 0
+    },
+    "Five practitioners with simultaneous second-practice searches": {
+      "n": 102,
+      "maxAuthMs": 36,
+      "maxGatewayMs": 46,
+      "maxDbMs": 54,
+      "maxLocks": 0
+    },
+    "Four elapsed hours with interactive Account and receipt checks": {
+      "n": 962,
+      "maxAuthMs": 30,
+      "maxGatewayMs": 44,
+      "maxDbMs": 41,
+      "maxLocks": 0
+    }
+  },
+  "priorFailures": [
+    "Windows availability read deadline at 5010ms",
+    "Windows paired gateway and DB probe failure",
+    "Windows unclassified background search",
+    "Linux 48703191484 preflight transition and uncertain control",
+    "Linux 48704446282 consent landing error",
+    "Regression initial port conflict on 59422"
+  ],
+  "shift": {
+    "minutes": 240,
+    "activeRounds": 4,
+    "explicitSignIns": 3,
+    "bookings": 4,
+    "matchedReceipts": 4,
+    "affected": 4,
+    "cancelled": 4,
+    "configurationChanges": 4,
+    "offlineRecoveries": 1,
+    "restarts": 1,
+    "reconciledAfterError": 0,
+    "definitiveRetries": 0,
+    "contextReadRetries": 0,
+    "projectionReadRetries": 0,
+    "withdrawalStatus": 401
+  }
+}

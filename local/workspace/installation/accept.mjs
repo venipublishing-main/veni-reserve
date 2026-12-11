@@ -1,0 +1,261 @@
+import assert from "node:assert/strict";
+import console from "node:console";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import pg from "pg";
+
+import {
+  request,
+  sql,
+  uuid,
+  rpc,
+  withdrawClient,
+  authorize,
+  signIn,
+} from "../../practitioner-schedules/fixture.mjs";
+import { configurePractice } from "../practice-fixture.mjs";
+import { localDb } from "../qualification/admission.mjs";
+import { install } from "./fixture.mjs";
+const p = await configurePractice();
+const { RESERVE_DESK_CREDENTIAL: secret } = install(p);
+const op = "commit_creation",
+  target = uuid(p.target);
+const route = (token, name, body, headers = {}, signal) =>
+  request("/rest/v1/rpc/reserve_" + name, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token,
+      ...headers,
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+async function offer(account, i, staff = 0) {
+  const selected = {
+    ...p.ids,
+    practitioner: p.staff[staff],
+    start_ms: p.day.starts[i],
+  };
+  const { review } = await p.call(account, "creation_review", selected);
+  return {
+    ...selected,
+    review,
+    request_key: randomUUID(),
+    receipt_only: false,
+  };
+}
+function dispatch(
+  account,
+  cmd,
+  { recovery = false, until = Date.now() + 5000, key = secret, name = op } = {},
+) {
+  return route(
+    account.access,
+    "desk_dispatch",
+    {
+      target,
+      operation_key: cmd.request_key,
+      command_name: name,
+      deadline_ms: until,
+      recovery,
+    },
+    { "X-Reserve-Installation": key },
+  );
+}
+async function admit(user, x, opts) {
+  const res = await dispatch(user, x, opts);
+  const data = await res.json();
+  assert.equal(
+    res.status,
+    200,
+    "Admission " + res.status + " " + data.code + " " + data.message,
+  );
+  return uuid(data.permit);
+}
+function write(account, input, permit, signal) {
+  return route(
+    account.access,
+    op,
+    input,
+    { "X-Reserve-Permit": permit },
+    signal,
+  );
+}
+const lookup = (u, x) => p.call(u, op, { ...x, receipt_only: true });
+const db = new pg.Client(localDb);
+await db.connect();
+async function waitFor(query) {
+  for (let i = 0; i < 150; i++) {
+    await db.query("select pg_stat_clear_snapshot()");
+    const r = await db.query(query);
+    if (r.rows.length) return r.rows[0].pid;
+    await delay(12);
+  }
+  throw Error("Expected in-flight transaction");
+}
+try {
+  assert.equal(
+    sql(
+      "select (not rolcanlogin and not rolsuper and not rolbypassrls and not rolcreaterole and not rolcreatedb) from pg_roles where rolname='reserve_dispatcher'",
+    ),
+    "t",
+  );
+  assert.equal(
+    sql(`select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+ where n.nspname in ('reserve','reserve_internal','auth') and c.relkind in ('r','p') and c.relname not in ('desk_installations','desk_permits')
+ and (has_any_column_privilege('reserve_dispatcher',c.oid,'SELECT,INSERT,UPDATE,REFERENCES') or has_table_privilege('reserve_dispatcher',c.oid,'DELETE,TRUNCATE'))`),
+    "0",
+  );
+  assert.equal(
+    sql(
+      "select has_function_privilege('reserve_dispatcher','public.reserve_commit_creation(uuid,uuid,uuid,bigint,uuid,uuid,uuid,text,boolean)','execute')",
+    ),
+    "f",
+  );
+  const x = await offer(p.first, 0),
+    y = await offer(p.second, 0, 1);
+  assert.equal((await rpc(p.first.access, op, x)).status, 403);
+  for (const user of [p.owner, p.assigned, p.foreign])
+    assert.equal((await dispatch(user, x)).status, 403);
+  assert.equal((await dispatch(p.first, x, { key: "invalid" })).status, 403);
+  assert.equal(
+    (await dispatch(p.first, x, { until: Date.now() - 500 })).status,
+    503,
+  );
+  const first = await admit(p.first, x);
+  assert.equal((await dispatch(p.first, x)).status, 503);
+  assert.equal((await write(p.second, x, first)).status, 403);
+  const alternate = {
+    access: await authorize(p.client, await signIn(p.first)),
+  };
+  assert.equal((await write(alternate, x, first)).status, 403);
+  assert.equal(
+    (await write(p.first, { ...x, request_key: randomUUID() }, first)).status,
+    403,
+  );
+  assert.equal((await dispatch(p.first, x, { recovery: true })).status, 200);
+  assert.equal((await write(p.first, x, first)).status, 403);
+  assert.deepEqual(await lookup(p.first, x), { recorded: false });
+  console.log(
+    "PASS coordinator ACL, direct RPC denial, operator, session, tenant and key isolation, expiry and retirement",
+  );
+  const permit = await admit(p.first, x);
+  await db.query(
+    "begin;select generation from reserve_internal.operator_booking_gates where tenant_id='" +
+      target +
+      "' for update",
+  );
+  const disconnect = new globalThis.AbortController();
+  const inFlight = write(p.first, x, permit, disconnect.signal).catch(
+    () => null,
+  );
+  await waitFor(
+    "select pid from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid)) and query ilike '%reserve_commit_creation%'",
+  );
+  // The authoritative request is genuinely in PostgreSQL. Interrupt the other
+  // in-flight guard connection only, then lose the original caller transport.
+  const guard = dispatch(p.second, y);
+  const waiter = await waitFor(
+    "select pid from pg_stat_activity where pid<>pg_backend_pid() and state='active' and wait_event='PgSleep' and query ilike '%reserve_desk_dispatch%'",
+  );
+  assert.equal(
+    (
+      await db.query(
+        "select pg_terminate_backend(pid) as killed from pg_stat_activity where pid=$1 and query ilike '%reserve_desk_dispatch%' and state='active'",
+        [waiter],
+      )
+    ).rows[0]?.killed,
+    true,
+  );
+  assert.equal((await guard.catch(() => null))?.ok ?? false, false);
+  assert.equal((await dispatch(p.first, x, { recovery: true })).ok, false);
+  disconnect.abort();
+  await db.query("rollback");
+  await inFlight;
+  let settled = false;
+  const limit = Date.now() + 15000; // Three independent recovery windows, never another dispatch.
+  while (Date.now() < limit) {
+    await delay(150);
+    if ((await dispatch(p.first, x, { recovery: true })).status === 200) {
+      settled = true;
+      break;
+    }
+  }
+  assert.ok(
+    settled,
+    "original transaction must terminate before negative lookup",
+  );
+  const after = await lookup(p.first, x);
+  if (after.recorded === false) {
+    // Cancellation at the gateway can abort SQL. The old permit has now
+    // been retired and only the identical intent can be offered again.
+    assert.equal((await write(p.first, x, permit)).status, 403);
+    assert.equal(
+      (await write(p.first, x, await admit(p.first, x))).status,
+      200,
+    );
+  }
+  const original = await lookup(p.first, x);
+  uuid(original.appointment_id);
+  const again = await admit(p.first, x);
+  const replay = await write(p.first, x, again);
+  assert.equal(replay.status, 200);
+  assert.deepEqual(await replay.json(), original);
+  assert.equal((await write(p.first, x, again)).status, 403);
+  console.log(
+    "PASS live guard connection loss, busy receipt fence, caller interruption, restart recovery and duplicate key",
+  );
+  const a = await offer(p.first, 3);
+  const busy = await admit(p.first, a);
+  const other = admit(p.second, y);
+  await delay(50);
+  const tabs = await Promise.all([1, 2, 3, 4].map(() => dispatch(p.first, a)));
+  assert.ok(tabs.every((r) => r.status === 503));
+  assert.equal((await write(p.first, a, busy)).status, 200);
+  const authorized = await other;
+  assert.equal((await write(p.second, y, authorized)).status, 200);
+  // Deliberately discard the committed response. Reconnect solely by receipt.
+  assert.equal((await dispatch(p.second, y, { recovery: true })).status, 200);
+  uuid((await lookup(p.second, y)).appointment_id);
+  const z = await offer(p.first, 6);
+  const stale = await admit(p.first, z);
+  await p.manage("save_dated_exception", {
+    entry: randomUUID(),
+    practitioner: null,
+    location: p.location,
+    on_date: p.date,
+    opens: null,
+    closes: null,
+    expected: 0,
+    cancel: false,
+  });
+  assert.equal((await write(p.first, z, stale)).status, 409);
+  await dispatch(p.first, z, { recovery: true });
+  const paused = await admit(p.first, z);
+  sql(
+    "update reserve_internal.desk_installations set accepting=false where tenant='" +
+      target +
+      "'",
+  );
+  assert.equal((await write(p.first, z, paused)).status, 403);
+  assert.equal((await dispatch(p.first, z)).status, 403);
+  assert.equal((await dispatch(p.first, x, { recovery: true })).status, 200);
+  assert.deepEqual(await lookup(p.first, x), original);
+  assert.equal(
+    sql(
+      "select count(*) from reserve_internal.appointments where tenant_id='" +
+        target +
+        "'",
+    ),
+    "3",
+  );
+  withdrawClient(p.client);
+  assert.equal((await dispatch(p.first, x, { recovery: true })).status, 403);
+  console.log(
+    "PASS four refused same-seat tabs, independent peer, lost response, stale review, rollback receipt, withdrawal",
+  );
+} finally {
+  await db.end();
+  withdrawClient(p.client);
+}

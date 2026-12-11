@@ -43,6 +43,9 @@ export default defineConfig(
               .endsWith("/app/lib/workspace-context.server.ts")
           )
             return;
+          // Direct workerd fetch. No qualification bridge, pg login or request rewriting.
+          if (process.env.RESERVE_DIRECT_WORKER === "1" && provider && origin)
+            return connect + "const fetch=viaLoopback;\n" + code;
           const port = Number(process.env.RESERVE_TEST_PROXY_PORT);
           if (!Number.isInteger(port) || port < 1024 || port > 65535)
             throw Error("Missing loopback test proxy");
