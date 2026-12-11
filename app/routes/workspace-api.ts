@@ -25,7 +25,7 @@ import {
 } from "../lib/product-access.server";
 import {
   resolveWorkspace,
-  workspaceRpc as providerRpc,
+  type workspaceRpc as providerRpc,
 } from "../lib/workspace-context.server";
 import { calendarQuery, projectCalendar } from "../lib/operational-calendar";
 import { historyQuery, projectDetail } from "../lib/appointment-detail";

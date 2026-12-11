@@ -192,13 +192,13 @@ try {
     await deskBrowser?.close();
     deskBrowser=await launch();
   }
-  if(shift)await restart();
+  if(shift || installation)await restart();
   const website = process.env.RESERVE_ACCOUNT_CHECKOUT;
   if (website) accountServer = await startAccount(website);
   async function login(account, existingPage) {
     const ctx =
       existingPage?.context() ??
-      (await (shift && account === reception ? deskBrowser : browser).newContext({ viewport: { width: 1280, height: 900 } }));
+      (await ((shift || installation) && account === reception ? deskBrowser : browser).newContext({ viewport: { width: 1280, height: 900 } }));
     if (website) {
       if (!existingPage)
         await bindAccount(ctx, website, localProvider, client.client_id, app);
@@ -306,7 +306,7 @@ try {
     );
     if(installation && !preview){
       const {rehearse}=await import("./installation/desks.mjs");
-      await rehearse({team,practice,app,login});
+      await rehearse({team,practice,app,login,restart});
     }
     if(shift){
       // The practitioner is off the reception floor after the initial access check.

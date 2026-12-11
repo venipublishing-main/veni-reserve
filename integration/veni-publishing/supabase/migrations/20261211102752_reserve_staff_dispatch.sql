@@ -102,6 +102,8 @@ alter function public.reserve_desk_dispatch(uuid,text,uuid,bigint,boolean) owner
 revoke all on function public.reserve_desk_dispatch(uuid,text,uuid,bigint,boolean) from public,anon,authenticated,service_role;
 grant execute on function public.reserve_desk_dispatch(uuid,text,uuid,bigint,boolean) to authenticated;
 
+-- The lifecycle receipt path validates the existing immutable fingerprint and
+-- returns before this check. Only a miss can reach allocation or mutation.
 -- Permit consumption commits or rolls back with the original writer. An earlier
 -- snapshot cannot use a permit invalidated by a concurrent recovery transaction.
 create function reserve_internal.consume_desk_permit(t uuid,k uuid,cmd text) returns void
@@ -135,7 +137,7 @@ begin
       perform reserve_internal.consume_desk_permit(target,request_key,case when assisted then 'commit_assisted_creation' else 'commit_creation' end);
     end if;$code$),
    ('reserve_internal.change_appointment(uuid,uuid,integer,uuid,text,uuid,uuid,bigint,text,uuid,text)'::regprocedure,
-    'select * into prior from reserve_internal.appointment_mutation_receipts r',
+    'if reserve_internal.permitted_named_desk(target,null,null) is null then',
     $code$perform reserve_internal.consume_desk_permit(target,request_key,case operation
       when 'cancelled' then 'cancel_scheduled_appointment' when 'rescheduled' then 'move_scheduled_appointment'
       when 'confirmation_changed' then 'confirm_pending_appointment'

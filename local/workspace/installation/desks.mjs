@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { sql, uuid } from "../../practitioner-schedules/fixture.mjs";
 
-export async function rehearse({ team, practice: p, app }) {
+export async function rehearse({ team, practice: p, app, login, restart }) {
   const [manager, desk] = team,
     users = [p.owner, p.first, p.second],
     target = uuid(p.target);
@@ -12,7 +12,8 @@ export async function rehearse({ team, practice: p, app }) {
   const samples = {},
     seen = new Set(),
     roster = new Set();
-  let receipts = 0;
+  let receipts = 0,
+    original;
   function sample(op, ms) {
     (samples[op] ??= []).push(Math.round(ms));
   }
@@ -55,6 +56,8 @@ export async function rehearse({ team, practice: p, app }) {
   async function write(i, path, input) {
     const start = performance.now();
     const result = await post(i, path, input, "committed");
+    if (i === 1 && path === "creation/commit" && !original)
+      original = { input, result };
     const receipt = await post(
       i,
       path.replace(/\/commit$/, "") + "/receipt",
@@ -166,11 +169,18 @@ export async function rehearse({ team, practice: p, app }) {
     );
     await button(manager, "Save grace period").click();
     assert.equal((await pending).status(), 200);
-    await button(manager, "Save grace period").waitFor();
+    await manager.getByText("No-show grace saved.", { exact: true }).waitFor();
     sample("manager_save", performance.now() - started);
     const state = await p.manage("read_no_show_grace", {});
     assert.equal(state.no_show_grace_minutes, 6 + n);
   }
+  await restart();
+  team[1] = await login(p.first);
+  const after = await post(1, "creation/receipt", original.input, "recovery");
+  assert.deepEqual(after, original.result);
+  console.log(
+    "PASS fresh browser process, new PKCE session and original creation receipt after lifecycle changes",
+  );
   const summary = {};
   for (const [op, times] of Object.entries(samples)) {
     times.sort((a, b) => a - b);

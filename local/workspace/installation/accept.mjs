@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import process from "node:process";
+import { isolatedPool } from "./pool.mjs";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -17,20 +19,28 @@ import { configurePractice } from "../practice-fixture.mjs";
 import { localDb } from "../qualification/admission.mjs";
 import { install } from "./fixture.mjs";
 const p = await configurePractice();
+const pool =
+  process.env.GITHUB_ACTIONS === "true" ? await isolatedPool() : null;
 const { RESERVE_DESK_CREDENTIAL: secret } = install(p);
 const op = "commit_creation",
   target = uuid(p.target);
-const route = (token, name, body, headers = {}, signal) =>
-  request("/rest/v1/rpc/reserve_" + name, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + token,
-      ...headers,
+const route = (token, name, body, headers = {}, signal, limited = false) =>
+  (limited && pool
+    ? (path, options) =>
+        globalThis.fetch(pool.origin + path, { ...options, redirect: "manual" })
+    : request)(
+    (limited && pool ? "/rpc/reserve_" : "/rest/v1/rpc/reserve_") + name,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+        ...headers,
+      },
+      body: JSON.stringify(body),
+      signal,
     },
-    body: JSON.stringify(body),
-    signal,
-  });
+  );
 async function offer(account, i, staff = 0) {
   const selected = {
     ...p.ids,
@@ -48,7 +58,13 @@ async function offer(account, i, staff = 0) {
 function dispatch(
   account,
   cmd,
-  { recovery = false, until = Date.now() + 5000, key = secret, name = op } = {},
+  {
+    recovery = false,
+    until = Date.now() + 5000,
+    key = secret,
+    name = op,
+    limited = false,
+  } = {},
 ) {
   return route(
     account.access,
@@ -61,6 +77,8 @@ function dispatch(
       recovery,
     },
     { "X-Reserve-Installation": key },
+    undefined,
+    limited,
   );
 }
 async function admit(user, x, opts) {
@@ -140,7 +158,7 @@ try {
   console.log(
     "PASS coordinator ACL, direct RPC denial, operator, session, tenant and key isolation, expiry and retirement",
   );
-  const permit = await admit(p.first, x);
+  const permit = await admit(p.first, x, { limited: true });
   await db.query(
     "begin;select generation from reserve_internal.operator_booking_gates where tenant_id='" +
       target +
@@ -155,10 +173,22 @@ try {
   );
   // The authoritative request is genuinely in PostgreSQL. Interrupt the other
   // in-flight guard connection only, then lose the original caller transport.
-  const guard = dispatch(p.second, y);
+  const guard = dispatch(p.second, y, { limited: true }).catch(() => null);
   const waiter = await waitFor(
     "select pid from pg_stat_activity where pid<>pg_backend_pid() and state='active' and wait_event='PgSleep' and query ilike '%reserve_desk_dispatch%'",
   );
+  if (pool) {
+    const addr = await db.query(
+      "select client_addr=$2::inet as isolated from pg_stat_activity where pid=$1",
+      [waiter, pool.address],
+    );
+    assert.equal(addr.rows[0].isolated, true);
+    const exhausted = await dispatch(p.first, x, { limited: true });
+    assert.equal((await exhausted.json()).code, "PGRST003");
+    console.log(
+      "PASS one-connection PostgREST saturation with bounded acquisition failure",
+    );
+  }
   assert.equal(
     (
       await db.query(
@@ -168,7 +198,7 @@ try {
     ).rows[0]?.killed,
     true,
   );
-  assert.equal((await guard.catch(() => null))?.ok ?? false, false);
+  assert.equal((await guard)?.ok ?? false, false);
   assert.equal((await dispatch(p.first, x, { recovery: true })).ok, false);
   disconnect.abort();
   await db.query("rollback");
@@ -206,6 +236,18 @@ try {
   console.log(
     "PASS live guard connection loss, busy receipt fence, caller interruption, restart recovery and duplicate key",
   );
+  if (pool) {
+    let recovered = false;
+    for (let i = 0; i < 4 && !recovered; i++) {
+      const r = await dispatch(p.first, x, {
+        limited: true,
+        recovery: true,
+      }).catch(() => null);
+      recovered = r?.status === 200;
+      if (!recovered) await delay(300);
+    }
+    assert.ok(recovered, "isolated connection must be replaced");
+  }
   const a = await offer(p.first, 3);
   const busy = await admit(p.first, a);
   const other = admit(p.second, y);
@@ -256,6 +298,7 @@ try {
     "PASS four refused same-seat tabs, independent peer, lost response, stale review, rollback receipt, withdrawal",
   );
 } finally {
+  pool?.close();
   await db.end();
   withdrawClient(p.client);
 }
