@@ -112,7 +112,7 @@ const cookie = (res, name) =>
     .find((s) => s.startsWith(name + "="))
     ?.split(";")[0];
 const spans = [];
-let browser, deskBrowser,
+let browser, deskBrowser, peer,
   server,
   accountServer,
   proxy,
@@ -128,14 +128,15 @@ try {
   );
   created = true;
   proxy = installation ? undefined : shift ? await (await import("./qualification/bridge.mjs")).bridge() : await startBudgetProxy(localProvider.transportOrigin, true);
-  server = spawn(
+  function startWorker(port) {
+  const worker = spawn(
     process.execPath,
     [
       resolve("node_modules/vite/bin/vite.js"),
       "--host",
       "127.0.0.1",
       "--port",
-      new URL(app).port,
+      port,
       "--strictPort",
       "--config",
       "local/workspace/budget.vite.config.ts",
@@ -153,16 +154,19 @@ try {
       },
     },
   );
-  server.stderr.on("data", (chunk) => {
+  worker.stderr.on("data", (chunk) => {
     const text = chunk.toString();
     const code = text.match(
       /ECONNRESET|EPIPE|EADDRINUSE|ERR_[A-Z_]+|FATAL ERROR|out of memory|Assertion failed/i,
     )?.[0];
     if (code) console.error("Local Worker diagnostic", code);
   });
-  server.once("exit", (code, signal) => {
+  worker.once("exit", (code, signal) => {
     if (!stopping) console.log("Local Worker process exit", code, signal);
   });
+  return worker;
+  }
+  server=startWorker(new URL(app).port);
   let ready = false;
   for (let i = 0; i < 360; i++) {
     assert.equal(server.exitCode, null, "Local Worker exited");
@@ -306,7 +310,24 @@ try {
     );
     if(installation && !preview){
       const {rehearse}=await import("./installation/desks.mjs");
-      await rehearse({team,practice,app,login,restart});
+      const port=String(Number(new URL(app).port)+2);
+      const startPeer=async()=>{
+        peer=startWorker(port);
+        for(let i=0;i<180;i++){
+          assert.equal(peer.exitCode,null);
+          if(await globalThis.fetch("http://127.0.0.1:"+port+"/health",{redirect:"manual"}).then(r=>r.ok,()=>false))return;
+          await delay(500);
+        }
+        throw Error("Second Worker unavailable");
+      };
+      await startPeer();
+      await rehearse({team,practice,app,login,port,restart:async()=>{
+        const stopped = new Promise(resolve=>peer.once("exit",resolve));
+        assert.ok(peer.kill());
+        await stopped;
+        await startPeer();
+        await restart();
+      }});
     }
     if(shift){
       // The practitioner is off the reception floor after the initial access check.
@@ -377,6 +398,7 @@ try {
   stopping = true;
   await deskBrowser?.close();
   await browser?.close();
+  peer?.kill();
   server?.kill();
   if (created) unlinkSync(".dev.vars");
   await proxy?.close();

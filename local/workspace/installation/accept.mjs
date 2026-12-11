@@ -142,6 +142,9 @@ try {
     503,
   );
   const first = await admit(p.first, x);
+  const waiting = await dispatch(p.second, y, { until: Date.now() + 300 });
+  assert.equal(waiting.status, 503);
+  assert.equal((await waiting.json()).message, "dispatch_expired");
   assert.equal((await dispatch(p.first, x)).status, 503);
   assert.equal((await write(p.second, x, first)).status, 403);
   const alternate = {
@@ -228,6 +231,35 @@ try {
   }
   const original = await lookup(p.first, x);
   uuid(original.appointment_id);
+  const confirmation = {
+    target,
+    booking: original.appointment_id,
+    expected: 1,
+    request_key: randomUUID(),
+    receipt_only: false,
+  };
+  const confirm = (proof) =>
+    route(p.first.access, "confirm_pending_appointment", confirmation, {
+      "X-Reserve-Permit": proof,
+    });
+  assert.equal((await confirm("absent")).status, 403);
+  const wrongCommand = await admit(p.first, confirmation);
+  assert.equal((await confirm(wrongCommand)).status, 403);
+  assert.equal(
+    (await dispatch(p.first, confirmation, { recovery: true })).status,
+    200,
+  );
+  assert.equal(
+    sql(
+      "select revision from reserve_internal.appointments where id='" +
+        uuid(original.appointment_id) +
+        "'",
+    ),
+    "1",
+  );
+  console.log(
+    "PASS live queued expiry, direct lifecycle denial and wrong-command proof isolation",
+  );
   const again = await admit(p.first, x);
   const replay = await write(p.first, x, again);
   assert.equal(replay.status, 200);
@@ -292,7 +324,14 @@ try {
     ),
     "3",
   );
+  sql(
+    "update reserve_internal.desk_installations set accepting=true where tenant='" +
+      target +
+      "'",
+  );
+  const beforeWithdrawal = await admit(p.first, z);
   withdrawClient(p.client);
+  assert.equal((await write(p.first, z, beforeWithdrawal)).status, 403);
   assert.equal((await dispatch(p.first, x, { recovery: true })).status, 403);
   console.log(
     "PASS four refused same-seat tabs, independent peer, lost response, stale review, rollback receipt, withdrawal",

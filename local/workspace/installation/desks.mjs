@@ -1,14 +1,72 @@
+import { request } from "node:http";
+import { Buffer } from "node:buffer";
+import { URL } from "node:url";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { sql, uuid } from "../../practitioner-schedules/fixture.mjs";
 
-export async function rehearse({ team, practice: p, app, login, restart }) {
+export async function rehearse({
+  team,
+  practice: p,
+  app,
+  login,
+  port,
+  restart,
+}) {
   const [manager, desk] = team,
     users = [p.owner, p.first, p.second],
     target = uuid(p.target);
   const base = app + "/api/workspace/tenants/" + target + "/";
+  // Send one browser's workspace POSTs to a separate workerd process without
+  // changing the signed origin, cookie, body or CSRF headers. No upstream proxy.
+  const viaPeer = async (page) =>
+    page.route(base + "**", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      assert.equal(url.origin, app);
+      assert.equal(url.hostname, "127.0.0.1");
+      assert.equal(req.method(), "POST");
+      const headers = await req.allHeaders();
+      await new Promise((resolve, reject) => {
+        const out = request(
+          {
+            hostname: "127.0.0.1",
+            port,
+            path: url.pathname,
+            method: "POST",
+            headers: {
+              ...headers,
+              host: url.host,
+              "accept-encoding": "identity",
+            },
+          },
+          (res) => {
+            const chunks = [];
+            res.on("data", (chunk) => chunks.push(chunk));
+            res.on("error", reject);
+            res.on("end", () =>
+              route
+                .fulfill({
+                  status: res.statusCode,
+                  body: Buffer.concat(chunks),
+                  headers: {
+                    "content-type": "application/json",
+                    "x-reserve-dispatch":
+                      res.headers["x-reserve-dispatch"] ?? "",
+                    "server-timing": res.headers["server-timing"] ?? "",
+                  },
+                })
+                .then(resolve, reject),
+            );
+          },
+        );
+        out.on("error", reject);
+        out.end(req.postDataBuffer());
+      });
+    });
+  await viaPeer(team[2]);
   const samples = {},
     seen = new Set(),
     roster = new Set();
@@ -176,10 +234,11 @@ export async function rehearse({ team, practice: p, app, login, restart }) {
   }
   await restart();
   team[1] = await login(p.first);
+  await viaPeer(team[1]);
   const after = await post(1, "creation/receipt", original.input, "recovery");
   assert.deepEqual(after, original.result);
   console.log(
-    "PASS fresh browser process, new PKCE session and original creation receipt after lifecycle changes",
+    "PASS independent Worker processes, Worker restart, fresh browser process, new PKCE session and original creation receipt after lifecycle changes",
   );
   const summary = {};
   for (const [op, times] of Object.entries(samples)) {

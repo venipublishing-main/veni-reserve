@@ -39,7 +39,7 @@ export async function loader(args: LoaderFunctionArgs) {
   const transport=deskTransport(env,deadline,timing.correlation,args.request.signal);
   const response=timing.finish(await handleWorkspace(args,timing,transport.call,deadline));
   const outcome=transport.outcome();
-  if(outcome) response.headers.set("X-Reserve-Dispatch",outcome);
+  if(outcome) response.headers.set("X-Reserve-Dispatch",outcome==="committed" && !response.ok ? "uncertain" : outcome);
   return response;
 }
 async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: WorkspaceTiming, dispatch: typeof providerRpc, deadline: number) {
