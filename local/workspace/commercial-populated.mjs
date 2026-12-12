@@ -414,7 +414,7 @@ try {
       assert.equal(facts(), baseline);
     }
     verify();
-    grantChecks?.();
+    grantChecks?.(true);
     console.log(
       "Preserved",
       db("select count(*) from veni_orders.purchase"),

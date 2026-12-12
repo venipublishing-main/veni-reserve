@@ -15,11 +15,12 @@ export function commercialGrants({
 }) {
   assert.equal(customers.length, 2);
   const proof = (v) => createHash("sha256").update(v).digest("hex");
+  const grants = new Map();
   const reviewer = clone + "_review",
     consumer = clone + "_consume";
   db(`create role ${reviewer} nologin;create role ${consumer} nologin;
       grant veni_entitlement_reviewer to ${reviewer};grant veni_entitlement_consumer to ${consumer};
-      insert into veni_entitlement.authority values(${q(book)},'${reviewer}','review'),(${q(book)},'${consumer}','consume')`);
+      insert into veni_entitlement.authority values(${q(book)},'${reviewer}','review'),(${q(book)},'${reviewer}','manage'),(${q(book)},'${consumer}','consume')`);
   db(source("tests/integration/entitlement-probes.sql"));
   db(
     "insert into veni_orders.product values('reserve') on conflict do nothing;insert into veni_orders.capability values('reserve','workspace') on conflict do nothing",
@@ -55,19 +56,30 @@ export function commercialGrants({
     const key =
       db(`set session authorization ${reviewer};select veni_entitlement.review(${q(book)},${q(policy)},${q(payer)},${q(env)},
       '${proof(randomUUID())}','synthetic pilot review')`);
-    q(
-      db(
-        `set session authorization ${consumer};select veni_entitlement.apply_instruction(${q(book)},${q(key)})`,
-      ),
+    const grant = db(
+      `set session authorization ${consumer};select veni_entitlement.apply_instruction(${q(book)},${q(key)})`,
     );
+    grants.set(customer.target, grant);
   }
-  return () => {
+  return (afterUpgrade = false) => {
     for (const user of customers)
       for (const target of customers)
         assert.equal(
           decide(user, target.target),
           user === target ? "ALLOWED" : "DENIED",
         );
+    if (afterUpgrade) {
+      const [withdrawn, continuing] = customers;
+      const revision = db(`set session authorization ${reviewer};
+        select veni_entitlement.change_state(${q(book)},${q(grants.get(withdrawn.target))},0,
+          'revoke',${q(randomUUID())},'Synthetic contract closure','${proof(randomUUID())}')`);
+      assert.equal(revision, "1");
+      assert.equal(decide(withdrawn, withdrawn.target), "DENIED");
+      assert.equal(decide(continuing, continuing.target), "ALLOWED");
+      console.log(
+        "PASS committed Commercial revocation takes effect on the next decision for its business only",
+      );
+    }
     console.log(
       "PASS two independent Commercial pilot instructions, typed environment bindings and owner-scoped decisions",
     );

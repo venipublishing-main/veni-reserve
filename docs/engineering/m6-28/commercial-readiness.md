@@ -23,7 +23,7 @@ The Master Product Ledger identifies Reserve as industry-neutral, multi-tenant b
 
 ## What was provisioned in the rehearsal
 
-The test uses Synthetic Meridian Optics and Synthetic Fern Music School. Each has its own verified local users, Reserve tenant, memberships, catalogue, customers, appointments and receipts. One environment-level client registration and one Worker verifier serve both. Both journeys invoke real local Auth and database operations. The commercial clone preserves each owner session and business identity. The test checks each owner's decision for both business IDs before and after adoption. An existing browser rehearsal starts with prepared workspaces. Neither fixture represents a completely unaided customer journey.
+The test uses Synthetic Meridian Optics and Synthetic Fern Music School. Each has its own verified local users, Reserve tenant, memberships, catalogue, customers, appointments and receipts. One environment-level client registration and one Worker verifier serve both. Both journeys invoke real local Auth and database operations. The commercial clone preserves each owner session and business identity. The test checks each owner's decision for both business IDs before and after adoption. It then revokes one pilot and checks that the next central decision denies that business while the other remains eligible. An existing browser rehearsal starts with prepared workspaces. Neither fixture represents a completely unaided customer journey.
 
 | Action requiring help | Kind and accountable owner | Required change |
 | --- | --- | --- |

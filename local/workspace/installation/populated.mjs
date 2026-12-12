@@ -202,6 +202,16 @@ assert.equal(count(), "60");
 assert.ok(summary() === pre, "existing Reserve rows changed");
 assert.equal(fingerprints(), sibling);
 const updated = catalog();
+// PostgreSQL 17 gives a non-superuser role creator ADMIN only. The migration
+// revokes its separate SET/INHERIT grant before commit. Match the automatic
+// membership by principals and options, while comparing every other grant.
+const creatorGrant =
+  sql(`select 'membership:'||concat(roleid,'/',member,'/',grantor)
+  from pg_auth_members where roleid='reserve_dispatcher'::regrole and member='postgres'::regrole
+  and grantor='supabase_admin'::regrole and admin_option and not inherit_option and not set_option`);
+assert.ok(creatorGrant && Object.hasOwn(updated, creatorGrant));
+assert.ok(!Object.hasOwn(initial, creatorGrant));
+delete updated[creatorGrant];
 const drift = [
   ...new Set([...Object.keys(initial), ...Object.keys(updated)]),
 ].filter((key) => initial[key] !== updated[key]);
@@ -326,6 +336,28 @@ for (const [i, p] of firms.entries()) {
     receipt_only: false,
   };
   const result = await commit("cancel_scheduled_appointment", action);
+  if (i === 0) {
+    await p.manage("save_tenant_location", {
+      location: null,
+      expected: 0,
+      attributes: {
+        name: "Second synthetic site",
+        kind: "PHYSICAL",
+        status: "ACTIVE",
+        description: null,
+        timezone_override: null,
+        public_visible: false,
+        sort_order: 1,
+      },
+    });
+    assert.equal(
+      (await admit(p.first, "commit_creation", randomUUID())).status,
+      403,
+    );
+    console.log(
+      "PASS a second active location closes new desk admission for that business",
+    );
+  }
   sql(
     "update reserve_internal.desk_installations set accepting=false where tenant='" +
       uuid(target) +
