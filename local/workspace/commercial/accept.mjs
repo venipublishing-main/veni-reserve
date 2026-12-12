@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import console from "node:console";
 import process from "node:process";
-import {setTimeout as delay} from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { URL } from "node:url";
 import pg from "pg";
 import { execFileSync } from "node:child_process";
@@ -77,7 +77,9 @@ const policy = uuid(
   platform(
     "insert into veni_entitlement.policy(book,product,capability,version,basis,validity,proof,rule) values('" +
       book +
-      "','reserve','workspace',1,'pilot',tstzrange(now(),now()+interval '" + window + "'),'" +
+      "','reserve','workspace',1,'pilot',tstzrange(now(),now()+interval '" +
+      window +
+      "'),'" +
       proof("disposable") +
       "','synthetic_full_invoice_hold_on_any_adjustment_v1') returning id",
   ),
@@ -150,13 +152,18 @@ const fields = {
   operation: null,
 };
 const setup = (u, t, action, fields2 = {}) =>
-  action === "activate" ? rpc(u.access,"activate_private_workspace",{target:t,operation:fields2.operation??randomUUID()}) : rpc(u.access, "workspace_setup", {
-    target: t,
-    ...fields,
-    action,
-    operation: action === "status" ? null : randomUUID(),
-    ...fields2,
-  });
+  action === "activate"
+    ? rpc(u.access, "activate_private_workspace", {
+        target: t,
+        operation: fields2.operation ?? randomUUID(),
+      })
+    : rpc(u.access, "workspace_setup", {
+        target: t,
+        ...fields,
+        action,
+        operation: action === "status" ? null : randomUUID(),
+        ...fields2,
+      });
 async function officer(duty, action, target) {
   const key = randomUUID(),
     evidence = proof(randomUUID());
@@ -186,6 +193,7 @@ try {
     "Synthetic Fern Music School",
   ].entries()) {
     const ui = await journeyBrowser?.signup();
+    let worker;
     const practice = await configurePractice(2, {
       client,
       name,
@@ -294,7 +302,30 @@ try {
           "configuration",
         );
       },
-      async openReception({ owner, target }) {
+      registerCustomer: ui
+        ? async (profile, request_key) => {
+            const { review } = await worker("creation/register-review", {
+              profile,
+              request_key,
+              after_id: null,
+            });
+            const result = await worker("creation/register", {
+              profile,
+              request_key,
+              review,
+            });
+            assert.deepEqual(
+              await worker("creation/register", {
+                profile,
+                request_key,
+                review,
+              }),
+              result,
+            );
+            return uuid(result.customer_id);
+          }
+        : undefined,
+      async openReception({ owner, target, first }) {
         const { seats } = await ok(await setup(owner, target, "status"));
         assert.equal(seats.length, 2);
         if (ui) {
@@ -313,6 +344,7 @@ try {
           await ui.page
             .getByText("Your staff-only reception is open.")
             .waitFor();
+          worker = await journeyBrowser.operator(first, target);
           await ui.page.screenshot({
             path: ".tmp/m629-reception-" + i + ".png",
           });
@@ -332,6 +364,7 @@ try {
         );
       },
     });
+    practice.worker = worker;
     practices.push(practice);
   }
   const [a, b] = practices;
@@ -371,11 +404,47 @@ try {
   }
   const commit = (p, args, token) =>
     post(p, "commit_creation", args, { "X-Reserve-Permit": token });
+  async function retryConfirmedRollback(p, command, input, key) {
+    for (let i = 0; i < 3; i++) {
+      const r = await post(p, command, input, { "X-Reserve-Permit": key });
+      if (r.ok || i === 2) return ok(r);
+      const error = await r.clone().json();
+      if (!["40001", "40P01"].includes(error.code)) return ok(r);
+      // PostgreSQL has definitively rolled the transaction back. Use the same key
+      // and unconsumed permit, as the product's booking and lifecycle adapters do.
+      const receipt = await p.call(p.first, command, {
+        ...input,
+        receipt_only: true,
+      });
+      if (receipt.recorded !== false) return receipt;
+    }
+  }
   const originals = await Promise.all(
     practices.map(async (p) => {
-      const args = await offer(p, 0),
-        token = await permit(p, args);
-      const result = await ok(await commit(p, args, token));
+      const args = await offer(p, 0);
+      let result;
+      if (p.worker) {
+        const body = { ...args };
+        delete body.target;
+        delete body.receipt_only;
+        await p.worker("creation/commit", body, true);
+        const recovered = await p.worker("creation/receipt", body);
+        assert.ok(
+          recovered.appointment_id,
+          "Original booking recovered after interrupted Worker response",
+        );
+        result = await p.call(p.first, "commit_creation", {
+          ...args,
+          receipt_only: true,
+        });
+        assert.equal(recovered.appointment_id, result.appointment_id);
+      } else
+        result = await retryConfirmedRollback(
+          p,
+          "commit_creation",
+          args,
+          await permit(p, args),
+        );
       const recovered = await p.call(p.first, "commit_creation", {
         ...args,
         receipt_only: true,
@@ -391,10 +460,44 @@ try {
       receipt_only: false,
       ...body,
     };
-    const key = await permit(p, input, command);
-    const receipt = await ok(
-      await post(p, command, input, { "X-Reserve-Permit": key }),
-    );
+    let receipt;
+    if (p.worker) {
+      const action = {
+        move_scheduled_appointment: "reschedule",
+        confirm_pending_appointment: "confirmation",
+        check_in_appointment: "check-in",
+        start_service_appointment: "start-service",
+        complete_service_appointment: "complete-service",
+        cancel_scheduled_appointment: "cancel",
+      }[command];
+      const payload = {
+        request_key: input.request_key,
+        expected: input.expected,
+      };
+      if (action === "cancel") payload.reason = input.reason;
+      if (action === "reschedule")
+        payload.move = {
+          service: input.service,
+          location: input.location,
+          practitioner: input.practitioner,
+          start_ms: input.start_ms,
+          review: input.review,
+        };
+      const path = "appointments/" + input.booking + "/" + action;
+      const recorded = await p.worker(path, payload);
+      assert.deepEqual(await p.worker(path + "/receipt", payload), recorded);
+      receipt = await p.call(p.first, command, {
+        ...input,
+        receipt_only: true,
+      });
+      assert.equal(recorded.revision, receipt.revision);
+    } else
+      receipt = await retryConfirmedRollback(
+        p,
+        command,
+        input,
+        await permit(p, input, command),
+      );
     assert.deepEqual(
       await p.call(p.first, command, { ...input, receipt_only: true }),
       receipt,
@@ -434,7 +537,12 @@ try {
         });
       }
       const input = await offer(p, 8);
-      const another = await ok(await commit(p, input, await permit(p, input)));
+      const another = await retryConfirmedRollback(
+        p,
+        "commit_creation",
+        input,
+        await permit(p, input),
+      );
       await lifecycle(p, "cancel_scheduled_appointment", {
         booking: another.appointment_id,
         expected: 1,
@@ -446,31 +554,76 @@ try {
     token = await permit(a, delayed);
   // Observe the real database lock before letting the officer commit. This is
   // test instrumentation only; neither the applicant nor the Worker holds it.
-  const probe=new pg.Client({host:"127.0.0.1",port:Number(new URL(localProvider.origin).port)+1,database:"postgres",user:"postgres",password:"postgres",connectionTimeoutMillis:4000});
+  const probe = new pg.Client({
+    host: "127.0.0.1",
+    port: Number(new URL(localProvider.origin).port) + 1,
+    database: "postgres",
+    user: "postgres",
+    password: "postgres",
+    connectionTimeoutMillis: 4000,
+  });
   await probe.connect();
   let competing;
   try {
-    await review(connections.review,"suspend",a.target,randomUUID(),proof("contended suspension"),async()=>{
-      competing=commit(a,delayed,token);
-      let waiting=false;
-      for(let n=0;n<100;n++){
-        const {rows}=await probe.query("select exists(select from pg_stat_activity where pid<>pg_backend_pid() and wait_event_type='Lock' and query ilike '%reserve_commit_creation%') waiting");
-        if(rows[0].waiting){waiting=true;break;}
-        await delay(20);
-      }
-      assert.ok(waiting,"booking reached the commercial fence while suspension was uncommitted");
-    });
-    assert.equal((await competing).ok,false);
+    await review(
+      connections.review,
+      "suspend",
+      a.target,
+      randomUUID(),
+      proof("contended suspension"),
+      async () => {
+        competing = commit(a, delayed, token);
+        let waiting = false;
+        for (let n = 0; n < 100; n++) {
+          const { rows } = await probe.query(
+            "select exists(select from pg_stat_activity where pid<>pg_backend_pid() and wait_event_type='Lock' and query ilike '%reserve_commit_creation%') waiting",
+          );
+          if (rows[0].waiting) {
+            waiting = true;
+            break;
+          }
+          await delay(20);
+        }
+        assert.ok(
+          waiting,
+          "booking reached the commercial fence while suspension was uncommitted",
+        );
+      },
+    );
+    assert.equal((await competing).ok, false);
     // Fault injection: hold the real Commercial book mutex past a dispatch's
     // deadline. Recovery of an existing receipt remains independent of the book.
     await probe.query("begin");
-    await probe.query("select pg_advisory_xact_lock(hashtextextended('veni_finance:'||$1::text,0))",[book]);
-    const key=randomUUID(), unavailable=post(b,"desk_dispatch",{target:b.target,command_name:"commit_creation",operation_key:key,deadline_ms:Date.now()+800,recovery:false},{"X-Reserve-Installation":gateway});
-    assert.deepEqual(await b.call(b.first,"commit_creation",{...originals[1].args,receipt_only:true}),originals[1].result);
+    await probe.query(
+      "select pg_advisory_xact_lock(hashtextextended('veni_finance:'||$1::text,0))",
+      [book],
+    );
+    const key = randomUUID(),
+      unavailable = post(
+        b,
+        "desk_dispatch",
+        {
+          target: b.target,
+          command_name: "commit_creation",
+          operation_key: key,
+          deadline_ms: Date.now() + 800,
+          recovery: false,
+        },
+        { "X-Reserve-Installation": gateway },
+      );
+    assert.deepEqual(
+      await b.call(b.first, "commit_creation", {
+        ...originals[1].args,
+        receipt_only: true,
+      }),
+      originals[1].result,
+    );
     await delay(950);
     await probe.query("rollback");
-    assert.equal((await unavailable).ok,false);
-  } finally { await probe.end(); }
+    assert.equal((await unavailable).ok, false);
+  } finally {
+    await probe.end();
+  }
   assert.equal(
     (
       await rpc(a.first.access, "creation_choices", {
@@ -510,31 +663,118 @@ try {
     (await ok(await setup(a.owner, a.target, "status"))).phase,
     "open",
   );
+  const restored = await offer(a, 9);
+  await ok(await commit(a, restored, await permit(a, restored)));
   await officer("review", "revoke", a.target);
   assert.equal(
     (await ok(await setup(a.owner, a.target, "status"))).phase,
     "revoked",
   );
   // A second setup tenant owned by the same person cannot borrow the first grant.
-  const {tenant_id:extra}=await a.call(a.owner,"bootstrap_setup_tenant",{request_key:randomUUID()});
-  const organisations=(await ok(await setup(a.owner,extra,"status"))).accounts;
-  assert.equal(organisations.length,1);
-  const foreign=(await ok(await setup(b.owner,b.target,"status"))).accounts[0];
-  assert.equal((await setup(a.owner,extra,"apply",{label:"Synthetic second business",account_id:foreign.id})).ok,false);
-  assert.equal((await ok(await setup(a.owner,extra,"apply",{label:"Synthetic second business",account_id:organisations[0].id}))).phase,"verification");
-  await officer("verify","verify",extra);
-  assert.equal((await setup(a.owner,extra,"activate")).ok,false);
-  await officer("review","decline",extra);
-  assert.equal((await ok(await setup(a.owner,extra,"resubmit"))).phase,"review");
-  if(measureExpiry){
-    const until=Number(platform("select ceil(extract(epoch from upper(validity))*1000)::bigint from veni_entitlement.policy where id='"+policy+"'"));
-    while(Date.now()<until+50)await delay(Math.min(10000,until+50-Date.now()));
-    const expired=(await ok(await setup(b.owner,b.target,"status"))).phase;
-    assert.equal(expired,"offer_unavailable");
-    await assert.rejects(review(connections.review,"approve",extra,randomUUID(),proof("expired")));
-    assert.equal((await rpc(b.first.access,"creation_choices",{target:b.target,service:null,location:null,after_id:null})).ok,false);
-    assert.deepEqual(await b.call(b.first,"commit_creation",{...originals[1].args,receipt_only:true}),originals[1].result);
-    console.log("PASS real policy expiry denies new work and retains the authorised original receipt.");
+  const { tenant_id: extra } = await a.call(a.owner, "bootstrap_setup_tenant", {
+    request_key: randomUUID(),
+  });
+  const organisations = (await ok(await setup(a.owner, extra, "status")))
+    .accounts;
+  assert.equal(organisations.length, 1);
+  const foreign = (await ok(await setup(b.owner, b.target, "status")))
+    .accounts[0];
+  assert.equal(
+    (
+      await setup(a.owner, extra, "apply", {
+        label: "Synthetic second business",
+        account_id: foreign.id,
+      })
+    ).ok,
+    false,
+  );
+  assert.equal(
+    (
+      await ok(
+        await setup(a.owner, extra, "apply", {
+          label: "Synthetic second business",
+          account_id: organisations[0].id,
+        }),
+      )
+    ).phase,
+    "verification",
+  );
+  await officer("verify", "verify", extra);
+  assert.equal((await setup(a.owner, extra, "activate")).ok, false);
+  await officer("review", "decline", extra);
+  assert.equal(
+    (await ok(await setup(a.owner, extra, "resubmit"))).phase,
+    "review",
+  );
+  const former = { ...b, first: b.second };
+  const prepared = await offer(former, 10),
+    reserved = await permit(former, prepared);
+  const { seats } = await ok(await setup(b.owner, b.target, "status"));
+  const leaving = seats.find((s) => s.label === b.second.credentials.email);
+  await b.manage(
+    "practice_team",
+    b.team("withdraw-member", {
+      member: leaving.id,
+      request_key: randomUUID(),
+    }),
+  );
+  assert.equal((await commit(former, prepared, reserved)).ok, false);
+  assert.equal(
+    (
+      await rpc(former.first.access, "creation_choices", {
+        target: b.target,
+        service: null,
+        location: null,
+        after_id: null,
+      })
+    ).ok,
+    false,
+  );
+  console.log(
+    "PASS withdrawal of a reception membership fences its issued permit and prevents operational reads.",
+  );
+  if (measureExpiry) {
+    const until = Number(
+      platform(
+        "select ceil(extract(epoch from upper(validity))*1000)::bigint from veni_entitlement.policy where id='" +
+          policy +
+          "'",
+      ),
+    );
+    while (Date.now() < until + 50)
+      await delay(Math.min(10000, until + 50 - Date.now()));
+    const expired = (await ok(await setup(b.owner, b.target, "status"))).phase;
+    assert.equal(expired, "offer_unavailable");
+    await assert.rejects(
+      review(
+        connections.review,
+        "approve",
+        extra,
+        randomUUID(),
+        proof("expired"),
+      ),
+    );
+    assert.equal(
+      (
+        await rpc(b.first.access, "creation_choices", {
+          target: b.target,
+          service: null,
+          location: null,
+          after_id: null,
+        })
+      ).ok,
+      false,
+    );
+    assert.deepEqual(
+      await b.call(b.first, "commit_creation", {
+        ...originals[1].args,
+        receipt_only: true,
+      }),
+      originals[1].result,
+    );
+    console.log(
+      "PASS real policy expiry denies new work and retains the authorised original receipt.",
+    );
   }
   assert.equal(sql("select count(*) from veni_orders.purchase"), "0");
   assert.equal(sql("select count(*) from veni_finance.entry"), "0");

@@ -23,7 +23,8 @@ const instructions = {
     "Commercial has suspended workspace access. Your saved records are retained.",
   revoked:
     "Commercial has revoked workspace access. Your saved records are retained.",
-  offer_unavailable: "The pilot offer is unavailable or has expired. Your saved application is retained.",
+  offer_unavailable:
+    "The pilot offer is unavailable or has expired. Your saved application is retained.",
   ineligible:
     "Workspace eligibility has ended or its verified business relationship has changed.",
 } as const;

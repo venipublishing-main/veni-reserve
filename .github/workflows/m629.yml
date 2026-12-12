@@ -84,6 +84,8 @@ jobs:
         with:
           name: synthetic-reception-screenshots
           path: .tmp/m629-reception-*.png
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 3
       - name: Check local security advisors and final ledger
         run: |

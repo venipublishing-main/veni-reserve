@@ -322,6 +322,10 @@ export async function configurePractice(roster = 2, options = {}) {
         telephone: null,
       },
       request_key = randomUUID();
+    if(options.registerCustomer){
+      customers.push(await options.registerCustomer(profile,request_key));
+      continue;
+    }
     const r = await call(first, "review_registration", {
       target,
       request_key,

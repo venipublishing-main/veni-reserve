@@ -121,7 +121,9 @@ begin
    where a.tenant_id=new.tenant for share;
  if not found then return new; end if;
  new.entitled_until:=reserve_internal.pilot_until(new.tenant);
- if new.entitled_until is null or reserve_internal.commercial_decision(new.tenant) is not true then
+ if new.entitled_until is null or not exists(select from reserve_internal.workspace_release r
+   where r.max_open >= (select count(*) from reserve_internal.desk_installations where accepting))
+   or reserve_internal.commercial_decision(new.tenant) is not true then
    raise insufficient_privilege using message='workspace_unavailable';
  end if;
  new.expires_at:=least(new.expires_at,new.entitled_until);
@@ -259,7 +261,9 @@ begin
  from reserve.memberships m join auth.users u on u.id=m.user_id join reserve.membership_roles mr on mr.membership_id=m.id
  join reserve.roles r on r.id=mr.role_id where m.tenant_id=t and m.status='ACTIVE' and r.kind='SYSTEM' and r.code='reception'
  and u.deleted_at is null;
- select i.accepting into opened from reserve_internal.desk_installations i where i.tenant=t;
+ select i.accepting and exists(select from reserve_internal.named_desk_envelopes n where n.tenant_id=i.tenant
+   and (select count(*) from jsonb_array_elements(seats) seat where (seat->>'id')::uuid in(n.first_membership,n.second_membership))=2)
+ into opened from reserve_internal.desk_installations i where i.tenant=t;
  return jsonb_build_object('organisation_name',a.organisation_name,'accounts',orgs,'seats',seats,
  'phase',case when a.tenant_id is null then 'draft' when (select action from reserve_internal.workspace_events where tenant_id=t and action in ('withdraw','resubmit') order by sequence desc limit 1)='withdraw' then case when exists(select from reserve_internal.workspace_events where tenant_id=t and action='consume') then 'closed' else 'withdrawn' end
  when e in ('reject','decline') then 'declined' when e='revoke' then 'revoked' when e='suspend' then 'suspended'
@@ -303,7 +307,7 @@ begin
    elsif action='open' then
      if phase<>'configuration' or reserve_internal.commercial_decision(target) is not true then raise insufficient_privilege; end if;
      select max_open into strict room from reserve_internal.workspace_release for update;
-     if (select count(*) from reserve_internal.desk_installations where accepting)>=room then raise exception using errcode='PT409',message='release_capacity'; end if;
+     if (select count(*) from reserve_internal.desk_installations where accepting and tenant<>target)>=room then raise exception using errcode='PT409',message='release_capacity'; end if;
      if first_seat=second_seat or (select count(*) from jsonb_array_elements(reserve_internal.workspace_status(target)->'seats') s
        where (s->>'id')::uuid in (first_seat,second_seat))<>2 then raise exception using errcode='PT422',message='two_receptionists_required'; end if;
      select count(*) into roster from reserve_internal.staff_members where tenant_id=target and status='ACTIVE';
@@ -358,8 +362,8 @@ revoke all on function reserve_internal.workspace_setup(uuid,text,text,uuid,uuid
 grant execute on function reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid),public.reserve_workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid) to authenticated;
 
 create function reserve_internal.workspace_review_queue()
-returns table(application uuid,organisation text,last_action text) language sql stable security definer set search_path='' as $$
- select a.tenant_id,a.organisation_name,last.action from reserve_internal.workspace_applications a
+returns table(application uuid,organisation text,applicant uuid,selected_payer uuid,last_action text) language sql stable security definer set search_path='' as $$
+ select a.tenant_id,a.organisation_name,a.requested_by,a.selected_account,last.action from reserve_internal.workspace_applications a
  cross join lateral (select e.action from reserve_internal.workspace_events e where e.tenant_id=a.tenant_id order by e.sequence desc limit 1) last
  join reserve_internal.workspace_reviewers r on r.principal=session_user and r.person<>a.requested_by
  where not exists(select from reserve.memberships m join reserve.membership_roles mr on mr.membership_id=m.id

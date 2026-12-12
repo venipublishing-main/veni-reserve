@@ -6,7 +6,14 @@ import console from "node:console";
 
 // Private candidate console. Each connection authenticates as one appointed
 // officer. The applicant never receives these credentials or this endpoint.
-export async function review(connection, action, tenant, originalKey, proof, beforeCommit) {
+export async function review(
+  connection,
+  action,
+  tenant,
+  originalKey,
+  proof,
+  beforeCommit,
+) {
   const endpoint = new URL(connection);
   assert.ok(
     endpoint.protocol === "postgresql:" &&

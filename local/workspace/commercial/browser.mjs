@@ -135,9 +135,12 @@ export async function startJourneyBrowser(client, gateway) {
         .getByRole("link", { name: /Explore Veni Reserve preview/ })
         .click();
       await page
-        .getByRole("link", { name: "Create my business", exact: true }).first()
+        .getByRole("link", { name: "Create my business", exact: true })
+        .first()
         .click();
-      await page.getByRole("link", {name:"Create an account",exact:true}).click();
+      await page
+        .getByRole("link", { name: "Create an account", exact: true })
+        .click();
       const form = page.locator("[data-register-form]");
       const credentials = {
         email: randomUUID() + "@example.invalid",
@@ -176,7 +179,58 @@ export async function startJourneyBrowser(client, gateway) {
       }
       return { owner, createOwnerDraft, page };
     }
-    return { signup, close };
+    async function operator(account, tenant) {
+      const ctx = await browser.newContext();
+      await bindAccount(ctx, website, localProvider, client.client_id, app);
+      const page = await ctx.newPage();
+      await interactiveLogin(page, account, app, localProvider);
+      return async (path, body, loseResponse = false) => {
+        const url = app + "/api/workspace/tenants/" + tenant + "/" + path;
+        if (loseResponse)
+          await page.route(
+            url,
+            async (route) => {
+              const response = await route.fetch();
+              assert.ok(
+                response.ok(),
+                "Worker committed before transport interruption",
+              );
+              await route.abort("failed");
+            },
+            { times: 1 },
+          );
+        const result = await page
+          .evaluate(
+            async ({ url, body, subject }) => {
+              const r = await globalThis.fetch(url, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-Reserve-Subject": subject,
+                },
+                body: JSON.stringify(body),
+              });
+              return { status: r.status, data: await r.json() };
+            },
+            { url, body, subject: account.id },
+          )
+          .catch((error) => {
+            if (loseResponse) return { status: 0, data: null };
+            throw error;
+          });
+        if (loseResponse) {
+          assert.equal(result.status, 0);
+          return null;
+        }
+        assert.equal(
+          result.status,
+          200,
+          path + " " + result.status + " " + (result.data?.error ?? ""),
+        );
+        return result.data;
+      };
+    }
+    return { signup, operator, close };
   } catch (error) {
     await close();
     throw error;

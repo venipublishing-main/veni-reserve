@@ -56,7 +56,13 @@ export async function workspaceActivation(
     body = data;
   } else if (request.method !== "GET")
     return reply({ error: "method_unavailable" }, 405);
-  const response = body.action === "activate" ? await call("activate_private_workspace", {target,operation:body.operation}) : await call("workspace_setup", { ...body, target });
+  const response =
+    body.action === "activate"
+      ? await call("activate_private_workspace", {
+          target,
+          operation: body.operation,
+        })
+      : await call("workspace_setup", { ...body, target });
   if (response.ok) return reply(await response.json());
   const detail = await response
     .json<{ message?: string }>()
