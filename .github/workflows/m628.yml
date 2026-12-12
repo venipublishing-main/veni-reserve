@@ -1,0 +1,78 @@
+name: Populated adoption and commercial preflight
+on:
+  pull_request:
+    branches: [codex/m6-27-production-admission]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reserve-preflight-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  populated-preflight:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false && github.head_ref == 'codex/m6-28-deployment-preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      SUPABASE_EXPERIMENTAL_STACK: "0"
+      WRANGLER_SEND_METRICS: "false"
+      RESERVE_ACCOUNT_CHECKOUT: ${{ github.workspace }}/.tmp/website
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website
+          ref: 6678951395e3fec86b5eaf8103df342cbd1ee57d
+          fetch-depth: 0
+          path: .tmp/website
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website-preview
+          ref: ae1c4929ce8d8aaa954eacfe9b4494bfb2924301
+          path: .tmp/arcana
+          persist-credentials: false
+      - name: Materialize the accepted ledger and rehearse the Website candidate
+        run: |
+          git rev-parse HEAD
+          git cat-file -e 4fed5e5a253ee04dcdcd9d99f2b0844bede637de^{commit} || git fetch --no-tags origin 4fed5e5a253ee04dcdcd9d99f2b0844bede637de
+          stack="$RUNNER_TEMP/reserve-m32"
+          echo "STACK=$stack" >> "$GITHUB_ENV"
+          node local/workspace/installation/preview.mjs .tmp/website .tmp/arcana --ci
+          mkdir -p "$stack/pending"
+          mv "$stack"/supabase/migrations/20261211102752_reserve_staff_dispatch.sql "$stack/pending/"
+          pnpm exec supabase start --workdir "$stack" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
+          pnpm exec supabase migration list --local --workdir "$stack"
+          pnpm exec supabase db advisors --local --workdir "$stack" --type security --level error
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website
+          ref: 13e5a90790a6997bb33ba5e95ac99b63d2582876
+          path: .tmp/commercial
+          persist-credentials: false
+      - name: Rehearse two synthetic customer journeys and populated v59 to v60 adoption
+        run: node local/workspace/installation/populated.mjs "$STACK" .tmp/commercial
+      - name: Verify current authority, admission, interruption and original-key recovery
+        run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/installation/accept.mjs
+      - name: Verify post-upgrade public booking and reception conversion
+        run: node local/workspace/request-acceptance.mjs "$STACK"
+      - name: Rehearse the manager and reception browser journeys on the upgraded database
+        run: |
+          npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
+          .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
+          node local/workspace/qualification/health.mjs "$STACK" local/workspace/practice-browser.mjs --installation --five
+      - name: Check final advisors and ledger
+        run: |
+          pnpm exec supabase db advisors --local --workdir "$STACK" --type security --level error
+          pnpm exec supabase migration list --local --workdir "$STACK"

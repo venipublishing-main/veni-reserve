@@ -121,7 +121,7 @@ try {
   );
   assert.equal(
     sql(`select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
- where n.nspname in ('reserve','reserve_internal','auth') and c.relkind in ('r','p') and c.relname not in ('desk_installations','desk_permits')
+ where n.nspname in ('reserve','reserve_internal','auth') and c.relkind in ('r','p') and c.relname not in ('desk_gateway','desk_installations','desk_permits','desk_retirements')
  and (has_any_column_privilege('reserve_dispatcher',c.oid,'SELECT,INSERT,UPDATE,REFERENCES') or has_table_privilege('reserve_dispatcher',c.oid,'DELETE,TRUNCATE'))`),
     "0",
   );
@@ -131,6 +131,38 @@ try {
     ),
     "f",
   );
+  assert.equal(
+    sql(`select has_schema_privilege('reserve_dispatcher','reserve_internal','CREATE')
+    or has_schema_privilege('reserve_dispatcher','public','CREATE')
+    or exists(select from pg_auth_members where member='reserve_dispatcher'::regrole)`),
+    "f",
+  );
+  // Include sibling schemas and column-level grants. Ordinary database roles
+  // share PUBLIC rights. The dispatcher may add only its coordination authority.
+  assert.equal(
+    sql(`select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname in ('reserve','reserve_internal','auth','performance','performance_internal','arcana','veni_account_entitlements','veni_account_session')
+    and c.relkind in ('r','p','v','m') and not (n.nspname='reserve_internal' and
+      c.relname in ('desk_gateway','desk_installations','desk_permits','desk_retirements'))
+    and has_schema_privilege('reserve_dispatcher',n.oid,'USAGE') and (
+      has_any_column_privilege('reserve_dispatcher',c.oid,'SELECT,INSERT,UPDATE,REFERENCES') or
+      has_table_privilege('reserve_dispatcher',c.oid,'DELETE,TRUNCATE'))`),
+    "0",
+  );
+  const granted =
+    sql(`select n.nspname||'.'||p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname not in ('pg_catalog','information_schema') and has_schema_privilege('reserve_dispatcher',n.oid,'USAGE')
+    and has_function_privilege('reserve_dispatcher',p.oid,'EXECUTE')
+    and not exists(select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      where a.grantee=0 and a.privilege_type='EXECUTE') order by 1`).split(
+      /\r?\n/,
+    );
+  assert.deepEqual(granted, [
+    "public.reserve_desk_dispatch",
+    "reserve_internal.consume_desk_permit",
+    "reserve_internal.desk_subject",
+    "reserve_internal.permitted_named_desk",
+  ]);
   const x = await offer(p.first, 0),
     y = await offer(p.second, 0, 1);
   assert.equal((await rpc(p.first.access, op, x)).status, 403);
@@ -139,6 +171,20 @@ try {
   assert.equal((await dispatch(p.first, x, { key: "invalid" })).status, 403);
   assert.equal(
     (await dispatch(p.first, x, { until: Date.now() - 500 })).status,
+    503,
+  );
+  const delayedDeadline = Date.now() + 4500;
+  assert.equal(
+    (await dispatch(p.first, x, { until: Date.now() + 60_000 })).status,
+    503,
+  );
+  assert.equal(
+    (await dispatch(p.first, x, { recovery: true, until: Date.now() + 900 }))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await dispatch(p.first, x, { until: delayedDeadline })).status,
     503,
   );
   const first = await admit(p.first, x);
@@ -203,6 +249,14 @@ try {
   );
   assert.equal((await guard)?.ok ?? false, false);
   assert.equal((await dispatch(p.first, x, { recovery: true })).ok, false);
+  // Close through the deployment control plane while the admitted writer is
+  // still in PostgreSQL. Its original intent must settle before a retry.
+  sql(
+    "update reserve_internal.desk_installations set accepting=false where tenant='" +
+      target +
+      "'",
+  );
+  assert.equal((await dispatch(p.second, y)).status, 403);
   disconnect.abort();
   await db.query("rollback");
   await inFlight;
@@ -220,6 +274,11 @@ try {
     "original transaction must terminate before negative lookup",
   );
   const after = await lookup(p.first, x);
+  sql(
+    "update reserve_internal.desk_installations set accepting=true where tenant='" +
+      target +
+      "'",
+  );
   if (after.recorded === false) {
     // Cancellation at the gateway can abort SQL. The old permit has now
     // been retired and only the identical intent can be offered again.
@@ -314,7 +373,6 @@ try {
   );
   assert.equal((await write(p.first, z, paused)).status, 403);
   assert.equal((await dispatch(p.first, z)).status, 403);
-  assert.equal((await dispatch(p.first, z, { recovery: true })).status, 200);
   assert.equal((await dispatch(p.first, x, { recovery: true })).status, 200);
   assert.deepEqual(await lookup(p.first, x), original);
   assert.equal(
@@ -330,6 +388,8 @@ try {
       target +
       "'",
   );
+  assert.equal((await write(p.first, z, paused)).status, 403);
+  assert.equal((await dispatch(p.first, z, { recovery: true })).status, 200);
   const beforeWithdrawal = await admit(p.first, z);
   withdrawClient(p.client);
   assert.equal((await write(p.first, z, beforeWithdrawal)).status, 403);

@@ -148,6 +148,18 @@ export function PracticeConfiguration({ tenant }: { tenant: string }) {
   return (
     <section aria-label="Practice scheduling" className="my-6">
       <h2 className="text-xl font-semibold">Practice scheduling</h2>
+      <p>
+        Staff-only booking is qualified for one active location, up to five active
+        practitioners and two named reception operators. Select a practitioner for
+        each appointment.
+      </p>
+      {catalogue && (catalogue.locations.filter((l) => l.status === "ACTIVE").length > 1 ||
+        catalogue.staff.filter((s) => s.status === "ACTIVE").length > 5) && (
+        <p role="status">
+          This business exceeds the qualified staff-only booking limits.
+          Review its active locations and practitioners before opening reception.
+        </p>
+      )}
       <BookingDefaults call={call} />
       <Panel title="Choose practice records">
         {loadError && <p role="alert">{loadError}</p>}

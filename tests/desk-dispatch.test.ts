@@ -158,3 +158,37 @@ it("rejects missing credentials and pre-exhausted Account budgets", async () => 
   ).rejects.toThrow();
   expect(call).not.toHaveBeenCalled();
 });
+
+it("uses a single deployment credential for two independently scoped requests", async () => {
+  const { RESERVE_DESK_TENANT: _legacy, ...shared } = env;
+  expect(_legacy).toBe(target);
+  const call = vi.fn(async (url: string) =>
+    Response.json(
+      url.endsWith("reserve_desk_dispatch")
+        ? { permit }
+        : { appointment_id: crypto.randomUUID() },
+    ),
+  );
+  vi.stubGlobal("fetch", call);
+  const targets = [target, crypto.randomUUID()];
+  for (const tenant of targets) {
+    const tx = deskTransport(
+      shared,
+      Date.now() + 5000,
+      "trace",
+      new AbortController().signal,
+    );
+    await tx.call(shared, "operator", "commit_creation", {
+      ...body,
+      target: tenant,
+    });
+  }
+  expect(call).toHaveBeenCalledTimes(4);
+  for (const [index, tenant] of targets.entries()) {
+    const options = vi.mocked(fetch).mock.calls[index * 2][1]!;
+    expect(JSON.parse(String(options.body)).target).toBe(tenant);
+    expect(options.headers).toMatchObject({
+      "X-Reserve-Installation": env.RESERVE_DESK_CREDENTIAL,
+    });
+  }
+});
