@@ -137,7 +137,7 @@ export async function startJourneyBrowser(client, gateway) {
       await page
         .getByRole("link", { name: "Create my business", exact: true }).first()
         .click();
-      await page.locator("a[href*='register/']").first().click();
+      await page.getByRole("link", {name:"Create an account",exact:true}).click();
       const form = page.locator("[data-register-form]");
       const credentials = {
         email: randomUUID() + "@example.invalid",

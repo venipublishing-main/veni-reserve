@@ -54,7 +54,7 @@ grant select on reserve_internal.workspace_release to veni_entitlement_executor;
 create policy pilot_release_read on reserve_internal.workspace_release for select to veni_entitlement_executor using(true);
 
 -- A signed-off source can be inspected before activation. The accepted
--- decision still runs under READ COMMITTED after provisional activation.
+-- decision runs under READ COMMITTED before opening and issuing any permit.
 create function reserve_internal.pilot_until(t uuid) returns timestamptz
 language sql stable security definer set search_path='' as $$
  select max(upper(p.validity)) from reserve_internal.workspace_release r
@@ -125,6 +125,7 @@ begin
    raise insufficient_privilege using message='workspace_unavailable';
  end if;
  new.expires_at:=least(new.expires_at,new.entitled_until);
+ if new.expires_at<=clock_timestamp() then raise exception using errcode='PT503',message='dispatch_expired'; end if;
  return new;
 end $$;
 revoke all on function reserve_internal.workspace_permit() from public,anon,authenticated,service_role;
@@ -262,6 +263,7 @@ begin
  return jsonb_build_object('organisation_name',a.organisation_name,'accounts',orgs,'seats',seats,
  'phase',case when a.tenant_id is null then 'draft' when (select action from reserve_internal.workspace_events where tenant_id=t and action in ('withdraw','resubmit') order by sequence desc limit 1)='withdraw' then case when exists(select from reserve_internal.workspace_events where tenant_id=t and action='consume') then 'closed' else 'withdrawn' end
  when e in ('reject','decline') then 'declined' when e='revoke' then 'revoked' when e='suspend' then 'suspended'
+ when not exists(select from reserve_internal.workspace_release rel join veni_entitlement.policy p on p.id=rel.policy and p.validity @> clock_timestamp()) then 'offer_unavailable'
  when not exists(select from veni_billing.environment where reserve_business=t and active) then 'verification'
  when e='approve' then 'consumption' when not approved and exists(select from reserve_internal.workspace_events where tenant_id=t and action='consume') then 'ineligible'
  when not approved then 'review' when tenant_state='SETUP' then 'eligible' when opened then 'open' else 'configuration' end);
@@ -316,7 +318,7 @@ begin
          lateral jsonb_array_elements(h.week) d where jsonb_array_length(d)>0))
        or exists(select from reserve_internal.services s where s.tenant_id=target and s.status='ACTIVE' and not exists(
          select from reserve_internal.staff_members p
-         join reserve_internal.eligibility_links a on a.tenant_id=p.tenant_id and a.staff_id=p.id and a.service_id=s.id and a.kind='STAFF_SERVICE' and a.enabled
+         join reserve_internal.eligibility_links ss on ss.tenant_id=p.tenant_id and ss.staff_id=p.id and ss.service_id=s.id and ss.kind='STAFF_SERVICE' and ss.enabled
          join reserve_internal.eligibility_links b on b.tenant_id=p.tenant_id and b.staff_id=p.id and b.location_id=location and b.kind='STAFF_LOCATION' and b.enabled
          join reserve_internal.eligibility_links c on c.tenant_id=p.tenant_id and c.service_id=s.id and c.location_id=location and c.kind='SERVICE_LOCATION' and c.enabled
          where p.tenant_id=target and p.status='ACTIVE'))

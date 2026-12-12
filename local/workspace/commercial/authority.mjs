@@ -6,7 +6,7 @@ import console from "node:console";
 
 // Private candidate console. Each connection authenticates as one appointed
 // officer. The applicant never receives these credentials or this endpoint.
-export async function review(connection, action, tenant, originalKey, proof) {
+export async function review(connection, action, tenant, originalKey, proof, beforeCommit) {
   const endpoint = new URL(connection);
   assert.ok(
     endpoint.protocol === "postgresql:" &&
@@ -26,10 +26,13 @@ export async function review(connection, action, tenant, originalKey, proof) {
           "select * from reserve_internal.workspace_review_queue()",
         )
       ).rows;
+    await client.query("begin");
     const r = await client.query(
       "select reserve_internal.workspace_review($1,$2,$3,$4) receipt",
       [tenant, action, originalKey, proof],
     );
+    if (beforeCommit) await beforeCommit();
+    await client.query("commit");
     return r.rows[0].receipt;
   } finally {
     await client.end();

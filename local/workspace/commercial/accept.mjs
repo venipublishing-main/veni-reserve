@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import console from "node:console";
 import process from "node:process";
+import {setTimeout as delay} from "node:timers/promises";
 import { URL } from "node:url";
+import pg from "pg";
 import { execFileSync } from "node:child_process";
 import {
   approveClient,
@@ -69,11 +71,13 @@ function platform(statement) {
     { input: statement, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
   ).trim();
 }
+const measureExpiry = process.argv.includes("--expiry");
+const window = measureExpiry ? "5 minutes" : "1 hour";
 const policy = uuid(
   platform(
     "insert into veni_entitlement.policy(book,product,capability,version,basis,validity,proof,rule) values('" +
       book +
-      "','reserve','workspace',1,'pilot',tstzrange(now(),now()+interval '1 hour'),'" +
+      "','reserve','workspace',1,'pilot',tstzrange(now(),now()+interval '" + window + "'),'" +
       proof("disposable") +
       "','synthetic_full_invoice_hold_on_any_adjustment_v1') returning id",
   ),
@@ -440,8 +444,33 @@ try {
   );
   const delayed = await offer(a, 6),
     token = await permit(a, delayed);
-  await officer("review", "suspend", a.target);
-  assert.equal((await commit(a, delayed, token)).ok, false);
+  // Observe the real database lock before letting the officer commit. This is
+  // test instrumentation only; neither the applicant nor the Worker holds it.
+  const probe=new pg.Client({host:"127.0.0.1",port:Number(new URL(localProvider.origin).port)+1,database:"postgres",user:"postgres",password:"postgres",connectionTimeoutMillis:4000});
+  await probe.connect();
+  let competing;
+  try {
+    await review(connections.review,"suspend",a.target,randomUUID(),proof("contended suspension"),async()=>{
+      competing=commit(a,delayed,token);
+      let waiting=false;
+      for(let n=0;n<100;n++){
+        const {rows}=await probe.query("select exists(select from pg_stat_activity where pid<>pg_backend_pid() and wait_event_type='Lock' and query ilike '%reserve_commit_creation%') waiting");
+        if(rows[0].waiting){waiting=true;break;}
+        await delay(20);
+      }
+      assert.ok(waiting,"booking reached the commercial fence while suspension was uncommitted");
+    });
+    assert.equal((await competing).ok,false);
+    // Fault injection: hold the real Commercial book mutex past a dispatch's
+    // deadline. Recovery of an existing receipt remains independent of the book.
+    await probe.query("begin");
+    await probe.query("select pg_advisory_xact_lock(hashtextextended('veni_finance:'||$1::text,0))",[book]);
+    const key=randomUUID(), unavailable=post(b,"desk_dispatch",{target:b.target,command_name:"commit_creation",operation_key:key,deadline_ms:Date.now()+800,recovery:false},{"X-Reserve-Installation":gateway});
+    assert.deepEqual(await b.call(b.first,"commit_creation",{...originals[1].args,receipt_only:true}),originals[1].result);
+    await delay(950);
+    await probe.query("rollback");
+    assert.equal((await unavailable).ok,false);
+  } finally { await probe.end(); }
   assert.equal(
     (
       await rpc(a.first.access, "creation_choices", {
@@ -486,6 +515,27 @@ try {
     (await ok(await setup(a.owner, a.target, "status"))).phase,
     "revoked",
   );
+  // A second setup tenant owned by the same person cannot borrow the first grant.
+  const {tenant_id:extra}=await a.call(a.owner,"bootstrap_setup_tenant",{request_key:randomUUID()});
+  const organisations=(await ok(await setup(a.owner,extra,"status"))).accounts;
+  assert.equal(organisations.length,1);
+  const foreign=(await ok(await setup(b.owner,b.target,"status"))).accounts[0];
+  assert.equal((await setup(a.owner,extra,"apply",{label:"Synthetic second business",account_id:foreign.id})).ok,false);
+  assert.equal((await ok(await setup(a.owner,extra,"apply",{label:"Synthetic second business",account_id:organisations[0].id}))).phase,"verification");
+  await officer("verify","verify",extra);
+  assert.equal((await setup(a.owner,extra,"activate")).ok,false);
+  await officer("review","decline",extra);
+  assert.equal((await ok(await setup(a.owner,extra,"resubmit"))).phase,"review");
+  if(measureExpiry){
+    const until=Number(platform("select ceil(extract(epoch from upper(validity))*1000)::bigint from veni_entitlement.policy where id='"+policy+"'"));
+    while(Date.now()<until+50)await delay(Math.min(10000,until+50-Date.now()));
+    const expired=(await ok(await setup(b.owner,b.target,"status"))).phase;
+    assert.equal(expired,"offer_unavailable");
+    await assert.rejects(review(connections.review,"approve",extra,randomUUID(),proof("expired")));
+    assert.equal((await rpc(b.first.access,"creation_choices",{target:b.target,service:null,location:null,after_id:null})).ok,false);
+    assert.deepEqual(await b.call(b.first,"commit_creation",{...originals[1].args,receipt_only:true}),originals[1].result);
+    console.log("PASS real policy expiry denies new work and retains the authorised original receipt.");
+  }
   assert.equal(sql("select count(*) from veni_orders.purchase"), "0");
   assert.equal(sql("select count(*) from veni_finance.entry"), "0");
   console.log(
