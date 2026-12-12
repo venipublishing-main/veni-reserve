@@ -121,7 +121,11 @@ begin
    where a.tenant_id=new.tenant for share;
  if not found then return new; end if;
  new.entitled_until:=reserve_internal.pilot_until(new.tenant);
- if new.entitled_until is null or not exists(select from reserve_internal.workspace_release r
+ if new.entitled_until is null or not exists(select from reserve_internal.named_desk_envelopes n where n.tenant_id=new.tenant and
+   (select count(distinct m.id) from reserve.memberships m join reserve.membership_roles mr on mr.membership_id=m.id
+    join reserve.roles role on role.id=mr.role_id and role.kind='SYSTEM' and role.code='reception'
+    where m.id in(n.first_membership,n.second_membership) and m.tenant_id=n.tenant_id and m.status='ACTIVE')=2)
+   or not exists(select from reserve_internal.workspace_release r
    where r.max_open >= (select count(*) from reserve_internal.desk_installations where accepting))
    or reserve_internal.commercial_decision(new.tenant) is not true then
    raise insufficient_privilege using message='workspace_unavailable';
@@ -415,17 +419,32 @@ declare f record; body text;
 begin
  for f in select p.oid,p.prosrc,p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
  where n.nspname='public' and p.proname=any(array[
- 'reserve_today_agenda','reserve_calendar_page','reserve_appointment_detail','reserve_operator_appointment',
+ 'reserve_read_appointment_occupancy','reserve_request_decision','reserve_today_agenda','reserve_calendar_page','reserve_appointment_detail','reserve_operator_appointment',
  'reserve_creation_choices','reserve_creation_day','reserve_creation_review','reserve_creation_customers','reserve_creation_requirements',
  'reserve_appointment_move_day','reserve_move_practitioners','reserve_named_move_day',
  'reserve_customer_profile','reserve_search_customer_profiles','reserve_review_contacts','reserve_correct_contacts',
  'reserve_review_registration','reserve_register_customer','reserve_request_queue','reserve_request_detail'])
  loop
    if f.prosrc !~* '^\s*select\s+reserve_internal\.' or f.prosrc ~* '\swhere\s' then raise exception 'Unexpected query contract: %',f.proname; end if;
-   body:=rtrim(btrim(f.prosrc),';')||' where reserve_internal.operational_workspace($1)';
+   body:=rtrim(btrim(f.prosrc),';')||case when f.proname='reserve_request_decision'
+     then ' where case when $7=''receipt'' then true else reserve_internal.operational_workspace($1) end'
+     else ' where reserve_internal.operational_workspace($1)' end;
    execute replace(pg_get_functiondef(f.oid),'$function$'||f.prosrc||'$function$','$function$'||body||'$function$');
  end loop;
 end $guard$;
+
+create function reserve_internal.retire_commercial_generation() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ -- The v60 installation trigger rotates its UUID on update. A dispatcher
+ -- already waiting for this desk must present the generation it first observed.
+ update reserve_internal.desk_installations set accepting=accepting where tenant=new.tenant_id;
+ delete from reserve_internal.desk_permits where tenant=new.tenant_id and commercial_generation is not null;
+ return null;
+end $$;
+revoke all on function reserve_internal.retire_commercial_generation() from public,anon,authenticated,service_role;
+create trigger retire_commercial_generation after update of generation on reserve_internal.workspace_applications
+ for each row when (new.generation<>old.generation) execute function reserve_internal.retire_commercial_generation();
 
 revoke create on schema reserve_internal from veni_entitlement_executor,veni_entitlement_adapter;
 revoke veni_entitlement_executor,veni_entitlement_adapter from postgres;

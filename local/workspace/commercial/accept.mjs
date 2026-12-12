@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import console from "node:console";
 import process from "node:process";
+import {writeFileSync} from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { URL } from "node:url";
 import pg from "pg";
@@ -94,11 +95,12 @@ const roles = {
   review: "veni_entitlement_reviewer",
   consume: "veni_entitlement_consumer",
 };
-const connections = {};
+const connections = {}, appointed={}, attestations=[];
 for (const [duty, group] of Object.entries(roles)) {
   const person = await newUser(),
     password = randomBytes(32).toString("hex"),
     principal = "m629_" + duty;
+  appointed[duty]=person;
   sql(
     "create role " +
       principal +
@@ -165,8 +167,13 @@ const setup = (u, t, action, fields2 = {}) =>
         ...fields2,
       });
 async function officer(duty, action, target) {
-  const key = randomUUID(),
-    evidence = proof(randomUUID());
+  const key=randomUUID();
+  const queued=(await review(connections[duty],"list")).find(item=>item.application===target);
+  assert.ok(queued,"Independent officer can identify the submitted business");
+  const attestation={reference:key,decision:"VR-M629-SYNTH-001",officer:appointed[duty].id,duty,action,application:target,applicant:uuid(queued.applicant),organisation:queued.organisation,payer:queued.selected_payer};
+  assert.notEqual(attestation.officer,attestation.applicant);
+  attestations.push(attestation);
+  const evidence=proof(JSON.stringify(attestation));
   const receipt = await review(
     connections[duty],
     action,
@@ -404,20 +411,26 @@ try {
   }
   const commit = (p, args, token) =>
     post(p, "commit_creation", args, { "X-Reserve-Permit": token });
-  async function retryConfirmedRollback(p, command, input, key) {
-    for (let i = 0; i < 3; i++) {
-      const r = await post(p, command, input, { "X-Reserve-Permit": key });
-      if (r.ok || i === 2) return ok(r);
-      const error = await r.clone().json();
-      if (!["40001", "40P01"].includes(error.code)) return ok(r);
-      // PostgreSQL has definitively rolled the transaction back. Use the same key
-      // and unconsumed permit, as the product's booking and lifecycle adapters do.
-      const receipt = await p.call(p.first, command, {
-        ...input,
-        receipt_only: true,
-      });
-      if (receipt.recorded !== false) return receipt;
+  async function retryConfirmedRollback(p,command,input,key){
+    for(let request=0;request<2;request++){
+      for(let attempt=0;attempt<3;attempt++){
+        const r=await post(p,command,input,{"X-Reserve-Permit":key});
+        if(r.ok)return ok(r);
+        const failure=await r.clone().json();
+        if(!["40001","40P01"].includes(failure.code))return ok(r);
+        const receipt=await p.call(p.first,command,{...input,receipt_only:true});
+        if(receipt.recorded!==false)return receipt;
+        if(attempt<2)await delay(20*(attempt+1));
+      }
+      if(request===1)break;
+      // The first request has exhausted the existing three-attempt policy.
+      // Use the supported settlement protocol before resubmitting the exact intent.
+      await ok(await post(p,"desk_dispatch",{target:p.target,command_name:command,operation_key:input.request_key,deadline_ms:Date.now()+4500,recovery:true},{"X-Reserve-Installation":gateway}));
+      const settled=await p.call(p.first,command,{...input,receipt_only:true});
+      if(settled.recorded!==false)return settled;
+      key=await permit(p,input,command);
     }
+    throw Error("Original-key submission exhausted after verified settlement: "+command);
   }
   const originals = await Promise.all(
     practices.map(async (p) => {
@@ -776,6 +789,17 @@ try {
       "PASS real policy expiry denies new work and retains the authorised original receipt.",
     );
   }
+  const self=appointed.verify;
+  self.access=await authorize(client,await signIn(self));
+  const selfDraft=await ok(await rpc(self.access,"bootstrap_setup_tenant",{request_key:randomUUID()}));
+  await ok(await setup(self,selfDraft.tenant_id,"apply",{label:"Synthetic conflict-of-interest case"}));
+  await assert.rejects(review(connections.verify,"verify",selfDraft.tenant_id,randomUUID(),proof("self mandate")));
+  const events=JSON.parse(platform("select jsonb_agg(jsonb_build_object('business',tenant_id,'action',action,'actor',actor,'key',evidence,'proof',proof) order by sequence) from reserve_internal.workspace_events"));
+  writeFileSync(".tmp/m629-evidence.json",JSON.stringify({decision:"VR-M629-SYNTH-001",pilot:policy,book,supplier,
+    platform:["Register one local OAuth client","Approve the client","Create synthetic supplier","Open synthetic finance book","Register one shared gateway verifier","Register Reserve workspace capability","Approve finite synthetic policy","Configure two platform places",...Object.keys(roles).flatMap(d=>["Register synthetic "+d+" Account","Provision individual "+d+" login","Appoint "+d+" duty"]), "Grant book review, management and consumption to separate principals"],
+    officers:Object.fromEntries(Object.entries(appointed).map(([d,o])=>[d,o.id])),attestations,events,
+    measured:practices.map(p=>({tenant:p.target,owner:p.owner.id,technicalProvisioning:0,receipt:originals[practices.indexOf(p)].result.appointment_id})),
+    instrumentation:["Read-only database assertions","Hold and release the Commercial book mutex","Observe a writer waiting on uncommitted suspension"]},null,2));
   assert.equal(sql("select count(*) from veni_orders.purchase"), "0");
   assert.equal(sql("select count(*) from veni_finance.entry"), "0");
   console.log(

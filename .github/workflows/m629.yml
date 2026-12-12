@@ -87,6 +87,13 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-officer-evidence-${{ matrix.lane }}
+          path: .tmp/m629-evidence.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
       - name: Check local security advisors and final ledger
         run: |
           pnpm exec supabase db advisors --local --workdir "$STACK" --type security --level error --fail-on error
