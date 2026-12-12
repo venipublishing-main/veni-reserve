@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {randomUUID,randomBytes,createHash} from "node:crypto";
 import console from "node:console";
 import {URL} from "node:url";
+import {execFileSync} from "node:child_process";
 import {approveClient,authorize,localProvider,newUser,ok,registerClient,request,rpc,signIn,sql,uuid} from "../../practitioner-schedules/fixture.mjs";
 import {configurePractice} from "../practice-fixture.mjs";
 import {review} from "./authority.mjs";
@@ -14,7 +15,13 @@ const supplier=uuid(sql("insert into veni_billing.supplier(legal_name,jurisdicti
 const book=uuid(sql("insert into veni_finance.book(supplier,currency,policy) values('"+supplier+"','ZAR','synthetic_accrual_v1') returning id"));
 const gateway=randomBytes(32).toString("hex");
 sql("insert into reserve_internal.desk_gateway(verifier) values(decode('"+proof(gateway)+"','hex'));insert into veni_orders.product values('reserve') on conflict do nothing;insert into veni_orders.capability values('reserve','workspace') on conflict do nothing");
-const policy=uuid(sql("insert into veni_entitlement.policy(book,product,capability,version,basis,validity,proof,rule) values('"+book+"','reserve','workspace',1,'pilot',tstzrange(now(),now()+interval '1 hour'),'"+proof("disposable")+"','synthetic_full_invoice_hold_on_any_adjustment_v1') returning id"));
+// Only the platform bootstrap uses the local cluster custodian. Its credential
+// is never passed to an applicant, reviewer, consumer or Worker.
+function platform(statement) {
+  const project=localProvider.origin.endsWith(":62921")?"reserve_m629_local":"reserve_m32_local";
+  return execFileSync("docker",["exec","-i","supabase_db_"+project,"psql","-XAtq","-v","ON_ERROR_STOP=1","-U","supabase_admin","-d","postgres"],{input:statement,encoding:"utf8",stdio:["pipe","pipe","pipe"]}).trim();
+}
+const policy=uuid(platform("insert into veni_entitlement.policy(book,product,capability,version,basis,validity,proof,rule) values('"+book+"','reserve','workspace',1,'pilot',tstzrange(now(),now()+interval '1 hour'),'"+proof("disposable")+"','synthetic_full_invoice_hold_on_any_adjustment_v1') returning id"));
 sql("insert into reserve_internal.workspace_release(policy,max_open) values('"+policy+"',2)");
 const roles={verify:"veni_mandate_verifier",review:"veni_entitlement_reviewer",consume:"veni_entitlement_consumer"};
 const connections={};
@@ -22,7 +29,7 @@ for (const [duty,group] of Object.entries(roles)){
   const person=await newUser(), password=randomBytes(32).toString("hex"), principal="m629_"+duty;
   sql("create role "+principal+" login password '"+password+"';grant "+group+" to "+principal+";insert into reserve_internal.workspace_reviewers values('"+principal+"','"+uuid(person.id)+"','"+duty+"')");
   const duties=duty==="review"?["review","manage"]:duty==="consume"?["consume"]:[];
-  for(const right of duties)sql("insert into veni_entitlement.authority values('"+book+"','"+principal+"','"+right+"')");
+  for(const right of duties)platform("insert into veni_entitlement.authority values('"+book+"','"+principal+"','"+right+"')");
   connections[duty]="postgresql://"+principal+":"+password+"@127.0.0.1:"+(Number(new URL(localProvider.origin).port)+1)+"/postgres";
 }
 console.log("Platform bootstrap complete before customer signup: one gateway, client, supplier, book, finite pilot policy, two places and three independent officers.");

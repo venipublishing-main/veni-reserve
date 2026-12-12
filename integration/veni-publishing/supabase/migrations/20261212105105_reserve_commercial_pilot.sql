@@ -37,8 +37,17 @@ create trigger immutable_event before update or delete or truncate on reserve_in
  for each statement execute function veni_billing.immutable_history();
 
 grant veni_entitlement_executor,veni_entitlement_adapter to postgres;
+-- The private migration-owner routines read the configured offer and call
+-- canonical instructions. The officers' book and duty checks use session_user.
+grant usage on schema veni_entitlement to postgres;
+grant select on veni_entitlement.policy,veni_entitlement.lifecycle,veni_entitlement.entitlement_grant to postgres;
+grant execute on function veni_entitlement.review(uuid,uuid,uuid,uuid,text,text),
+ veni_entitlement.apply_instruction(uuid,uuid),veni_entitlement.change_state(uuid,uuid,integer,text,uuid,text,text) to postgres;
 grant create on schema reserve_internal to veni_entitlement_executor,veni_entitlement_adapter;
 grant usage on schema reserve_internal to veni_entitlement_adapter;
+grant usage on schema veni_account_entitlements to veni_entitlement_executor;
+grant select on veni_account_entitlements.reserve_businesses to veni_entitlement_executor;
+create policy workspace_verified_binding on veni_account_entitlements.reserve_businesses for select to veni_entitlement_executor using(true);
 grant select on reserve_internal.workspace_release to veni_entitlement_executor;
 create policy pilot_release_read on reserve_internal.workspace_release for select to veni_entitlement_executor using(true);
 
@@ -49,7 +58,8 @@ language sql stable security definer set search_path='' as $$
  select max(upper(p.validity)) from reserve_internal.workspace_release r
  join veni_entitlement.policy p on p.id=r.policy and p.product='reserve' and p.capability='workspace' and p.basis='pilot'
  join veni_entitlement.entitlement_grant g on g.policy=p.id
- where (g.scope).reserve_business=t and g.instruction is not null and g.purchase is null
+ where exists(select from veni_account_entitlements.reserve_businesses ab where ab.business_id=t and ab.organization_id=(g.scope).organisation)
+ and (g.scope).reserve_business=t and g.instruction is not null and g.purchase is null
  and p.validity @> clock_timestamp() and veni_entitlement.current_scope(g.scope,p.product,p.capability)
  and coalesce((select l.action from veni_entitlement.lifecycle l where l.grant_id=g.id
    order by l.revision desc limit 1),'resume')='resume'
@@ -119,11 +129,15 @@ declare revision bigint;
 begin
  select a.generation into revision from reserve_internal.workspace_applications a where a.tenant_id=t for share;
  if not found then return; end if;
- if reserve_internal.pilot_until(t) is null or not exists(select from reserve_internal.desk_permits p
+ if not exists(select from reserve_internal.named_desk_envelopes e join reserve_internal.desk_installations i on i.tenant=e.tenant_id
+   where e.tenant_id=t and i.accepting and reserve_internal.permitted_named_desk(t,e.location_id,'NAMED')) or reserve_internal.pilot_until(t) is null or not exists(select from reserve_internal.desk_permits p
    where p.tenant=t and p.actor=reserve_internal.authenticated_session_user() and p.intent=k and p.command=cmd
    and p.commercial_generation=revision and p.entitled_until>clock_timestamp()
    and p.proof::text=current_setting('request.headers',true)::jsonb->>'x-reserve-permit') then
    raise insufficient_privilege using message='workspace_unavailable'; end if;
+ insert into reserve_internal.workspace_consumptions(transaction_id,tenant,actor,intent,expires_at)
+ select pg_current_xact_id(),p.tenant,p.actor,p.intent,p.entitled_until from reserve_internal.desk_permits p
+ where p.tenant=t and p.intent=k and p.command=cmd and p.commercial_generation=revision;
 end $$;
 revoke all on function reserve_internal.workspace_write_guard(uuid,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function reserve_internal.workspace_write_guard(uuid,uuid,text) to reserve_dispatcher;
@@ -238,7 +252,7 @@ begin
  and u.deleted_at is null;
  select i.accepting into opened from reserve_internal.desk_installations i where i.tenant=t;
  return jsonb_build_object('organisation_name',a.organisation_name,'accounts',orgs,'seats',seats,
- 'phase',case when a.tenant_id is null then 'draft' when (select action from reserve_internal.workspace_events where tenant_id=t and action in ('withdraw','resubmit') order by sequence desc limit 1)='withdraw' then 'withdrawn'
+ 'phase',case when a.tenant_id is null then 'draft' when (select action from reserve_internal.workspace_events where tenant_id=t and action in ('withdraw','resubmit') order by sequence desc limit 1)='withdraw' then case when exists(select from reserve_internal.workspace_events where tenant_id=t and action='consume') then 'closed' else 'withdrawn' end
  when e in ('reject','decline') then 'declined' when e='revoke' then 'revoked' when e='suspend' then 'suspended'
  when not exists(select from veni_billing.environment where reserve_business=t and active) then 'verification'
  when e='approve' then 'consumption' when not approved and exists(select from reserve_internal.workspace_events where tenant_id=t and action='consume') then 'ineligible'
@@ -285,7 +299,8 @@ begin
      if roster not between 1 and 5 or (select count(*) from reserve_internal.locations where tenant_id=target and status='ACTIVE')<>1 then
        raise exception using errcode='PT422',message='operating_limits'; end if;
      select id into strict location from reserve_internal.locations where tenant_id=target and status='ACTIVE';
-     if not exists(select from reserve_internal.services where tenant_id=target and status='ACTIVE')
+     if not exists(select from (select default_mode,suspended from reserve_internal.booking_admission_changes where tenant_id=target order by revision desc limit 1) b where b.default_mode='STAFF_ONLY' and b.suspended)
+       or not exists(select from reserve_internal.services where tenant_id=target and status='ACTIVE')
        or exists(select from reserve_internal.staff_members s where tenant_id=target and status='ACTIVE' and not exists(select from reserve_internal.operator_booking_policies p where p.tenant_id=target and p.staff_id=s.id))
        or exists(select from reserve_internal.staff_members p where p.tenant_id=target and p.status='ACTIVE' and not exists(
          select from (select week from reserve_internal.practitioner_schedule_revisions h where h.tenant_id=target and h.staff_id=p.id order by revision desc limit 1) h,
@@ -334,6 +349,59 @@ returns table(application uuid,organisation text,last_action text) language sql 
 $$;
 revoke all on function reserve_internal.workspace_review_queue() from public,anon,authenticated,service_role;
 grant execute on function reserve_internal.workspace_review_queue() to veni_mandate_verifier,veni_entitlement_reviewer,veni_entitlement_consumer;
+
+-- Permit consumption, including the expiry bound, is associated with the actual
+-- writing transaction. Earlier public and operator writers have no way to add it.
+create table reserve_internal.workspace_consumptions (
+ transaction_id xid8 not null, tenant uuid not null references reserve_internal.workspace_applications,
+ actor uuid not null, intent uuid not null, expires_at timestamptz not null,
+ primary key(transaction_id,tenant,intent)
+);
+alter table reserve_internal.workspace_consumptions enable row level security;
+revoke all on reserve_internal.workspace_consumptions from public,anon,authenticated,service_role;
+create trigger immutable_consumption before update or delete or truncate on reserve_internal.workspace_consumptions
+ for each statement execute function reserve_internal.reject_mutation();
+create function reserve_internal.enforce_workspace_appointment() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if exists(select from reserve_internal.workspace_applications where tenant_id=new.tenant_id)
+ and not exists(select from reserve_internal.workspace_consumptions c where c.tenant=new.tenant_id
+ and c.transaction_id=pg_current_xact_id() and c.actor=reserve_internal.authenticated_session_user() and c.expires_at>clock_timestamp())
+ then raise insufficient_privilege using message='workspace_unavailable'; end if;
+ return null;
+end $$;
+revoke all on function reserve_internal.enforce_workspace_appointment() from public,anon,authenticated,service_role;
+create constraint trigger workspace_appointment after insert or update on reserve_internal.appointments deferrable initially deferred
+ for each row execute function reserve_internal.enforce_workspace_appointment();
+
+create function reserve_internal.operational_workspace(t uuid) returns boolean language plpgsql stable security definer set search_path='' as $$
+begin
+ if exists(select from reserve_internal.workspace_applications where tenant_id=t) and
+ (reserve_internal.authenticated_session_user() is null or reserve_internal.current_membership_id(t) is null
+ or not exists(select from reserve_internal.desk_installations where tenant=t and accepting) or reserve_internal.pilot_until(t) is null)
+ then raise insufficient_privilege using message='workspace_unavailable'; end if;
+ return true;
+end $$;
+revoke all on function reserve_internal.operational_workspace(uuid) from public,anon,authenticated,service_role;
+grant execute on function reserve_internal.operational_workspace(uuid) to authenticated;
+-- Keep the installed permissions, argument defaults, volatility and isolation of
+-- each PostgREST entry. Receipt-only and onboarding/configuration APIs retain
+-- their respective current identity, fingerprint and ownership contracts.
+do $guard$
+declare f record; body text;
+begin
+ for f in select p.oid,p.prosrc,p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='public' and p.proname=any(array[
+ 'reserve_today_agenda','reserve_calendar_page','reserve_appointment_detail','reserve_operator_appointment',
+ 'reserve_creation_choices','reserve_creation_day','reserve_creation_review','reserve_creation_customers','reserve_creation_requirements',
+ 'reserve_appointment_move_day','reserve_move_practitioners','reserve_named_move_day',
+ 'reserve_customer_profile','reserve_search_customer_profiles','reserve_review_contacts','reserve_correct_contacts',
+ 'reserve_review_registration','reserve_register_customer','reserve_request_queue','reserve_request_detail'])
+ loop
+   if f.prosrc !~* '^\s*select\s+reserve_internal\.' or f.prosrc ~* '\swhere\s' then raise exception 'Unexpected query contract: %',f.proname; end if;
+   body:=rtrim(btrim(f.prosrc),';')||' where reserve_internal.operational_workspace($1)';
+   execute replace(pg_get_functiondef(f.oid),'$function$'||f.prosrc||'$function$','$function$'||body||'$function$');
+ end loop;
+end $guard$;
 
 revoke create on schema reserve_internal from veni_entitlement_executor,veni_entitlement_adapter;
 revoke veni_entitlement_executor,veni_entitlement_adapter from postgres;

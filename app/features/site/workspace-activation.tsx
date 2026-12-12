@@ -11,6 +11,7 @@ const instructions = {
   configuration: "Configure your location, services, practitioners, hours and capacity requirements. Invite two reception employees, then select them below.",
   open: "Your staff-only reception is open.",
   declined: "Your application was declined. You can request a new review.",
+  closed: "You closed this workspace. Original booking receipts remain available to authorised staff. Contact Commercial to review future access.",
   withdrawn: "You withdrew this application. Reception is closed.",
   suspended: "Commercial has suspended workspace access. Your saved records are retained.",
   revoked: "Commercial has revoked workspace access. Your saved records are retained.",
@@ -76,7 +77,7 @@ export function WorkspaceActivation({ tenant }: { tenant: string }) {
         <label>Second reception employee <select value={second} onChange={e=>setSecond(e.target.value)}><option value="">Select an employee</option>{options(status.seats.filter(s=>s.id!==first))}</select></label>
         <button disabled={!first||!second||first===second} onClick={()=>void submit("open")}>Open staff-only reception</button></>}
       {status?.phase==="open" && <a href={workspacePath(tenant,"today")}>Open today’s agenda</a>}
-      {status && !["draft","withdrawn","revoked","declined"].includes(status.phase) && <button onClick={()=>void submit("withdraw")}>Withdraw application and close reception</button>}
+      {status && !["draft","closed","withdrawn","revoked","declined"].includes(status.phase) && <button onClick={()=>void submit("withdraw")}>Withdraw application and close reception</button>}
       {status && ["withdrawn","declined"].includes(status.phase) && <button onClick={()=>void submit("resubmit")}>Request another review</button>}
       <button onClick={()=>void refresh().catch(()=>setMessage("Status could not be verified. Try again."))}>Refresh setup status</button>
     </fieldset>{message&&<p role="alert">{message}</p>}</section>;
