@@ -23,7 +23,7 @@ create table reserve_internal.workspace_events (
   sequence bigint generated always as identity primary key,
   tenant_id uuid not null references reserve_internal.workspace_applications,
   action text not null, actor text not null, evidence uuid not null,
-  proof text not null, result uuid, at timestamptz not null default clock_timestamp(),
+  proof text not null, result uuid, binding_verification uuid, at timestamptz not null default clock_timestamp(),
   unique(tenant_id,evidence)
 );
 alter table reserve_internal.workspace_applications add column generation bigint not null default 0;
@@ -212,23 +212,38 @@ begin
  if step in ('verify','reject') then
    if last_step is not null and last_step<>'resubmit' then raise exception 'Application already reviewed'; end if;
    if step='verify' then
-     if exists(select from veni_billing.environment e where e.reserve_business=target) then raise exception 'Existing binding requires review'; end if;
-     if a.selected_account is null then
-       org:=gen_random_uuid();
-       insert into veni_account_entitlements.organizations values(org);
-       payer:=veni_billing.open_organisation(book_supplier,org,a.requested_by,reference);
+     select rb.organization_id into org from veni_account_entitlements.reserve_businesses rb where rb.business_id=target for share;
+     if exists(select from veni_billing.environment e where e.reserve_business=target) then
+       select e.id,e.verification into strict outcome,mandate from veni_billing.environment e
+       join veni_billing.account b on b.id=e.account_id join veni_billing.party o on o.id=b.owner_id
+       where e.reserve_business=target and e.organisation_id=org and e.active and o.login_id=a.requested_by
+       and b.supplier_id=book_supplier and (a.selected_account is null or a.selected_account=b.id) for share of e,b;
      else
-       select b.id,c.organisation_id into strict payer,org from veni_billing.account b join veni_billing.party c on c.id=b.customer_id
-       join veni_billing.party owner on owner.id=b.owner_id where b.id=a.selected_account and owner.login_id=a.requested_by and b.kind='organisation' and b.supplier_id=book_supplier for share of b;
+       if org is null and a.selected_account is null then
+         org:=gen_random_uuid();
+         insert into veni_account_entitlements.organizations values(org);
+         payer:=veni_billing.open_organisation(book_supplier,org,a.requested_by,reference);
+       else
+         select b.id,c.organisation_id into strict payer,org from veni_billing.account b join veni_billing.party c on c.id=b.customer_id
+         join veni_billing.party o on o.id=b.owner_id where (a.selected_account is null or b.id=a.selected_account)
+         and (org is null or c.organisation_id=org) and o.login_id=a.requested_by and b.kind='organisation'
+         and b.supplier_id=book_supplier for share of b;
+       end if;
+       select customer_id into strict party from veni_billing.account where id=payer;
+       insert into veni_account_entitlements.reserve_businesses(business_id,organization_id) values(target,org) on conflict(business_id) do nothing;
+       if not exists(select from veni_account_entitlements.reserve_businesses rb where rb.business_id=target and rb.organization_id=org) then raise insufficient_privilege; end if;
+       insert into veni_billing.environment(account_id,customer_id,organisation_id,reserve_business,verification)
+         values(payer,party,org,target,reference) returning id,verification into outcome,mandate;
      end if;
-     select customer_id into strict party from veni_billing.account where id=payer;
-     insert into veni_account_entitlements.reserve_businesses(business_id,organization_id) values(target,org);
-     insert into veni_billing.environment(account_id,customer_id,organisation_id,reserve_business,verification)
-       values(payer,party,org,target,reference) returning id into outcome;
    end if;
  elsif step in ('approve','decline') then
    if last_step is distinct from 'verify' and last_step is distinct from 'resubmit' then raise exception 'Verified mandate required'; end if;
-   select e.account_id,e.id into strict payer,environment_id from veni_billing.environment e where e.reserve_business=target and e.active;
+   select e.account_id,e.id into strict payer,environment_id from veni_billing.environment e
+   join veni_account_entitlements.reserve_businesses rb on rb.business_id=e.reserve_business and rb.organization_id=e.organisation_id
+   join veni_billing.account b on b.id=e.account_id join veni_billing.party o on o.id=b.owner_id
+   where e.reserve_business=target and e.active and o.login_id=a.requested_by and b.supplier_id=book_supplier
+   and exists(select from reserve_internal.workspace_events v where v.tenant_id=target and v.action='verify'
+     and v.result=e.id and v.binding_verification=e.verification) for share of e,b;
    if step='approve' then outcome:=veni_entitlement.review(policy.book,policy.id,payer,environment_id,digest,'VR-M629-SYNTH-001 independent pilot review'); end if;
  elsif step='consume' then
    if last_step is distinct from 'approve' then raise exception 'Separate review required'; end if;
@@ -240,7 +255,7 @@ begin
    perform veni_entitlement.change_state(policy.book,current_grant,expected,step,reference,'VR-M629-SYNTH-001 independent lifecycle review',digest);
    outcome:=current_grant;
  end if;
- insert into reserve_internal.workspace_events(tenant_id,action,actor,evidence,result,proof) values(target,step,session_user,reference,outcome,digest);
+ insert into reserve_internal.workspace_events(tenant_id,action,actor,evidence,result,proof,binding_verification) values(target,step,session_user,reference,outcome,digest,mandate);
  return outcome;
 end $$;
 
@@ -272,7 +287,8 @@ begin
  'phase',case when a.tenant_id is null then 'draft' when (select action from reserve_internal.workspace_events where tenant_id=t and action in ('withdraw','resubmit') order by sequence desc limit 1)='withdraw' then case when exists(select from reserve_internal.workspace_events where tenant_id=t and action='consume') then 'closed' else 'withdrawn' end
  when e in ('reject','decline') then 'declined' when e='revoke' then 'revoked' when e='suspend' then 'suspended'
  when not exists(select from reserve_internal.workspace_release rel join veni_entitlement.policy p on p.id=rel.policy and p.validity @> clock_timestamp()) then 'offer_unavailable'
- when not exists(select from veni_billing.environment where reserve_business=t and active) then 'verification'
+ when not exists(select from veni_billing.environment env join reserve_internal.workspace_events v on v.result=env.id and v.binding_verification=env.verification
+   where env.reserve_business=t and env.active and v.tenant_id=t and v.action='verify') then 'verification'
  when e='approve' then 'consumption' when not approved and exists(select from reserve_internal.workspace_events where tenant_id=t and action='consume') then 'ineligible'
  when not approved then 'review' when tenant_state='SETUP' then 'eligible' when opened then 'open' else 'configuration' end);
 end $$;

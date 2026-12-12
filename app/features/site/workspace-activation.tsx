@@ -75,6 +75,15 @@ export function WorkspaceActivation({
   const base = "/api/workspace/tenants/" + tenant + "/setup";
   const refresh = useCallback(async () => {
     const r = await request(base);
+    if (r.status === 403) {
+      if (live.current) {
+        setStatus(undefined);
+        setMessage(
+          "A current business owner can manage private workspace activation.",
+        );
+      }
+      return;
+    }
     const value = r.ok ? await r.json() : null;
     if (!isWorkspaceStatus(value)) throw Error();
     if (live.current) {

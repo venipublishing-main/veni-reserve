@@ -45,7 +45,9 @@ export async function workspaceActivation(
           data.label.length > 120
         : data.label !== null) ||
       (data.account_id !== null &&
-        (data.action !== "apply" || !tenantIdPattern.test(data.account_id))) ||
+        (data.action !== "apply" ||
+          typeof data.account_id !== "string" ||
+          !tenantIdPattern.test(data.account_id))) ||
       [data.first_seat, data.second_seat].some((s) =>
         data.action === "open"
           ? typeof s !== "string" || !tenantIdPattern.test(s)

@@ -4,6 +4,28 @@ import { URL, pathToFileURL } from "node:url";
 import process from "node:process";
 import console from "node:console";
 
+// A loopback transport failure before authentication completes has sent no
+// operation. Authentication and SQL errors are returned to the caller.
+export async function connectLocal(options) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const client = new pg.Client({ ...options, connectionTimeoutMillis: 5000 });
+    try {
+      await client.connect();
+      return client;
+    } catch (error) {
+      await client.end().catch(() => {});
+      if (
+        attempt === 2 ||
+        !(
+          error.message === "timeout expired" ||
+          ["ETIMEDOUT", "ECONNRESET"].includes(error.code)
+        )
+      )
+        throw error;
+    }
+  }
+}
+
 // Private candidate console. Each connection authenticates as one appointed
 // officer. The applicant never receives these credentials or this endpoint.
 export async function review(
@@ -21,11 +43,7 @@ export async function review(
       ["59422", "62922"].includes(endpoint.port) &&
       endpoint.pathname === "/postgres",
   );
-  const client = new pg.Client({
-    connectionString: connection,
-    connectionTimeoutMillis: 5000,
-  });
-  await client.connect();
+  const client = await connectLocal({ connectionString: connection });
   try {
     if (action === "list")
       return (
