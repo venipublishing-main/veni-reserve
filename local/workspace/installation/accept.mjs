@@ -121,7 +121,7 @@ try {
   );
   assert.equal(
     sql(`select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
- where n.nspname in ('reserve','reserve_internal','auth') and c.relkind in ('r','p') and c.relname not in ('desk_installations','desk_permits')
+ where n.nspname in ('reserve','reserve_internal','auth') and c.relkind in ('r','p') and c.relname not in ('desk_gateway','desk_installations','desk_permits','desk_retirements')
  and (has_any_column_privilege('reserve_dispatcher',c.oid,'SELECT,INSERT,UPDATE,REFERENCES') or has_table_privilege('reserve_dispatcher',c.oid,'DELETE,TRUNCATE'))`),
     "0",
   );
@@ -139,6 +139,12 @@ try {
   assert.equal((await dispatch(p.first, x, { key: "invalid" })).status, 403);
   assert.equal(
     (await dispatch(p.first, x, { until: Date.now() - 500 })).status,
+    503,
+  );
+  const delayedDeadline = Date.now() + 4500;
+  assert.equal((await dispatch(p.first, x, { recovery: true })).status, 200);
+  assert.equal(
+    (await dispatch(p.first, x, { until: delayedDeadline })).status,
     503,
   );
   const first = await admit(p.first, x);
@@ -203,6 +209,14 @@ try {
   );
   assert.equal((await guard)?.ok ?? false, false);
   assert.equal((await dispatch(p.first, x, { recovery: true })).ok, false);
+  // Close through the deployment control plane while the admitted writer is
+  // still in PostgreSQL. Its original intent must settle before a retry.
+  sql(
+    "update reserve_internal.desk_installations set accepting=false where tenant='" +
+      target +
+      "'",
+  );
+  assert.equal((await dispatch(p.second, y)).status, 403);
   disconnect.abort();
   await db.query("rollback");
   await inFlight;
@@ -220,6 +234,11 @@ try {
     "original transaction must terminate before negative lookup",
   );
   const after = await lookup(p.first, x);
+  sql(
+    "update reserve_internal.desk_installations set accepting=true where tenant='" +
+      target +
+      "'",
+  );
   if (after.recorded === false) {
     // Cancellation at the gateway can abort SQL. The old permit has now
     // been retired and only the identical intent can be offered again.
@@ -314,7 +333,6 @@ try {
   );
   assert.equal((await write(p.first, z, paused)).status, 403);
   assert.equal((await dispatch(p.first, z)).status, 403);
-  assert.equal((await dispatch(p.first, z, { recovery: true })).status, 200);
   assert.equal((await dispatch(p.first, x, { recovery: true })).status, 200);
   assert.deepEqual(await lookup(p.first, x), original);
   assert.equal(
@@ -330,6 +348,8 @@ try {
       target +
       "'",
   );
+  assert.equal((await write(p.first, z, paused)).status, 403);
+  assert.equal((await dispatch(p.first, z, { recovery: true })).status, 200);
   const beforeWithdrawal = await admit(p.first, z);
   withdrawClient(p.client);
   assert.equal((await write(p.first, z, beforeWithdrawal)).status, 403);

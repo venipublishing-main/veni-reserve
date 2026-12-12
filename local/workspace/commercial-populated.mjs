@@ -21,7 +21,11 @@ const manifest = JSON.parse(
   readFileSync("docs/engineering/m6-24/adoption-manifest.json", "utf8"),
 );
 assert.equal(manifest.sources.commercial.commit, pin);
-assert.equal(localProvider.origin, "http://127.0.0.1:57121");
+const preflight = process.argv.includes("--preflight");
+assert.equal(
+  localProvider.origin,
+  preflight ? "http://127.0.0.1:59421" : "http://127.0.0.1:57121",
+);
 assert.ok(
   ["58", "59"].includes(
     sql("select count(*) from supabase_migrations.schema_migrations"),
@@ -29,7 +33,9 @@ assert.ok(
 );
 const repo = process.argv[3];
 assert.ok(repo);
-const container = "supabase_db_reserve_m625_upgrade";
+const container = preflight
+  ? "supabase_db_reserve_m32_local"
+  : "supabase_db_reserve_m625_upgrade";
 const roles = [
   "veni_billing_executor",
   "veni_mandate_verifier",
@@ -101,6 +107,11 @@ assert.equal(
   ),
   "0",
 );
+if (preflight)
+  assert.equal(
+    sql("select count(*) from pg_roles where rolname='reserve_dispatcher'"),
+    "0",
+  );
 const [buyer, child, second] = await Promise.all([
   newUser(),
   newUser(),
@@ -133,7 +144,7 @@ docker(
 );
 try {
   const archive = "/tmp/" + clone + ".dump";
-  const donor = "supabase_db_reserve_m624_ops";
+  const donor = preflight ? container : "supabase_db_reserve_m624_ops";
   const version = command(
     "docker",
     [
@@ -148,7 +159,7 @@ try {
     undefined,
     "verify v56 donor",
   );
-  assert.equal(version, "56");
+  assert.equal(version, preflight ? "59" : "56");
   const schemaArchive = "/tmp/" + clone + "-schema.dump";
   const schema = spawnSync(
     "docker",
@@ -180,7 +191,9 @@ try {
       "-Fc",
       "-a",
       "--exclude-schema=realtime",
-      "--exclude-table=reserve_internal.named_desk_envelopes",
+      ...(preflight
+        ? []
+        : ["--exclude-table=reserve_internal.named_desk_envelopes"]),
       "--exclude-table-data=supabase_migrations.schema_migrations",
       "-f",
       archive,
@@ -369,11 +382,28 @@ try {
       (select md5(string_agg(to_jsonb(x)::text,'' order by id)) from veni_finance.document x),
       (select md5(string_agg(to_jsonb(x)::text,'' order by document,position)) from veni_finance.document_line x))`);
     const baseline = facts();
-    for (const file of [
-      "20261206031848_reserve_scoped_projection.sql",
-      "20261206032629_reserve_named_desk_coordination.sql",
-      "20261206041730_reserve_operator_choice_scope.sql",
-    ]) {
+    const grantChecks = preflight
+      ? (await import("./installation/commercial-grants.mjs")).commercialGrants(
+          {
+            db,
+            source,
+            book,
+            supplier,
+            organization,
+            q,
+            clone,
+            customers: JSON.parse(readFileSync(0, "utf8")),
+          },
+        )
+      : null;
+    grantChecks?.();
+    for (const file of preflight
+      ? ["20261211102752_reserve_staff_dispatch.sql"]
+      : [
+          "20261206031848_reserve_scoped_projection.sql",
+          "20261206032629_reserve_named_desk_coordination.sql",
+          "20261206041730_reserve_operator_choice_scope.sql",
+        ]) {
       db(
         readFileSync(
           "integration/veni-publishing/supabase/migrations/" + file,
@@ -384,6 +414,7 @@ try {
       assert.equal(facts(), baseline);
     }
     verify();
+    grantChecks?.();
     console.log(
       "Preserved",
       db("select count(*) from veni_orders.purchase"),
@@ -413,7 +444,17 @@ try {
       "-d",
       "postgres",
     ],
-    "drop role if exists " + roles.join(",") + ";",
+    "drop role if exists " +
+      (preflight
+        ? [
+            ...roles,
+            "reserve_dispatcher",
+            clone + "_review",
+            clone + "_consume",
+          ]
+        : roles
+      ).join(",") +
+      ";",
     "dispose owned fixture roles",
   );
 }

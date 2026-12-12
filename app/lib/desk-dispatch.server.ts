@@ -45,8 +45,10 @@ export function deskTransport(
     timeout,
   ) => {
     const args = body as Record<string, unknown>;
-    const installed = env.RESERVE_DESK_TENANT;
-    if (!installed || args.target !== installed || !commands.has(name))
+    const credential = env.RESERVE_DESK_CREDENTIAL;
+    const restricted =
+      env.VENI_ENV === "stg" || !!credential || !!env.RESERVE_DESK_TENANT;
+    if (!commands.has(name) || !restricted)
       return workspaceRpc(
         bindings,
         token,
@@ -58,8 +60,11 @@ export function deskTransport(
 
     const recovery = args.receipt_only === true;
     state = recovery ? "recovery" : "not_dispatched";
-    const credential = env.RESERVE_DESK_CREDENTIAL;
+    const installed = args.target;
     if (
+      typeof installed !== "string" ||
+      !tenantIdPattern.test(installed) ||
+      (env.RESERVE_DESK_TENANT && installed !== env.RESERVE_DESK_TENANT) ||
       !credential ||
       !/^[a-f0-9]{64}$/.test(credential) ||
       typeof args.request_key !== "string" ||

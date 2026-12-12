@@ -53,6 +53,13 @@ const { sequence } = JSON.parse(
   readFileSync("docs/engineering/m6-27/sequence.json", "utf8"),
 );
 const candidate = "20261211102752_reserve_staff_dispatch.sql";
+// The first 59 hashes retain the accepted sequence. The unadopted v60
+// candidate is reviewed separately from the accepted historical #84 artifact.
+const revision = JSON.parse(
+  readFileSync("docs/engineering/m6-28/candidate.json", "utf8"),
+);
+assert.equal(sequence[59].sha256LF, revision.predecessor);
+sequence[59].sha256LF = revision.candidate;
 copyFileSync(
   join("integration/veni-publishing/supabase/migrations", candidate),
   join(ledger, candidate),

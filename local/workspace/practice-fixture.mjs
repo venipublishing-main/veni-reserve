@@ -11,10 +11,10 @@ import {
   sql,
   uuid,
 } from "../practitioner-schedules/fixture.mjs";
-export async function configurePractice(roster = 2) {
+export async function configurePractice(roster = 2, options = {}) {
   assert.ok([2, 5].includes(roster));
-  const client = await registerClient();
-  approveClient(client);
+  const client = options.client ?? await registerClient();
+  if(!options.client) approveClient(client);
   async function user() {
     const account = await newUser();
     return { ...account, access: await authorize(client, account.token) };
@@ -24,9 +24,11 @@ export async function configurePractice(roster = 2) {
   );
   const call = (u, name, args) => rpc(u.access, name, args).then(ok);
   async function bootstrap(u) {
+    if(options.onNewAccount) await options.onNewAccount(u);
     const { tenant_id } = await call(u, "bootstrap_setup_tenant", {
       request_key: randomUUID(),
     });
+    if(options.onDraft) await options.onDraft(u,tenant_id);
     // Platform bootstrap only: approval of this synthetic business for private operation.
     // The manager configures every catalogue, staff, schedule and dependency record.
     sql(
@@ -41,7 +43,7 @@ export async function configurePractice(roster = 2) {
   const manage = (n, args) => call(owner, n, { target, ...args });
   await manage("save_tenant_business_settings", {
     expected_revision: 0,
-    display_name: "Daylight Optometry",
+    display_name: options.name ?? "Daylight Optometry",
     timezone: "Africa/Johannesburg",
     default_locale: "en-ZA",
     default_currency: "ZAR",
@@ -145,7 +147,7 @@ export async function configurePractice(roster = 2) {
         price_override_minor_units: null,
       },
     });
-  for (const [i, name] of ["Eye examination", "Frame fitting"].entries()) {
+  for (const [i, name] of (options.services ?? ["Eye examination", "Frame fitting"]).entries()) {
     const { service_id } = await manage("save_tenant_service", {
       service: null,
       expected: 0,
