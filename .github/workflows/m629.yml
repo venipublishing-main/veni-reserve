@@ -1,0 +1,78 @@
+name: Commercial activation qualification
+on:
+  pull_request:
+    branches: [codex/m6-28-deployment-preflight]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reserve-activation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  customer-journey:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [clean, upgrade]
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false && github.head_ref == 'codex/m6-29-commercial-activation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      SUPABASE_EXPERIMENTAL_STACK: "0"
+      WRANGLER_SEND_METRICS: "false"
+      RESERVE_ACCOUNT_CHECKOUT: ${{ github.workspace }}/.tmp/website
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website
+          ref: 6678951395e3fec86b5eaf8103df342cbd1ee57d
+          fetch-depth: 0
+          path: .tmp/website
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website-preview
+          ref: ae1c4929ce8d8aaa954eacfe9b4494bfb2924301
+          path: .tmp/arcana
+          persist-credentials: false
+      - name: Materialize the accepted ledger and rehearse the Website candidate
+        run: |
+          git rev-parse HEAD
+          git cat-file -e 4fed5e5a253ee04dcdcd9d99f2b0844bede637de^{commit} || git fetch --no-tags origin 4fed5e5a253ee04dcdcd9d99f2b0844bede637de
+          stack="$RUNNER_TEMP/reserve-m32"
+          echo "STACK=$stack" >> "$GITHUB_ENV"
+          node local/workspace/installation/preview.mjs .tmp/website .tmp/arcana --ci
+      - uses: actions/checkout@v4
+        with:
+          repository: venipublishing-main/venipublishing-website
+          ref: 13e5a90790a6997bb33ba5e95ac99b63d2582876
+          path: .tmp/commercial
+          persist-credentials: false
+      - name: Start disposable Account, Reserve and Commercial stack
+        run: |
+          if [ "${{ matrix.lane }}" = clean ]; then node local/workspace/commercial/stage.mjs "$STACK" .tmp/commercial; fi
+          pnpm exec supabase start --workdir "$STACK" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
+          if [ "${{ matrix.lane }}" = upgrade ]; then
+            node local/workspace/commercial/history.mjs "$STACK" before
+            node local/workspace/commercial/stage.mjs "$STACK" .tmp/commercial
+            pnpm exec supabase migration up --local --workdir "$STACK"
+            node local/workspace/commercial/history.mjs "$STACK" after
+          fi
+      - name: Qualify the two independent customer journeys
+        run: node local/workspace/commercial/accept.mjs "$STACK"
+      - name: Check local security advisors and final ledger
+        run: |
+          pnpm exec supabase db advisors --local --workdir "$STACK" --type security --level error --fail-on error
+          pnpm exec supabase migration list --local --workdir "$STACK"

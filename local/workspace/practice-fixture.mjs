@@ -29,6 +29,10 @@ export async function configurePractice(roster = 2, options = {}) {
       request_key: randomUUID(),
     });
     if(options.onDraft) await options.onDraft(u,tenant_id);
+    if(options.activateOwner) {
+      if (u === owner) await options.activateOwner(u,tenant_id);
+      return tenant_id;
+    }
     // Platform bootstrap only: approval of this synthetic business for private operation.
     // The manager configures every catalogue, staff, schedule and dependency record.
     sql(
@@ -297,6 +301,7 @@ export async function configurePractice(roster = 2, options = {}) {
     mode: "NAMED",
   });
   assert.equal(projection.eligible, false);
+  if(options.openReception) await options.openReception({owner,target,first,second,directory});
   const choices = await call(first, "creation_choices", {
     target,
     service: null,

@@ -1,0 +1,341 @@
+-- Joint Website / Account / Commercial review candidate. No supplier, offer,
+-- staff appointments, verifier credentials or usable release capacity are seeded.
+begin;
+create table reserve_internal.workspace_applications (
+  tenant_id uuid primary key references reserve.tenants(id),
+  organisation_name text not null check (length(btrim(organisation_name)) between 1 and 120),
+  requested_by uuid not null,
+  requested_at timestamptz not null default clock_timestamp()
+);
+alter table reserve_internal.workspace_applications enable row level security;
+revoke all on reserve_internal.workspace_applications from public,anon,authenticated,service_role;
+
+create table reserve_internal.workspace_release (
+  singleton boolean primary key default true check(singleton),
+  policy uuid not null references veni_entitlement.policy,
+  max_open integer not null check(max_open >= 0)
+);
+create table reserve_internal.workspace_reviewers (
+  principal name primary key, person uuid unique not null references auth.users,
+  duty text not null check(duty in ('verify','review','consume'))
+);
+create table reserve_internal.workspace_events (
+  sequence bigint generated always as identity primary key,
+  tenant_id uuid not null references reserve_internal.workspace_applications,
+  action text not null, actor text not null, evidence uuid not null,
+  proof text not null, result uuid, at timestamptz not null default clock_timestamp(),
+  unique(tenant_id,evidence)
+);
+alter table reserve_internal.workspace_applications add column generation bigint not null default 0;
+alter table reserve_internal.workspace_applications add column selected_account uuid references veni_billing.account;
+alter table reserve_internal.workspace_release enable row level security;
+alter table reserve_internal.workspace_reviewers enable row level security;
+alter table reserve_internal.workspace_events enable row level security;
+revoke all on reserve_internal.workspace_release,reserve_internal.workspace_reviewers,reserve_internal.workspace_events
+ from public,anon,authenticated,service_role;
+create trigger immutable_event before update or delete or truncate on reserve_internal.workspace_events
+ for each statement execute function veni_billing.immutable_history();
+
+grant veni_entitlement_executor,veni_entitlement_adapter to postgres;
+grant create on schema reserve_internal to veni_entitlement_executor,veni_entitlement_adapter;
+grant usage on schema reserve_internal to veni_entitlement_adapter;
+grant select on reserve_internal.workspace_release to veni_entitlement_executor;
+create policy pilot_release_read on reserve_internal.workspace_release for select to veni_entitlement_executor using(true);
+
+-- A signed-off source can be inspected before activation. The accepted
+-- decision still runs under READ COMMITTED after provisional activation.
+create function reserve_internal.pilot_until(t uuid) returns timestamptz
+language sql stable security definer set search_path='' as $$
+ select max(upper(p.validity)) from reserve_internal.workspace_release r
+ join veni_entitlement.policy p on p.id=r.policy and p.product='reserve' and p.capability='workspace' and p.basis='pilot'
+ join veni_entitlement.entitlement_grant g on g.policy=p.id
+ where (g.scope).reserve_business=t and g.instruction is not null and g.purchase is null
+ and p.validity @> clock_timestamp() and veni_entitlement.current_scope(g.scope,p.product,p.capability)
+ and coalesce((select l.action from veni_entitlement.lifecycle l where l.grant_id=g.id
+   order by l.revision desc limit 1),'resume')='resume'
+$$;
+alter function reserve_internal.pilot_until(uuid) owner to veni_entitlement_executor;
+revoke all on function reserve_internal.pilot_until(uuid) from public,anon,authenticated,service_role;
+grant execute on function reserve_internal.pilot_until(uuid) to postgres;
+create function reserve_internal.commercial_decision(t uuid) returns boolean
+language sql volatile security definer set search_path='' as $$
+ select (d->>'status'='ALLOWED' and d->>'product'='reserve' and d->>'capability'='workspace'
+  and d->>'target'=t::text and (d->>'decision')::uuid is not null)
+ from veni_entitlement.decide('reserve','workspace',t) d
+$$;
+alter function reserve_internal.commercial_decision(uuid) owner to veni_entitlement_adapter;
+revoke all on function reserve_internal.commercial_decision(uuid) from public,anon,authenticated,service_role;
+grant execute on function reserve_internal.commercial_decision(uuid) to postgres;
+
+-- Every lifecycle revision fences previously issued permits in the same transaction.
+create function reserve_internal.invalidate_workspace() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare business uuid;
+begin
+ if tg_op='TRUNCATE' then
+   update reserve_internal.workspace_applications set generation=generation+1; return null;
+ elsif tg_table_schema='veni_entitlement' then
+   select (g.scope).reserve_business into business from veni_entitlement.entitlement_grant g where g.id=new.grant_id;
+ elsif tg_table_schema='veni_billing' then business:=old.reserve_business;
+ else
+   update reserve_internal.workspace_applications set generation=generation+1;
+   return null;
+ end if;
+ update reserve_internal.workspace_applications set generation=generation+1 where tenant_id=business;
+ return null;
+end $$;
+revoke all on function reserve_internal.invalidate_workspace() from public,anon,authenticated,service_role;
+create trigger reserve_lifecycle_revision after insert on veni_entitlement.lifecycle
+ for each row execute function reserve_internal.invalidate_workspace();
+create trigger reserve_binding_revision after update or delete on veni_billing.environment
+ for each row execute function reserve_internal.invalidate_workspace();
+create trigger reserve_policy_revision after insert or update or delete or truncate on reserve_internal.workspace_release
+ for each statement execute function reserve_internal.invalidate_workspace();
+create trigger reserve_binding_truncate after truncate on veni_billing.environment
+ for each statement execute function reserve_internal.invalidate_workspace();
+
+alter table reserve_internal.desk_permits add column commercial_generation bigint;
+alter table reserve_internal.desk_permits add column entitled_until timestamptz;
+create function reserve_internal.workspace_permit() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ select a.generation into new.commercial_generation from reserve_internal.workspace_applications a
+   where a.tenant_id=new.tenant for share;
+ if not found then return new; end if;
+ new.entitled_until:=reserve_internal.pilot_until(new.tenant);
+ if new.entitled_until is null or reserve_internal.commercial_decision(new.tenant) is not true then
+   raise insufficient_privilege using message='workspace_unavailable';
+ end if;
+ new.expires_at:=least(new.expires_at,new.entitled_until);
+ return new;
+end $$;
+revoke all on function reserve_internal.workspace_permit() from public,anon,authenticated,service_role;
+create trigger commercial_permit before insert on reserve_internal.desk_permits
+ for each row execute function reserve_internal.workspace_permit();
+
+create function reserve_internal.workspace_write_guard(t uuid,k uuid,cmd text) returns void
+language plpgsql volatile security definer set search_path='' as $$
+declare revision bigint;
+begin
+ select a.generation into revision from reserve_internal.workspace_applications a where a.tenant_id=t for share;
+ if not found then return; end if;
+ if reserve_internal.pilot_until(t) is null or not exists(select from reserve_internal.desk_permits p
+   where p.tenant=t and p.actor=reserve_internal.authenticated_session_user() and p.intent=k and p.command=cmd
+   and p.commercial_generation=revision and p.entitled_until>clock_timestamp()
+   and p.proof::text=current_setting('request.headers',true)::jsonb->>'x-reserve-permit') then
+   raise insufficient_privilege using message='workspace_unavailable'; end if;
+end $$;
+revoke all on function reserve_internal.workspace_write_guard(uuid,uuid,text) from public,anon,authenticated,service_role;
+grant execute on function reserve_internal.workspace_write_guard(uuid,uuid,text) to reserve_dispatcher;
+grant reserve_dispatcher to postgres;
+do $$ declare f regprocedure:='reserve_internal.consume_desk_permit(uuid,uuid,text)'::regprocedure;
+ body text:=pg_get_functiondef(f); marker text:='if reserve_internal.permitted_named_desk(t,null,null) is null then return; end if;';
+begin
+ if array_length(string_to_array(body,marker),1)<>2 then raise exception 'unexpected admission contract'; end if;
+ execute replace(body,marker,'perform reserve_internal.workspace_write_guard(t,k,cmd);'||chr(10)||'  '||marker);
+end $$;
+revoke reserve_dispatcher from postgres;
+create function reserve_internal.workspace_expiry() returns trigger language plpgsql set search_path='' as $$
+begin
+ if old.entitled_until<=clock_timestamp() and old.proof::text=current_setting('request.headers',true)::jsonb->>'x-reserve-permit' then
+   raise insufficient_privilege using message='workspace_expired'; end if;
+ return null;
+end $$;
+revoke all on function reserve_internal.workspace_expiry() from public,anon,authenticated,service_role;
+create constraint trigger workspace_expiry after delete on reserve_internal.desk_permits deferrable initially deferred
+ for each row execute function reserve_internal.workspace_expiry();
+
+-- The authority console authenticates each reviewer on its own private database
+-- connection. A public OAuth session never acquires any of these roles.
+create function reserve_internal.workspace_review(target uuid, step text, reference uuid, digest text)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare a reserve_internal.workspace_applications; appointee reserve_internal.workspace_reviewers;
+  rel reserve_internal.workspace_release; policy veni_entitlement.policy; book_supplier uuid;
+  prior reserve_internal.workspace_events; last_step text; mandate uuid; org uuid; payer uuid; party uuid;
+  environment_id uuid; instruction uuid; current_grant uuid; outcome uuid; expected integer;
+begin
+ select * into appointee from reserve_internal.workspace_reviewers where principal=session_user;
+ if appointee.person is null or not (case appointee.duty
+   when 'verify' then step in ('verify','reject') and pg_has_role(session_user,'veni_mandate_verifier','member')
+   when 'review' then step in ('approve','decline','suspend','resume','revoke') and pg_has_role(session_user,'veni_entitlement_reviewer','member')
+   when 'consume' then step='consume' and pg_has_role(session_user,'veni_entitlement_consumer','member') else false end)
+ then raise insufficient_privilege; end if;
+ select * into a from reserve_internal.workspace_applications where tenant_id=target for update;
+ if not found or exists(select from reserve.memberships m join reserve.membership_roles mr on mr.membership_id=m.id
+   join reserve.roles r on r.id=mr.role_id where m.tenant_id=target and m.user_id=appointee.person and r.code='owner')
+   or a.requested_by=appointee.person then raise insufficient_privilege; end if;
+ if reference is null or digest is null or digest !~ '^[a-f0-9]{64}$' then raise invalid_parameter_value; end if;
+ select * into prior from reserve_internal.workspace_events where tenant_id=target and evidence=reference;
+ if found then
+   if prior.action<>step or prior.actor<>session_user or prior.proof is distinct from digest then raise exception 'Review conflict'; end if;
+   return prior.result;
+ end if;
+ select action into last_step from reserve_internal.workspace_events where tenant_id=target
+   and action in ('verify','reject','approve','decline','consume','suspend','resume','revoke','withdraw','resubmit') order by sequence desc limit 1;
+ select * into strict rel from reserve_internal.workspace_release;
+ select p.* into strict policy from veni_entitlement.policy p where p.id=rel.policy and p.product='reserve' and p.capability='workspace' and p.basis='pilot';
+ select supplier into strict book_supplier from veni_finance.book where id=policy.book;
+ if step in ('verify','approve','consume','resume') and not policy.validity @> clock_timestamp() then
+   raise exception 'Offer expired'; end if;
+ if step in ('verify','reject','approve','consume') and not exists(select from reserve.memberships m join reserve.membership_roles mr on mr.membership_id=m.id
+   join reserve.roles r on r.id=mr.role_id where m.tenant_id=target and m.user_id=a.requested_by and m.status='ACTIVE' and r.code='owner')
+ then raise insufficient_privilege; end if;
+ if step in ('verify','reject') then
+   if last_step is not null and last_step<>'resubmit' then raise exception 'Application already reviewed'; end if;
+   if step='verify' then
+     if exists(select from veni_billing.environment e where e.reserve_business=target) then raise exception 'Existing binding requires review'; end if;
+     if a.selected_account is null then
+       org:=gen_random_uuid();
+       insert into veni_account_entitlements.organizations values(org);
+       payer:=veni_billing.open_organisation(book_supplier,org,a.requested_by,reference);
+     else
+       select b.id,c.organisation_id into strict payer,org from veni_billing.account b join veni_billing.party c on c.id=b.customer_id
+       join veni_billing.party owner on owner.id=b.owner_id where b.id=a.selected_account and owner.login_id=a.requested_by and b.kind='organisation' and b.supplier_id=book_supplier for share of b;
+     end if;
+     select customer_id into strict party from veni_billing.account where id=payer;
+     insert into veni_account_entitlements.reserve_businesses(business_id,organization_id) values(target,org);
+     insert into veni_billing.environment(account_id,customer_id,organisation_id,reserve_business,verification)
+       values(payer,party,org,target,reference) returning id into outcome;
+   end if;
+ elsif step in ('approve','decline') then
+   if last_step is distinct from 'verify' and last_step is distinct from 'resubmit' then raise exception 'Verified mandate required'; end if;
+   select e.account_id,e.id into strict payer,environment_id from veni_billing.environment e where e.reserve_business=target and e.active;
+   if step='approve' then outcome:=veni_entitlement.review(policy.book,policy.id,payer,environment_id,digest,'VR-M629-SYNTH-001 independent pilot review'); end if;
+ elsif step='consume' then
+   if last_step is distinct from 'approve' then raise exception 'Separate review required'; end if;
+   select result into strict instruction from reserve_internal.workspace_events where tenant_id=target and action='approve' order by sequence desc limit 1;
+   outcome:=veni_entitlement.apply_instruction(policy.book,instruction);
+ else
+   select result into strict current_grant from reserve_internal.workspace_events where tenant_id=target and action='consume' order by sequence desc limit 1;
+   select coalesce(max(revision),0) into expected from veni_entitlement.lifecycle where lifecycle.grant_id=current_grant;
+   perform veni_entitlement.change_state(policy.book,current_grant,expected,step,reference,'VR-M629-SYNTH-001 independent lifecycle review',digest);
+   outcome:=current_grant;
+ end if;
+ insert into reserve_internal.workspace_events(tenant_id,action,actor,evidence,result,proof) values(target,step,session_user,reference,outcome,digest);
+ return outcome;
+end $$;
+
+revoke all on function reserve_internal.workspace_review(uuid,text,uuid,text) from public,anon,authenticated,service_role;
+grant usage on schema reserve_internal to veni_mandate_verifier,veni_entitlement_reviewer,veni_entitlement_consumer;
+grant execute on function reserve_internal.workspace_review(uuid,text,uuid,text) to veni_mandate_verifier,veni_entitlement_reviewer,veni_entitlement_consumer;
+
+create function reserve_internal.workspace_status(t uuid) returns jsonb language plpgsql security definer set search_path='' as $$
+declare actor uuid:=reserve_internal.authenticated_session_user(); a reserve_internal.workspace_applications; e text;
+ approved boolean; seats jsonb; orgs jsonb; opened boolean; tenant_state text;
+begin
+ if reserve_internal.onboarding_owner(t) is not true then raise insufficient_privilege; end if;
+ select * into a from reserve_internal.workspace_applications where tenant_id=t;
+ select status into strict tenant_state from reserve.tenants where id=t;
+ select action into e from reserve_internal.workspace_events where tenant_id=t order by sequence desc limit 1;
+ approved:=reserve_internal.pilot_until(t) is not null;
+ select coalesce(jsonb_agg(jsonb_build_object('id',b.id,'label',coalesce(b.billing_reference,'Verified organisation '||left(c.organisation_id::text,8))) order by b.id),'[]') into orgs
+ from veni_billing.account b join veni_billing.party c on c.id=b.customer_id join veni_billing.party o on o.id=b.owner_id
+ where o.login_id=actor and b.kind='organisation' and exists(select from reserve_internal.workspace_release rel
+ join veni_entitlement.policy p on p.id=rel.policy join veni_finance.book bk on bk.id=p.book where bk.supplier=b.supplier_id);
+ select coalesce(jsonb_agg(jsonb_build_object('id',m.id,'label',u.email) order by m.id),'[]') into seats
+ from reserve.memberships m join auth.users u on u.id=m.user_id join reserve.membership_roles mr on mr.membership_id=m.id
+ join reserve.roles r on r.id=mr.role_id where m.tenant_id=t and m.status='ACTIVE' and r.kind='SYSTEM' and r.code='reception'
+ and u.deleted_at is null;
+ select i.accepting into opened from reserve_internal.desk_installations i where i.tenant=t;
+ return jsonb_build_object('organisation_name',a.organisation_name,'accounts',orgs,'seats',seats,
+ 'phase',case when a.tenant_id is null then 'draft' when (select action from reserve_internal.workspace_events where tenant_id=t and action in ('withdraw','resubmit') order by sequence desc limit 1)='withdraw' then 'withdrawn'
+ when e in ('reject','decline') then 'declined' when e='revoke' then 'revoked' when e='suspend' then 'suspended'
+ when not exists(select from veni_billing.environment where reserve_business=t and active) then 'verification'
+ when e='approve' then 'consumption' when not approved and exists(select from reserve_internal.workspace_events where tenant_id=t and action='consume') then 'ineligible'
+ when not approved then 'review' when tenant_state='SETUP' then 'eligible' when opened then 'open' else 'configuration' end);
+end $$;
+revoke all on function reserve_internal.workspace_status(uuid) from public,anon,authenticated,service_role;
+
+create function reserve_internal.workspace_setup(target uuid, action text, label text, account_id uuid, first_seat uuid, second_seat uuid, operation uuid)
+returns jsonb language plpgsql volatile security definer set search_path='' as $$
+declare actor uuid:=reserve_internal.authenticated_session_user(); a reserve_internal.workspace_applications;
+ previous reserve_internal.workspace_events; prior text; phase text; location uuid; roster integer; room integer;
+begin
+ if reserve_internal.onboarding_owner(target) is not true then raise insufficient_privilege; end if;
+ if action='status' then return reserve_internal.workspace_status(target); end if;
+ if operation is null or action is null or action not in ('apply','activate','open','withdraw','resubmit') then raise invalid_parameter_value; end if;
+ perform pg_advisory_xact_lock(hashtextextended('reserve:commercial:'||target::text,0));
+ select * into a from reserve_internal.workspace_applications where tenant_id=target for update;
+ select * into previous from reserve_internal.workspace_events where tenant_id=target and evidence=operation;
+ if found then
+   if previous.actor<>actor::text or previous.action<>action or previous.proof is distinct from md5(jsonb_build_array(label,account_id,first_seat,second_seat)::text) then raise exception using errcode='PT409',message='operation_conflict'; end if;
+   return reserve_internal.workspace_status(target);
+ end if;
+ if action='apply' then
+   if not exists(select from reserve.tenants where id=target and status='SETUP') then raise insufficient_privilege; end if;
+   if a.tenant_id is not null then raise exception using errcode='PT409',message='application_exists'; end if;
+   if account_id is not null and not exists(select from jsonb_array_elements(reserve_internal.workspace_status(target)->'accounts') v where v->>'id'=account_id::text) then raise insufficient_privilege; end if;
+   if label is null or length(btrim(label)) not between 1 and 120 or label ~ '[[:cntrl:]]' then raise invalid_parameter_value; end if;
+   insert into reserve_internal.workspace_applications(tenant_id,organisation_name,requested_by,selected_account)
+   values(target,btrim(label),actor,account_id);
+ else
+   if a.tenant_id is null then raise insufficient_privilege; end if;
+   phase:=reserve_internal.workspace_status(target)->>'phase';
+   if action='activate' then
+     if phase<>'eligible' then raise exception using errcode='PT409',message='eligibility_required'; end if;
+     update reserve.tenants set status='ACTIVE' where id=target and status='SETUP';
+     if not found or reserve_internal.commercial_decision(target) is not true then raise insufficient_privilege; end if;
+   elsif action='open' then
+     if phase<>'configuration' or reserve_internal.commercial_decision(target) is not true then raise insufficient_privilege; end if;
+     select max_open into strict room from reserve_internal.workspace_release for update;
+     if (select count(*) from reserve_internal.desk_installations where accepting)>=room then raise exception using errcode='PT409',message='release_capacity'; end if;
+     if first_seat=second_seat or (select count(*) from jsonb_array_elements(reserve_internal.workspace_status(target)->'seats') s
+       where (s->>'id')::uuid in (first_seat,second_seat))<>2 then raise exception using errcode='PT422',message='two_receptionists_required'; end if;
+     select count(*) into roster from reserve_internal.staff_members where tenant_id=target and status='ACTIVE';
+     if roster not between 1 and 5 or (select count(*) from reserve_internal.locations where tenant_id=target and status='ACTIVE')<>1 then
+       raise exception using errcode='PT422',message='operating_limits'; end if;
+     select id into strict location from reserve_internal.locations where tenant_id=target and status='ACTIVE';
+     if not exists(select from reserve_internal.services where tenant_id=target and status='ACTIVE')
+       or exists(select from reserve_internal.staff_members s where tenant_id=target and status='ACTIVE' and not exists(select from reserve_internal.operator_booking_policies p where p.tenant_id=target and p.staff_id=s.id))
+       or exists(select from reserve_internal.staff_members p where p.tenant_id=target and p.status='ACTIVE' and not exists(
+         select from (select week from reserve_internal.practitioner_schedule_revisions h where h.tenant_id=target and h.staff_id=p.id order by revision desc limit 1) h,
+         lateral jsonb_array_elements(h.week) d where jsonb_array_length(d)>0))
+       or exists(select from reserve_internal.services s where s.tenant_id=target and s.status='ACTIVE' and not exists(
+         select from reserve_internal.staff_members p
+         join reserve_internal.eligibility_links a on a.tenant_id=p.tenant_id and a.staff_id=p.id and a.service_id=s.id and a.kind='STAFF_SERVICE' and a.enabled
+         join reserve_internal.eligibility_links b on b.tenant_id=p.tenant_id and b.staff_id=p.id and b.location_id=location and b.kind='STAFF_LOCATION' and b.enabled
+         join reserve_internal.eligibility_links c on c.tenant_id=p.tenant_id and c.service_id=s.id and c.location_id=location and c.kind='SERVICE_LOCATION' and c.enabled
+         where p.tenant_id=target and p.status='ACTIVE'))
+       or exists(select from reserve_internal.operator_booking_policies where tenant_id=target and external_busy_required)
+       or exists(select from reserve_internal.operator_booking_locations where tenant_id=target and (hours_required or capacity_required))
+       or exists(select from reserve_internal.operator_booking_services where tenant_id=target and resources_required)
+       or not exists(select from reserve_internal.operator_booking_locations l where l.tenant_id=target and l.location_id=location)
+       or exists(select from reserve_internal.services s where tenant_id=target and status='ACTIVE' and not exists(select from reserve_internal.operator_booking_services os where os.tenant_id=target and os.service_id=s.id and os.location_id=location))
+       then raise exception using errcode='PT422',message='configure_scheduling'; end if;
+     insert into reserve_internal.named_desk_envelopes(tenant_id,location_id,first_membership,second_membership) values(target,location,first_seat,second_seat)
+       on conflict(tenant_id) do update set location_id=excluded.location_id,first_membership=excluded.first_membership,second_membership=excluded.second_membership;
+     insert into reserve_internal.desk_installations(tenant) values(target) on conflict do nothing;
+     update reserve_internal.desk_installations set accepting=true where tenant=target;
+   elsif action='withdraw' then
+     update reserve_internal.desk_installations set accepting=false where tenant=target;
+     update reserve_internal.workspace_applications set generation=generation+1 where tenant_id=target;
+   elsif phase not in ('declined','withdrawn') or exists(select from reserve_internal.workspace_events where tenant_id=target and action='revoke') then raise exception using errcode='PT409',message='application_state'; end if;
+ end if;
+ insert into reserve_internal.workspace_events(tenant_id,action,actor,evidence,proof)
+ values(target,action,actor::text,operation,md5(jsonb_build_array(label,account_id,first_seat,second_seat)::text));
+ return reserve_internal.workspace_status(target);
+end $$;
+create function public.reserve_workspace_setup(target uuid,action text,label text,account_id uuid,first_seat uuid,second_seat uuid,operation uuid)
+returns jsonb language sql volatile security invoker set search_path='' set default_transaction_isolation='read committed' as $$
+ select reserve_internal.workspace_setup(target,action,label,account_id,first_seat,second_seat,operation)
+$$;
+revoke all on function reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid),public.reserve_workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid),public.reserve_workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid) to authenticated;
+
+create function reserve_internal.workspace_review_queue()
+returns table(application uuid,organisation text,last_action text) language sql stable security definer set search_path='' as $$
+ select a.tenant_id,a.organisation_name,last.action from reserve_internal.workspace_applications a
+ cross join lateral (select e.action from reserve_internal.workspace_events e where e.tenant_id=a.tenant_id order by e.sequence desc limit 1) last
+ join reserve_internal.workspace_reviewers r on r.principal=session_user and r.person<>a.requested_by
+ where not exists(select from reserve.memberships m join reserve.membership_roles mr on mr.membership_id=m.id
+ where m.user_id=r.person and m.tenant_id=a.tenant_id and mr.role_id='10000000-0000-4000-8000-000000000001')
+ and case r.duty when 'verify' then last.action in ('apply','resubmit') when 'review' then last.action in ('verify','resubmit','consume','activate','open','suspend','resume') when 'consume' then last.action='approve' else false end
+ order by a.requested_at,a.tenant_id limit 100
+$$;
+revoke all on function reserve_internal.workspace_review_queue() from public,anon,authenticated,service_role;
+grant execute on function reserve_internal.workspace_review_queue() to veni_mandate_verifier,veni_entitlement_reviewer,veni_entitlement_consumer;
+
+revoke create on schema reserve_internal from veni_entitlement_executor,veni_entitlement_adapter;
+revoke veni_entitlement_executor,veni_entitlement_adapter from postgres;
+notify pgrst,'reload schema';
+commit;
