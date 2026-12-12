@@ -66,8 +66,8 @@ jobs:
           if [ "${{ matrix.lane }}" = clean ]; then node local/workspace/commercial/stage.mjs "$STACK" .tmp/commercial; fi
           pnpm exec supabase start --workdir "$STACK" -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > /dev/null
           if [ "${{ matrix.lane }}" = upgrade ]; then
-            node local/workspace/commercial/history.mjs "$STACK" before
             node local/workspace/commercial-populated.mjs "$STACK" .tmp/commercial --activation-upgrade
+            node local/workspace/commercial/history.mjs "$STACK" before
             node local/workspace/commercial/stage.mjs "$STACK" .tmp/commercial
             pnpm exec supabase migration up --local --workdir "$STACK"
             node local/workspace/commercial/history.mjs "$STACK" after

@@ -5,7 +5,8 @@ create table reserve_internal.workspace_applications (
   tenant_id uuid primary key references reserve.tenants(id),
   organisation_name text not null check (length(btrim(organisation_name)) between 1 and 120),
   requested_by uuid not null,
-  requested_at timestamptz not null default clock_timestamp()
+  requested_at timestamptz not null default clock_timestamp(),
+  writing_transaction xid8, writing_actor uuid, writing_intent uuid, writing_until timestamptz
 );
 alter table reserve_internal.workspace_applications enable row level security;
 revoke all on reserve_internal.workspace_applications from public,anon,authenticated,service_role;
@@ -160,7 +161,7 @@ create function reserve_internal.workspace_write_guard(t uuid,k uuid,cmd text) r
 language plpgsql volatile security definer set search_path='' as $$
 declare revision bigint;
 begin
- select a.generation into revision from reserve_internal.workspace_applications a where a.tenant_id=t for share;
+ select a.generation into revision from reserve_internal.workspace_applications a where a.tenant_id=t for update;
  if not found then return; end if;
  if not exists(select from reserve_internal.named_desk_envelopes e join reserve_internal.desk_installations i on i.tenant=e.tenant_id
    where e.tenant_id=t and i.accepting and reserve_internal.permitted_named_desk(t,e.location_id,'NAMED')) or reserve_internal.pilot_until(t) is null or not exists(select from reserve_internal.desk_permits p
@@ -168,9 +169,13 @@ begin
    and p.commercial_generation=revision and p.entitled_until>clock_timestamp()
    and p.proof::text=current_setting('request.headers',true)::jsonb->>'x-reserve-permit') then
    raise insufficient_privilege using message='workspace_unavailable'; end if;
- insert into reserve_internal.workspace_consumptions(transaction_id,tenant,actor,intent,expires_at)
- select pg_current_xact_id(),p.tenant,p.actor,p.intent,p.entitled_until from reserve_internal.desk_permits p
- where p.tenant=t and p.intent=k and p.command=cmd and p.commercial_generation=revision;
+ -- A tenant already owns this fence row. Update its transaction stamp without
+ -- inserting into a shared consumption index during parallel tenant writes.
+ update reserve_internal.workspace_applications a set writing_transaction=pg_current_xact_id(),
+   writing_actor=p.actor,writing_intent=p.intent,writing_until=p.entitled_until
+ from reserve_internal.desk_permits p where a.tenant_id=t and p.tenant=t and p.intent=k
+   and p.command=cmd and p.commercial_generation=revision;
+ if not found then raise insufficient_privilege; end if;
 end $$;
 revoke all on function reserve_internal.workspace_write_guard(uuid,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function reserve_internal.workspace_write_guard(uuid,uuid,text) to reserve_dispatcher;
@@ -412,20 +417,11 @@ grant execute on function reserve_internal.workspace_review_queue() to veni_mand
 
 -- Permit consumption, including the expiry bound, is associated with the actual
 -- writing transaction. Earlier public and operator writers have no way to add it.
-create table reserve_internal.workspace_consumptions (
- transaction_id xid8 not null, tenant uuid not null references reserve_internal.workspace_applications,
- actor uuid not null, intent uuid not null, expires_at timestamptz not null,
- primary key(transaction_id,tenant,intent)
-);
-alter table reserve_internal.workspace_consumptions enable row level security;
-revoke all on reserve_internal.workspace_consumptions from public,anon,authenticated,service_role;
-create trigger immutable_consumption before update or delete or truncate on reserve_internal.workspace_consumptions
- for each statement execute function reserve_internal.reject_mutation();
 create function reserve_internal.enforce_workspace_appointment() returns trigger language plpgsql security definer set search_path='' as $$
 begin
- if exists(select from reserve_internal.workspace_applications where tenant_id=new.tenant_id)
- and not exists(select from reserve_internal.workspace_consumptions c where c.tenant=new.tenant_id
- and c.transaction_id=pg_current_xact_id() and c.actor=reserve_internal.authenticated_session_user() and c.expires_at>clock_timestamp())
+ if exists(select from reserve_internal.workspace_applications a where a.tenant_id=new.tenant_id and
+   (a.writing_transaction is distinct from pg_current_xact_id() or a.writing_actor is distinct from reserve_internal.authenticated_session_user()
+    or a.writing_until is null or a.writing_until<=clock_timestamp()))
  then raise insufficient_privilege using message='workspace_unavailable'; end if;
  return null;
 end $$;

@@ -430,6 +430,7 @@ try {
         const r = await post(p, command, input, { "X-Reserve-Permit": key });
         if (r.ok) return ok(r);
         const failure = await r.clone().json();
+        if (failure.message === "dispatch_required") break;
         if (!["40001", "40P01"].includes(failure.code)) return ok(r);
         const receipt = await p.call(p.first, command, {
           ...input,
