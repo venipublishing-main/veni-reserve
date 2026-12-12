@@ -32,7 +32,7 @@ export async function startAccount(website) {
     if (
       req.headers.host !== address.host ||
       req.method !== "GET" ||
-      !["/account/authorize/", "/account/sign-in/", "/account/"].includes(
+      !["/account/authorize/", "/account/sign-in/", "/account/register/", "/account/"].includes(
         url.pathname,
       )
     ) {
@@ -78,6 +78,7 @@ export async function bindAccount(ctx, website, provider, clientId, app) {
   const allowed = new Set([
     "/account/authorize/",
     "/account/sign-in/",
+    "/account/register/",
     "/account/",
     "/assets/js/site.js",
     "/assets/js/veni-account.js",

@@ -9,7 +9,7 @@ import { URL, URLSearchParams } from 'node:url';
 
 const stack = process.argv[2];
 const project = readFileSync(join(stack,'supabase/config.toml'),'utf8').match(/^project_id = "([^"]+)"$/m)?.[1];
-const ports = { reserve_m32_local: [59421, 59431], reserve_m623_local: [56321, 56331], reserve_m624_local: [56521, 56531], reserve_m624_ops: [56621, 56631], reserve_m625_ops: [56821, 56831], reserve_m625_upgrade: [57121, 57131], reserve_m625_clean: [56821, 56831], reserve_m625_shift_final: [57021, 57031], reserve_m625_preview: [57021, 57031], reserve_m625_shift: [57021, 57031] };
+const ports = { reserve_m629_local: [62921, 62931], reserve_m32_local: [59421, 59431], reserve_m623_local: [56321, 56331], reserve_m624_local: [56521, 56531], reserve_m624_ops: [56621, 56631], reserve_m625_ops: [56821, 56831], reserve_m625_upgrade: [57121, 57131], reserve_m625_clean: [56821, 56831], reserve_m625_shift_final: [57021, 57031], reserve_m625_preview: [57021, 57031], reserve_m625_shift: [57021, 57031] };
 assert.ok(Object.hasOwn(ports, project));
 const status = JSON.parse(execFileSync(process.execPath,['node_modules/supabase/dist/supabase.js','status','--workdir',stack,'-o','json'],
   {encoding:'utf8',stdio:['ignore','pipe','ignore']}));

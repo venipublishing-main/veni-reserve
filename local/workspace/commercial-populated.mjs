@@ -22,18 +22,20 @@ const manifest = JSON.parse(
 );
 assert.equal(manifest.sources.commercial.commit, pin);
 const preflight = process.argv.includes("--preflight");
+const activation = process.argv.includes("--activation-upgrade");
+const integrated = preflight || activation;
 assert.equal(
   localProvider.origin,
-  preflight ? "http://127.0.0.1:59421" : "http://127.0.0.1:57121",
+  integrated ? "http://127.0.0.1:59421" : "http://127.0.0.1:57121",
 );
 assert.ok(
-  ["58", "59"].includes(
+  (activation ? ["60"] : ["58", "59"]).includes(
     sql("select count(*) from supabase_migrations.schema_migrations"),
   ),
 );
 const repo = process.argv[3];
 assert.ok(repo);
-const container = preflight
+const container = integrated
   ? "supabase_db_reserve_m32_local"
   : "supabase_db_reserve_m625_upgrade";
 const roles = [
@@ -144,7 +146,7 @@ docker(
 );
 try {
   const archive = "/tmp/" + clone + ".dump";
-  const donor = preflight ? container : "supabase_db_reserve_m624_ops";
+  const donor = integrated ? container : "supabase_db_reserve_m624_ops";
   const version = command(
     "docker",
     [
@@ -159,7 +161,7 @@ try {
     undefined,
     "verify v56 donor",
   );
-  assert.equal(version, preflight ? "59" : "56");
+  assert.equal(version, activation ? "60" : preflight ? "59" : "56");
   const schemaArchive = "/tmp/" + clone + "-schema.dump";
   const schema = spawnSync(
     "docker",
@@ -191,7 +193,7 @@ try {
       "-Fc",
       "-a",
       "--exclude-schema=realtime",
-      ...(preflight
+      ...(integrated
         ? []
         : ["--exclude-table=reserve_internal.named_desk_envelopes"]),
       "--exclude-table-data=supabase_migrations.schema_migrations",
@@ -382,6 +384,8 @@ try {
       (select md5(string_agg(to_jsonb(x)::text,'' order by id)) from veni_finance.document x),
       (select md5(string_agg(to_jsonb(x)::text,'' order by document,position)) from veni_finance.document_line x))`);
     const baseline = facts();
+    const roleMemberships=()=>db("select coalesce(jsonb_agg(to_jsonb(m) order by roleid,member,grantor),'[]') from pg_auth_members m");
+    const originalMemberships=activation ? roleMemberships() : null;
     const grantChecks = preflight
       ? (await import("./installation/commercial-grants.mjs")).commercialGrants(
           {
@@ -397,7 +401,7 @@ try {
         )
       : null;
     grantChecks?.();
-    for (const file of preflight
+    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql"] : preflight
       ? ["20261211102752_reserve_staff_dispatch.sql"]
       : [
           "20261206031848_reserve_scoped_projection.sql",
@@ -412,6 +416,7 @@ try {
         file,
       );
       assert.equal(facts(), baseline);
+      if(activation)assert.equal(roleMemberships(),originalMemberships,"Preserve cluster role membership and grantors");
     }
     verify();
     grantChecks?.(true);

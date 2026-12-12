@@ -1,3 +1,4 @@
+import { workspaceActivation } from "../lib/workspace-activation.server";
 import { deskTransport } from "../lib/desk-dispatch.server";
 import { WorkspaceTiming } from "../lib/workspace-timing.server";
 import { practiceConfiguration } from "../lib/practice-configuration.server";
@@ -101,6 +102,8 @@ async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: 
       return Response.json(context, { headers: privateHeaders });
     if (scoped && !context.selected?.capabilities.includes("tenant.read"))
       return error("access_denied", 403);
+    if (scoped && parts.length === 4 && parts[3] === "setup")
+      return workspaceActivation(request,parts[2],(name,body)=>workspaceRpc(env,session.token,name,body));
     if (scoped && parts.length === 5 && parts[3] === "requests")
       return workspaceRequests(request,parts[2],parts[4],(name,args,budget)=>workspaceRpc(env,session.token,name,args,budget));
     if (scoped && parts.length === 5 && parts[3] === "admission")

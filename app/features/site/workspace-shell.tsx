@@ -1,3 +1,4 @@
+import { WorkspaceActivation } from "./workspace-activation";
 import { PracticeTeam, JoinPractice } from "./practice-team";
 import { PracticeConfiguration } from "./practice-configuration";
 import {ReceptionRequests} from "./reception-requests";
@@ -318,6 +319,7 @@ export function WorkspaceShell({
                     ))}
                   {tenant && (
                     <>
+                      {ready && tenant.capabilities.includes("tenant.settings_manage") && <WorkspaceActivation key={subject+tenant.id} tenant={tenant.id} subject={subject} refreshContext={guard.refreshContext} />}
                       <h2>Workspace access</h2>
                       {scoped.some((d) => !d.staged) ? (
                         <div className="ws-links">

@@ -20,15 +20,19 @@ export async function configurePractice(roster = 2, options = {}) {
     return { ...account, access: await authorize(client, account.token) };
   }
   const [owner, first, second, assigned, foreign] = await Promise.all(
-    Array.from({ length: 5 }, () => user()),
+    Array.from({ length: 5 }, (_, index) => index === 0 && options.owner ? options.owner : user()),
   );
   const call = (u, name, args) => rpc(u.access, name, args).then(ok);
   async function bootstrap(u) {
     if(options.onNewAccount) await options.onNewAccount(u);
-    const { tenant_id } = await call(u, "bootstrap_setup_tenant", {
+    const { tenant_id } = u === owner && options.createOwnerDraft ? await options.createOwnerDraft() : await call(u, "bootstrap_setup_tenant", {
       request_key: randomUUID(),
     });
     if(options.onDraft) await options.onDraft(u,tenant_id);
+    if(options.activateOwner) {
+      if (u === owner) await options.activateOwner(u,tenant_id);
+      return tenant_id;
+    }
     // Platform bootstrap only: approval of this synthetic business for private operation.
     // The manager configures every catalogue, staff, schedule and dependency record.
     sql(
@@ -297,6 +301,7 @@ export async function configurePractice(roster = 2, options = {}) {
     mode: "NAMED",
   });
   assert.equal(projection.eligible, false);
+  if(options.openReception) await options.openReception({owner,target,first,second,directory});
   const choices = await call(first, "creation_choices", {
     target,
     service: null,
@@ -317,6 +322,10 @@ export async function configurePractice(roster = 2, options = {}) {
         telephone: null,
       },
       request_key = randomUUID();
+    if(options.registerCustomer){
+      customers.push(await options.registerCustomer(profile,request_key));
+      continue;
+    }
     const r = await call(first, "review_registration", {
       target,
       request_key,
