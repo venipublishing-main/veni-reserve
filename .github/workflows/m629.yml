@@ -57,7 +57,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: venipublishing-main/venipublishing-website
-          ref: 13e5a90790a6997bb33ba5e95ac99b63d2582876
+          ref: fc1372ab091e5f28064e72e61517de1d024d0145
+          fetch-depth: 0
           path: .tmp/commercial
           persist-credentials: false
       - name: Start disposable Account, Reserve and Commercial stack
@@ -70,8 +71,20 @@ jobs:
             pnpm exec supabase migration up --local --workdir "$STACK"
             node local/workspace/commercial/history.mjs "$STACK" after
           fi
+      - name: Install disposable browser
+        if: matrix.lane == 'clean'
+        run: |
+          npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
+          .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
       - name: Qualify the two independent customer journeys
-        run: node local/workspace/commercial/accept.mjs "$STACK"
+        run: |
+          if [ "${{ matrix.lane }}" = clean ]; then node local/workspace/commercial/accept.mjs "$STACK" --browser; else node local/workspace/commercial/accept.mjs "$STACK"; fi
+      - uses: actions/upload-artifact@v4
+        if: matrix.lane == 'clean' && success()
+        with:
+          name: synthetic-reception-screenshots
+          path: .tmp/m629-reception-*.png
+          retention-days: 3
       - name: Check local security advisors and final ledger
         run: |
           pnpm exec supabase db advisors --local --workdir "$STACK" --type security --level error --fail-on error

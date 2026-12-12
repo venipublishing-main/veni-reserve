@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,randomBytes,createHash} from "node:crypto";
 import console from "node:console";
+import process from "node:process";
 import {URL} from "node:url";
 import {execFileSync} from "node:child_process";
 import {approveClient,authorize,localProvider,newUser,ok,registerClient,request,rpc,signIn,sql,uuid} from "../../practitioner-schedules/fixture.mjs";
@@ -42,16 +43,26 @@ async function officer(duty,action,target){
   await assert.rejects(review(connections[duty],action,target,key,proof("different")));
   return receipt;
 }
+const journeyBrowser=process.argv.includes("--browser") ? await (await import("./browser.mjs")).startJourneyBrowser(client,gateway) : null;
+try {
 const practices=[];
 for (const [i,name] of ["Synthetic Meridian Optics","Synthetic Fern Music School"].entries()){
-  const practice=await configurePractice(2,{client,name,services:i?["Piano lesson","Theory tutorial"]:["Sight assessment","Lens fitting"],
+  const ui=await journeyBrowser?.signup();
+  const practice=await configurePractice(2,{client,name,owner:ui?.owner,createOwnerDraft:ui?.createOwnerDraft,services:i?["Piano lesson","Theory tutorial"]:["Sight assessment","Lens fitting"],
     async activateOwner(owner,target){
       const initial=await ok(await setup(owner,target,"status"));
       assert.equal(initial.phase,"draft");assert.deepEqual(initial.accounts,[]);
+      if(ui){
+        await ui.page.getByLabel("Organisation name").fill(name);
+        await ui.page.getByRole("button",{name:"Request organisation verification"}).click();
+        await ui.page.getByText(/awaiting independent verification/).waitFor();
+        await ui.page.reload();
+        await ui.page.getByText(/awaiting independent verification/).waitFor();
+      }
       const form={label:name,operation:randomUUID()};
-      const applied=await ok(await setup(owner,target,"apply",form));assert.equal(applied.phase,"verification");
+      const applied=await ok(await setup(owner,target,ui?"status":"apply",ui?{}:form));assert.equal(applied.phase,"verification");
       owner.access=await authorize(client,await signIn(owner));
-      assert.deepEqual(await ok(await setup(owner,target,"apply",form)),applied);
+      assert.deepEqual(await ok(await setup(owner,target,ui?"status":"apply",ui?{}:form)),applied);
       assert.equal((await setup(owner,target,"activate")).ok,false);
       const queue=await review(connections.verify,"list");
       assert.ok(queue.some(row=>row.application===target));
@@ -71,12 +82,25 @@ for (const [i,name] of ["Synthetic Meridian Optics","Synthetic Fern Music School
       assert.equal((await ok(await setup(owner,target,"status"))).phase,"consumption");
       await officer("consume","consume",target);
       assert.equal((await ok(await setup(owner,target,"status"))).phase,"eligible");
-      assert.equal((await ok(await setup(owner,target,"activate"))).phase,"configuration");
+      if(ui){
+        await ui.page.getByRole("button",{name:"Refresh setup status"}).click();
+        await ui.page.getByRole("button",{name:"Activate private workspace"}).click();
+        await ui.page.getByLabel("First reception employee").waitFor();
+      }
+      assert.equal((await ok(await setup(owner,target,ui?"status":"activate"))).phase,"configuration");
     },
     async openReception({owner,target}){
       const {seats}=await ok(await setup(owner,target,"status"));
       assert.equal(seats.length,2);
-      assert.equal((await ok(await setup(owner,target,"open",{first_seat:seats[0].id,second_seat:seats[1].id}))).phase,"open");
+      if(ui){
+        await ui.page.getByRole("button",{name:"Refresh setup status"}).click();
+        await ui.page.getByLabel("First reception employee").selectOption(seats[0].id);
+        await ui.page.getByLabel("Second reception employee").selectOption(seats[1].id);
+        await ui.page.getByRole("button",{name:"Open staff-only reception"}).click();
+        await ui.page.getByText("Your staff-only reception is open.").waitFor();
+        await ui.page.screenshot({path:".tmp/m629-reception-"+i+".png"});
+      }
+      assert.equal((await ok(await setup(owner,target,ui?"status":"open",ui?{}:{first_seat:seats[0].id,second_seat:seats[1].id}))).phase,"open");
     }
   });
   practices.push(practice);
@@ -91,8 +115,8 @@ async function offer(p,index){
 function post(p,name,args,headers={}){
   return request("/rest/v1/rpc/reserve_"+name,{method:"POST",headers:{Authorization:"Bearer "+p.first.access,"Content-Type":"application/json",...headers},body:JSON.stringify(args)});
 }
-async function permit(p,args){
-  const result=await ok(await post(p,"desk_dispatch",{target:p.target,command_name:"commit_creation",operation_key:args.request_key,deadline_ms:Date.now()+4500,recovery:false},{"X-Reserve-Installation":gateway}));
+async function permit(p,args,command="commit_creation"){
+  const result=await ok(await post(p,"desk_dispatch",{target:p.target,command_name:command,operation_key:args.request_key,deadline_ms:Date.now()+4500,recovery:false},{"X-Reserve-Installation":gateway}));
   return uuid(result.permit);
 }
 const commit=(p,args,token)=>post(p,"commit_creation",args,{"X-Reserve-Permit":token});
@@ -103,9 +127,30 @@ const originals=await Promise.all(practices.map(async p=>{
   assert.deepEqual(recovered,result);
   return {args,result};
 }));
+async function lifecycle(p,command,body){
+  const input={target:p.target,request_key:randomUUID(),receipt_only:false,...body};
+  const key=await permit(p,input,command);
+  const receipt=await ok(await post(p,command,input,{"X-Reserve-Permit":key}));
+  assert.deepEqual(await p.call(p.first,command,{...input,receipt_only:true}),receipt);
+  return receipt;
+}
+await Promise.all(practices.map(async(p,index)=>{
+  const booking=originals[index].result.appointment_id;
+  const preview=await p.call(p.first,"named_move_day",{target:p.target,booking,expected:1,on_date:p.date,destination:p.practitioner});
+  const start=preview.starts.find(x=>x!==p.day.starts[0]);assert.ok(start);
+  let receipt=await lifecycle(p,"move_scheduled_appointment",{booking,expected:1,service:p.service,location:p.location,practitioner:p.practitioner,start_ms:start,review:preview.review});
+  for(const cmd of ["confirm_pending_appointment","check_in_appointment","start_service_appointment","complete_service_appointment"]){
+    receipt=await lifecycle(p,cmd,{booking,expected:receipt.revision});
+  }
+  const input=await offer(p,8);
+  const another=await ok(await commit(p,input,await permit(p,input)));
+  await lifecycle(p,"cancel_scheduled_appointment",{booking:another.appointment_id,expected:1,reason:"OTHER"});
+}));
 const delayed=await offer(a,6),token=await permit(a,delayed);
 await officer("review","suspend",a.target);
 assert.equal((await commit(a,delayed,token)).ok,false);
+assert.equal((await rpc(a.first.access,"creation_choices",{target:a.target,service:null,location:null,after_id:null})).ok,false);
+assert.equal(sql("select count(*) from reserve_internal.operator_booking_requests where tenant_id='"+uuid(a.target)+"' and request_key='"+uuid(delayed.request_key)+"'"),"0");
 assert.deepEqual(await a.call(a.first,"commit_creation",{...originals[0].args,receipt_only:true}),originals[0].result);
 assert.equal((await ok(await setup(b.owner,b.target,"status"))).phase,"open");
 const other=await offer(b,6);await ok(await commit(b,other,await permit(b,other)));
@@ -116,3 +161,5 @@ assert.equal((await ok(await setup(a.owner,a.target,"status"))).phase,"revoked")
 assert.equal(sql("select count(*) from veni_orders.purchase"),"0");
 assert.equal(sql("select count(*) from veni_finance.entry"),"0");
 console.log("PASS two independently verified organisations, durable drafts, customer registration, new bookings, recovery, independent review, rejection, withdrawal, scoped suspension and revocation. No payments or finance entries.");
+
+} finally {await journeyBrowser?.close();}

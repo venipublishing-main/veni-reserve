@@ -87,6 +87,7 @@ begin
  elsif tg_table_schema='veni_entitlement' then
    select (g.scope).reserve_business into business from veni_entitlement.entitlement_grant g where g.id=new.grant_id;
  elsif tg_table_schema='veni_billing' then business:=old.reserve_business;
+ elsif tg_table_schema='veni_account_entitlements' then business:=old.business_id;
  else
    update reserve_internal.workspace_applications set generation=generation+1;
    return null;
@@ -100,6 +101,10 @@ create trigger reserve_lifecycle_revision after insert on veni_entitlement.lifec
 create trigger reserve_binding_revision after update or delete on veni_billing.environment
  for each row execute function reserve_internal.invalidate_workspace();
 create trigger reserve_policy_revision after insert or update or delete or truncate on reserve_internal.workspace_release
+ for each statement execute function reserve_internal.invalidate_workspace();
+create trigger reserve_org_binding_revision after update or delete on veni_account_entitlements.reserve_businesses
+ for each row execute function reserve_internal.invalidate_workspace();
+create trigger reserve_org_binding_truncate after truncate on veni_account_entitlements.reserve_businesses
  for each statement execute function reserve_internal.invalidate_workspace();
 create trigger reserve_binding_truncate after truncate on veni_billing.environment
  for each statement execute function reserve_internal.invalidate_workspace();
@@ -324,7 +329,7 @@ begin
    elsif action='withdraw' then
      update reserve_internal.desk_installations set accepting=false where tenant=target;
      update reserve_internal.workspace_applications set generation=generation+1 where tenant_id=target;
-   elsif phase not in ('declined','withdrawn') or exists(select from reserve_internal.workspace_events where tenant_id=target and action='revoke') then raise exception using errcode='PT409',message='application_state'; end if;
+   elsif phase not in ('declined','withdrawn') or exists(select from reserve_internal.workspace_events ev where ev.tenant_id=target and ev.action='revoke') then raise exception using errcode='PT409',message='application_state'; end if;
  end if;
  insert into reserve_internal.workspace_events(tenant_id,action,actor,evidence,proof)
  values(target,action,actor::text,operation,md5(jsonb_build_array(label,account_id,first_seat,second_seat)::text));
