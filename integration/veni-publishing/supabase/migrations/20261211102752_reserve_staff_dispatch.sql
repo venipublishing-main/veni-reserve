@@ -106,7 +106,11 @@ begin
   if current_setting('transaction_isolation')<>'read committed' or deadline_ms is null
     or deadline_ms not between 1 and 253402127999999 then
     raise exception using errcode='PT503',message='dispatch_unavailable'; end if;
-  until_time:=least(to_timestamp(deadline_ms/1000.0),clock_timestamp()+interval '5 seconds');
+  -- The Worker assigns a five-second absolute deadline. Reject a future
+  -- deadline beyond that envelope rather than extending an older request.
+  if deadline_ms>floor(extract(epoch from clock_timestamp())*1000)::bigint+5000 then
+    raise exception using errcode='PT503',message='dispatch_unavailable'; end if;
+  until_time:=to_timestamp(deadline_ms/1000.0);
   if until_time<=clock_timestamp() then raise exception using errcode='PT503',message='dispatch_expired'; end if;
 
   -- At most one waiting call per verified operator across all Worker instances.
@@ -116,7 +120,10 @@ begin
   delete from reserve_internal.desk_retirements where tenant=target
     and through_ms < floor(extract(epoch from clock_timestamp())*1000);
   if recovery then
-    insert into reserve_internal.desk_retirements as old values(target,subject,operation_key,command_name,deadline_ms)
+    -- Cover the full outstanding dispatch window even when this recovery
+    -- request itself has a shorter budget. A fresh retry keeps its original key.
+    insert into reserve_internal.desk_retirements as old values(target,subject,operation_key,command_name,
+      floor(extract(epoch from clock_timestamp())*1000)::bigint+5000)
     on conflict(tenant,actor,intent,command) do update set through_ms=greatest(old.through_ms,excluded.through_ms);
     -- Retire an unconsumed permit before a NEW snapshot probes a receipt. If the
     -- writer has consumed it but is still in flight, DELETE waits or fails closed.
