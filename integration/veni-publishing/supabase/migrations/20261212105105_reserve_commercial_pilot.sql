@@ -48,6 +48,8 @@ grant usage on schema reserve_internal to veni_entitlement_adapter;
 grant usage on schema veni_account_entitlements to veni_entitlement_executor;
 grant select on veni_account_entitlements.reserve_businesses to veni_entitlement_executor;
 create policy workspace_verified_binding on veni_account_entitlements.reserve_businesses for select to veni_entitlement_executor using(true);
+grant select on reserve_internal.workspace_events to veni_entitlement_executor;
+create policy consumed_pilot on reserve_internal.workspace_events for select to veni_entitlement_executor using(action='consume');
 grant select on reserve_internal.workspace_release to veni_entitlement_executor;
 create policy pilot_release_read on reserve_internal.workspace_release for select to veni_entitlement_executor using(true);
 
@@ -59,6 +61,7 @@ language sql stable security definer set search_path='' as $$
  join veni_entitlement.policy p on p.id=r.policy and p.product='reserve' and p.capability='workspace' and p.basis='pilot'
  join veni_entitlement.entitlement_grant g on g.policy=p.id
  where exists(select from veni_account_entitlements.reserve_businesses ab where ab.business_id=t and ab.organization_id=(g.scope).organisation)
+ and exists(select from reserve_internal.workspace_events e where e.tenant_id=t and e.action='consume' and e.result=g.id)
  and (g.scope).reserve_business=t and g.instruction is not null and g.purchase is null
  and p.validity @> clock_timestamp() and veni_entitlement.current_scope(g.scope,p.product,p.capability)
  and coalesce((select l.action from veni_entitlement.lifecycle l where l.grant_id=g.id
@@ -292,8 +295,9 @@ begin
    phase:=reserve_internal.workspace_status(target)->>'phase';
    if action='activate' then
      if phase<>'eligible' then raise exception using errcode='PT409',message='eligibility_required'; end if;
+     if current_setting('transaction_isolation')<>'serializable' or reserve_internal.pilot_until(target) is null then raise insufficient_privilege; end if;
      update reserve.tenants set status='ACTIVE' where id=target and status='SETUP';
-     if not found or reserve_internal.commercial_decision(target) is not true then raise insufficient_privilege; end if;
+     if not found then raise insufficient_privilege; end if;
    elsif action='open' then
      if phase<>'configuration' or reserve_internal.commercial_decision(target) is not true then raise insufficient_privilege; end if;
      select max_open into strict room from reserve_internal.workspace_release for update;
@@ -335,6 +339,15 @@ begin
  values(target,action,actor::text,operation,md5(jsonb_build_array(label,account_id,first_seat,second_seat)::text));
  return reserve_internal.workspace_status(target);
 end $$;
+-- Commercial's reviewed grant already exists before sponsorship can be evaluated.
+-- This transaction establishes only private tenant identity. Opening the desk and
+-- obtaining a writer permit each require a fresh canonical sponsorship decision.
+create function public.reserve_activate_private_workspace(target uuid,operation uuid)
+returns jsonb language sql volatile security invoker set search_path='' set default_transaction_isolation='serializable' as $$
+ select reserve_internal.workspace_setup(target,'activate',null,null,null,null,operation)
+$$;
+revoke all on function public.reserve_activate_private_workspace(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.reserve_activate_private_workspace(uuid,uuid) to authenticated;
 create function public.reserve_workspace_setup(target uuid,action text,label text,account_id uuid,first_seat uuid,second_seat uuid,operation uuid)
 returns jsonb language sql volatile security invoker set search_path='' set default_transaction_isolation='read committed' as $$
  select reserve_internal.workspace_setup(target,action,label,account_id,first_seat,second_seat,operation)
