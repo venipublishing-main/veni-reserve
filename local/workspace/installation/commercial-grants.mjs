@@ -45,6 +45,7 @@ export function commercialGrants({
   for (const customer of customers) {
     // Verified organization and environment binding are upstream private operations.
     const { org, payer, customer: party } = organization(customer);
+    db(`insert into veni_account_entitlements.reserve_businesses(business_id,organization_id) values(${q(customer.target)},${q(org)})`);
     const env =
       db(`insert into veni_billing.environment(account_id,customer_id,organisation_id,reserve_business,verification)
       values(${q(payer)},${q(party)},${q(org)},${q(customer.target)},gen_random_uuid()) returning id`);
