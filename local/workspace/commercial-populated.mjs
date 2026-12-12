@@ -384,6 +384,8 @@ try {
       (select md5(string_agg(to_jsonb(x)::text,'' order by id)) from veni_finance.document x),
       (select md5(string_agg(to_jsonb(x)::text,'' order by document,position)) from veni_finance.document_line x))`);
     const baseline = facts();
+    const roleMemberships=()=>db("select coalesce(jsonb_agg(to_jsonb(m) order by roleid,member,grantor),'[]') from pg_auth_members m");
+    const originalMemberships=activation ? roleMemberships() : null;
     const grantChecks = preflight
       ? (await import("./installation/commercial-grants.mjs")).commercialGrants(
           {
@@ -414,6 +416,7 @@ try {
         file,
       );
       assert.equal(facts(), baseline);
+      if(activation)assert.equal(roleMemberships(),originalMemberships,"Preserve cluster role membership and grantors");
     }
     verify();
     grantChecks?.(true);

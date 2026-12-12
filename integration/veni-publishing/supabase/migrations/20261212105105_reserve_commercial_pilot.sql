@@ -36,14 +36,32 @@ revoke all on reserve_internal.workspace_release,reserve_internal.workspace_revi
 create trigger immutable_event before update or delete or truncate on reserve_internal.workspace_events
  for each statement execute function veni_billing.immutable_history();
 
-grant veni_entitlement_executor,veni_entitlement_adapter to postgres;
+-- Membership is cluster-wide, even when rehearsing on a private database clone.
+-- Keep authority from other grantors untouched. An administrator that already
+-- has ownership privileges needs no temporary membership at all.
+create temporary table m629_ddl_roles on commit drop as
+select r.rolname, m.roleid is not null as had_own_grant,m.inherit_option,m.set_option,
+ not (pg_has_role(current_user,r.oid,'USAGE') and pg_has_role(current_user,r.oid,'SET')) as needs_membership,
+ has_schema_privilege(r.oid,'reserve_internal','CREATE') as had_create
+from pg_roles r left join pg_auth_members m on m.roleid=r.oid and m.member=current_user::regrole and m.grantor=current_user::regrole
+where r.rolname in ('veni_entitlement_executor','veni_entitlement_adapter','reserve_dispatcher');
+do $roles$ declare r record; begin
+ for r in select * from pg_temp.m629_ddl_roles where needs_membership loop
+   execute format('grant %I to current_user with inherit true granted by current_user',r.rolname);
+   execute format('grant %I to current_user with set true granted by current_user',r.rolname);
+ end loop;
+end $roles$;
 -- The private migration-owner routines read the configured offer and call
 -- canonical instructions. The officers' book and duty checks use session_user.
 grant usage on schema veni_entitlement to postgres;
 grant select on veni_entitlement.policy,veni_entitlement.lifecycle,veni_entitlement.entitlement_grant to postgres;
 grant execute on function veni_entitlement.review(uuid,uuid,uuid,uuid,text,text),
  veni_entitlement.apply_instruction(uuid,uuid),veni_entitlement.change_state(uuid,uuid,integer,text,uuid,text,text) to postgres;
-grant create on schema reserve_internal to veni_entitlement_executor,veni_entitlement_adapter;
+do $schema$ declare r record; begin
+ for r in select * from pg_temp.m629_ddl_roles where rolname<>'reserve_dispatcher' and not had_create loop
+   execute format('grant create on schema reserve_internal to %I',r.rolname);
+ end loop;
+end $schema$;
 grant usage on schema reserve_internal to veni_entitlement_adapter;
 grant usage on schema veni_account_entitlements to veni_entitlement_executor;
 grant select on veni_account_entitlements.reserve_businesses to veni_entitlement_executor;
@@ -156,14 +174,12 @@ begin
 end $$;
 revoke all on function reserve_internal.workspace_write_guard(uuid,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function reserve_internal.workspace_write_guard(uuid,uuid,text) to reserve_dispatcher;
-grant reserve_dispatcher to postgres;
 do $$ declare f regprocedure:='reserve_internal.consume_desk_permit(uuid,uuid,text)'::regprocedure;
  body text:=pg_get_functiondef(f); marker text:='if reserve_internal.permitted_named_desk(t,null,null) is null then return; end if;';
 begin
  if array_length(string_to_array(body,marker),1)<>2 then raise exception 'unexpected admission contract'; end if;
  execute replace(body,marker,'perform reserve_internal.workspace_write_guard(t,k,cmd);'||chr(10)||'  '||marker);
 end $$;
-revoke reserve_dispatcher from postgres;
 create function reserve_internal.workspace_expiry() returns trigger language plpgsql set search_path='' as $$
 begin
  if old.entitled_until<=clock_timestamp() and old.proof::text=current_setting('request.headers',true)::jsonb->>'x-reserve-permit' then
@@ -462,7 +478,18 @@ revoke all on function reserve_internal.retire_commercial_generation() from publ
 create trigger retire_commercial_generation after update of generation on reserve_internal.workspace_applications
  for each row when (new.generation<>old.generation) execute function reserve_internal.retire_commercial_generation();
 
-revoke create on schema reserve_internal from veni_entitlement_executor,veni_entitlement_adapter;
-revoke veni_entitlement_executor,veni_entitlement_adapter from postgres;
+do $restore$ declare r record; begin
+ for r in select * from pg_temp.m629_ddl_roles loop
+   if r.rolname<>'reserve_dispatcher' and not r.had_create then
+     execute format('revoke create on schema reserve_internal from %I',r.rolname);
+   end if;
+   if r.needs_membership and not r.had_own_grant then
+     execute format('revoke %I from current_user granted by current_user',r.rolname);
+   elsif r.needs_membership then
+     execute format('grant %I to current_user with inherit %s granted by current_user',r.rolname,r.inherit_option::text);
+     execute format('grant %I to current_user with set %s granted by current_user',r.rolname,r.set_option::text);
+   end if;
+ end loop;
+end $restore$;
 notify pgrst,'reload schema';
 commit;
