@@ -17,6 +17,7 @@ export function useWorkspaceDocument(
     prefix = root + "/tenants/" + tenant + "/";
   const journal = "reserve.workspace.pending." + subject + "." + tenant;
   const verifiedContext = useRef(context);
+  const verifyNow = useRef<(() => Promise<void>) | undefined>(undefined);
   const life = useRef({
     retired: false,
     controller: new AbortController(),
@@ -99,7 +100,7 @@ export function useWorkspaceDocument(
       throw Error("Save already pending");
     // Appointment commands reconcile their subject-bound operation key against an M4 receipt.
     const configurationWrite =
-      scoped && !reviewedResource && operation !== "staff-link" && !mutationResource.test(operation);
+      scoped && !reviewedResource && operation !== "setup" && operation !== "staff-link" && !mutationResource.test(operation);
     const collection = scoped
       ? prefix + path.slice(prefix.length).split("/")[0]
       : "";
@@ -142,6 +143,18 @@ export function useWorkspaceDocument(
         } catch { /* Access enforcement must still retire this document. */ }
         retire(window.location.href, true);
         throw Error(res.status===401?"Sign in again":"Workspace permission changed");
+      }
+      if (!write && scoped && operation === "setup" && res.ok && forms.current.size) {
+        const saved = await res.clone().json<{phase?:string}>();
+        if (saved.phase && !["draft","owner_only"].includes(saved.phase)) {
+          for (const edited of forms.current) {
+            if (edited.dataset.resource === path) {
+              forms.current.delete(edited);
+              setNotice("");
+            }
+          }
+          setDirty(forms.current.size > 0);
+        }
       }
       if (write && res.status < 500) {
         if (res.ok && scoped) await res.clone().json();
@@ -270,6 +283,7 @@ export function useWorkspaceDocument(
       if (e.target instanceof HTMLFormElement) changed(e.target);
     };
     document.addEventListener("workspace-edit", edited);
+    verifyNow.current = verify;
     const timer = window.setInterval(() => void verify(), 30000);
     window.addEventListener("beforeunload", unload);
     window.addEventListener("pageshow", restore);
@@ -278,6 +292,7 @@ export function useWorkspaceDocument(
     document.addEventListener("visibilitychange", verify);
     return () => {
       document.removeEventListener("workspace-edit", edited);
+      verifyNow.current = undefined;
       window.clearInterval(timer);
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("pageshow", restore);
@@ -323,6 +338,7 @@ export function useWorkspaceDocument(
   }
   return {
     request,
+    refreshContext: () => verifyNow.current?.(),
     navigate,
     changed,
     discard,

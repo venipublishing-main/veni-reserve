@@ -319,7 +319,7 @@ export function WorkspaceShell({
                     ))}
                   {tenant && (
                     <>
-                      {ready && tenant.capabilities.includes("tenant.settings_manage") && <WorkspaceActivation key={subject+tenant.id} tenant={tenant.id} subject={subject} />}
+                      {ready && tenant.capabilities.includes("tenant.settings_manage") && <WorkspaceActivation key={subject+tenant.id} tenant={tenant.id} subject={subject} refreshContext={guard.refreshContext} />}
                       <h2>Workspace access</h2>
                       {scoped.some((d) => !d.staged) ? (
                         <div className="ws-links">

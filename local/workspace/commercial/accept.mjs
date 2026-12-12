@@ -228,9 +228,17 @@ try {
         assert.deepEqual(initial.accounts, []);
         if (ui) {
           await ui.page.getByLabel("Organisation name").fill(name);
+          if(!i)await ui.page.route("**/api/workspace/tenants/"+target+"/setup",async route=>{
+            const persisted=await route.fetch();assert.ok(persisted.ok());
+            await route.abort("failed");
+          },{times:1});
           await ui.page
             .getByRole("button", { name: "Request organisation verification" })
             .click();
+          if(!i){
+            await ui.page.getByText("Check the saved status before retrying.",{exact:true}).waitFor();
+            await ui.page.getByRole("button",{name:"Refresh setup status"}).click();
+          }
           await ui.page
             .getByText(/awaiting independent verification/)
             .waitFor();
@@ -364,6 +372,8 @@ try {
           await ui.page
             .getByText("Your staff-only reception is open.")
             .waitFor();
+          await ui.page.locator(".ws-context").filter({ hasText: "ACTIVE · Africa/Johannesburg" }).waitFor();
+          assert.equal((await ui.page.locator(".ws-business").innerText()).trim(), name);
           worker = await journeyBrowser.operator(first, target);
           await ui.page.screenshot({
             path: ".tmp/m629-reception-" + i + ".png",

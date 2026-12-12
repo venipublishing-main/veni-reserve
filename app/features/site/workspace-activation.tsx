@@ -3,6 +3,7 @@ import { useWorkspaceRequest } from "./workspace-request";
 import { tenantIdPattern, workspacePath } from "../../lib/workspace-context";
 
 const instructions = {
+  owner_only:"A current business owner can manage private workspace activation.",
   draft: "Request verification of your organisation to begin.",
   verification:
     "Your organisation is awaiting independent verification. You can return here to check its progress.",
@@ -57,9 +58,11 @@ export function isWorkspaceStatus(value: unknown): value is Status {
 export function WorkspaceActivation({
   tenant,
   subject,
+  refreshContext,
 }: {
   tenant: string;
   subject: string;
+  refreshContext: () => Promise<void> | undefined;
 }) {
   const request = useWorkspaceRequest();
   const [status, setStatus] = useState<Status>(),
@@ -163,6 +166,7 @@ export function WorkspaceActivation({
       }
       const v = await r.json();
       if (!isWorkspaceStatus(v)) throw Error();
+      if(action==="activate" || action==="open")await refreshContext();
       if (live.current) {
         setStatus(v);
         sessionStorage.removeItem(recoveryKey);
@@ -174,6 +178,7 @@ export function WorkspaceActivation({
       if (live.current) setBusy(false);
     }
   }
+  if(status?.phase==="owner_only")return null;
   const options = (items: Choice[]) =>
     items.map((i) => (
       <option value={i.id} key={i.id}>
@@ -189,9 +194,9 @@ export function WorkspaceActivation({
       </p>
       {status && <p role="status">{instructions[status.phase]}</p>}
       {status?.organisation_name && <p>{status.organisation_name}</p>}
-      <fieldset disabled={busy} className="space-y-3">
+      <fieldset disabled={busy} className="flex flex-wrap items-center gap-3">
         {status?.phase === "draft" && (
-          <form
+          <form data-collection="setup" className="flex flex-wrap items-center gap-3"
             onSubmit={(e) => {
               e.preventDefault();
               void submit("apply");

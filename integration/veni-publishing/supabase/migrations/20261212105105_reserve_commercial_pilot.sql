@@ -320,7 +320,12 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 declare actor uuid:=reserve_internal.authenticated_session_user(); a reserve_internal.workspace_applications;
  previous reserve_internal.workspace_events; prior text; phase text; location uuid; roster integer; room integer;
 begin
- if reserve_internal.onboarding_owner(target) is not true then raise insufficient_privilege; end if;
+ if reserve_internal.onboarding_owner(target) is not true then
+   if action='status' and actor is not null and reserve_internal.current_membership_id(target) is not null and reserve_internal.has_capability(target,'tenant.read') then
+     return jsonb_build_object('phase','owner_only','organisation_name',null,'accounts','[]'::jsonb,'seats','[]'::jsonb);
+   end if;
+   raise insufficient_privilege;
+ end if;
  if action='status' then return reserve_internal.workspace_status(target); end if;
  if operation is null or action is null or action not in ('apply','activate','open','withdraw','resubmit') then raise invalid_parameter_value; end if;
  perform pg_advisory_xact_lock(hashtextextended('reserve:commercial:'||target::text,0));
