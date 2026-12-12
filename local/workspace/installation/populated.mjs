@@ -159,7 +159,8 @@ const hashes = () =>
     ),
   );
 const catalog = () =>
-  sql(`set search_path=''; select encode(sha256(convert_to(string_agg(to_jsonb(entry)::text,chr(10) order by to_jsonb(entry)::text),'UTF8')),'hex') from (
+  JSON.parse(
+    sql(`set search_path=''; select jsonb_object_agg(kind||':'||identity,encode(sha256(convert_to(definition,'UTF8')),'hex')) from (
 select 'relation',c.oid::regclass::text,to_jsonb(row(c.relowner,c.relacl,c.relrowsecurity,c.relforcerowsecurity))::text
  from pg_class c join pg_namespace n on n.oid=c.relnamespace where ${schemaFilter} and c.relkind in ('r','p','v','m','S','f') and not(n.nspname='reserve_internal' and c.relname in ('desk_gateway','desk_installations','desk_permits','desk_retirements'))
 union all select 'routine',p.oid::regprocedure::text,to_jsonb(row(proowner,prosecdef,proconfig,
@@ -168,7 +169,8 @@ union all select 'routine',p.oid::regprocedure::text,to_jsonb(row(proowner,prose
  from pg_proc p join pg_namespace n on n.oid=p.pronamespace where ${schemaFilter} and prokind in ('f','p') and not(n.nspname='reserve_internal' and proname in ('consume_desk_permit','desk_subject','desk_installation_change') or n.nspname='public' and proname='reserve_desk_dispatch')
 union all select 'membership',concat(roleid,'/',member,'/',grantor),to_jsonb(m)::text from pg_auth_members m
 union all select 'default',oid::text,to_jsonb(a)::text from pg_default_acl a
-) entry(kind,identity,definition)`);
+) entry(kind,identity,definition)`),
+  );
 const fingerprints = () =>
   sql(`select encode(sha256(convert_to(string_agg(v,chr(10) order by v),'UTF8')),'hex') from unnest(array[
  ${["public", "auth", "performance", "arcana"].map((n) => `(select string_agg(concat_ws('|',schemaname,tablename,policyname,roles,cmd,qual,with_check),chr(10) order by tablename,policyname) from pg_policies where schemaname='${n}')`).join(",")}]) v`);
@@ -199,10 +201,11 @@ execFileSync(
 assert.equal(count(), "60");
 assert.ok(summary() === pre, "existing Reserve rows changed");
 assert.equal(fingerprints(), sibling);
-assert.ok(
-  catalog() === initial,
-  "existing relation, routine, default privilege or role membership changed",
-);
+const updated = catalog();
+const drift = [
+  ...new Set([...Object.keys(initial), ...Object.keys(updated)]),
+].filter((key) => initial[key] !== updated[key]);
+assert.deepEqual(drift, [], "unexpected catalog drift");
 for (const [name, pair] of Object.entries(writers))
   assert.equal(hashes()[name], pair[1]);
 const current = JSON.parse(functions()),

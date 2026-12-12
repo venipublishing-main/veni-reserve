@@ -67,6 +67,11 @@ jobs:
         run: node local/workspace/qualification/health.mjs "$STACK" local/workspace/installation/accept.mjs
       - name: Verify post-upgrade public booking and reception conversion
         run: node local/workspace/request-acceptance.mjs "$STACK"
+      - name: Rehearse the manager and reception browser journeys on the upgraded database
+        run: |
+          npm install --prefix .tmp/edge playwright@1.61.1 @supabase/supabase-js@2.119.0
+          .tmp/edge/node_modules/.bin/playwright install --with-deps chromium
+          node local/workspace/qualification/health.mjs "$STACK" local/workspace/practice-browser.mjs --installation --five
       - name: Check final advisors and ledger
         run: |
           pnpm exec supabase db advisors --local --workdir "$STACK" --type security --level error
