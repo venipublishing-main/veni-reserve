@@ -21,6 +21,9 @@ import {
 import {
   authorize,
   localProvider,
+  ok,
+  request,
+  signIn,
   workerOrigin,
   uuid,
 } from "../../practitioner-schedules/fixture.mjs";
@@ -159,12 +162,17 @@ export async function startJourneyBrowser(client, gateway) {
       await form.getByRole("button", { name: "Create Veni Account" }).click();
       const resp = await result;
       assert.ok(resp.ok(), "Account registration");
-      const registered = await resp.json();
+      // The Account page navigates after signup. Verify the new identity with
+      // a fresh authenticated read after that document releases its response.
+      const token = await signIn({ credentials });
+      const current = await ok(await request("/auth/v1/user", {
+        headers: { Authorization: "Bearer " + token },
+      }));
       const owner = {
-        id: uuid(registered.user.id),
-        token: registered.access_token,
+        id: uuid(current.id),
+        token,
         credentials,
-        access: await authorize(client, registered.access_token),
+        access: await authorize(client, token),
       };
       await interactiveLogin(page, owner, app, localProvider);
       async function createOwnerDraft() {
