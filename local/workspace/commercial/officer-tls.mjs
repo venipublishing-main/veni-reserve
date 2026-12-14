@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { URL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
-import { mkdtempSync, readFileSync, unlinkSync, rmdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { rootCertificates } from "node:tls";
 import { officerConnection } from "../../../operations/commercial/officer.mjs";
 
@@ -22,7 +22,7 @@ export async function namedOfficers(origin, connections) {
       execFileSync("docker",["exec","-i","-u","postgres",container,"sh","-ec",'umask 077; cat > "$1"',"sh",to],{input:readFileSync(from),stdio:["pipe","ignore","pipe"]});
     }
   } finally {
-    for(const file of [key,cert]) { try { unlinkSync(file); } catch(error) { if(error.code !== "ENOENT") throw error; } }
+    for(const file of [key,cert]) rmSync(file,{force:true});
     rmdirSync(temp);
   }
   const ca = exec("postgres",["cat","/tmp/m630.crt"]);

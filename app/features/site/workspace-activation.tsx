@@ -18,7 +18,7 @@ const instructions = {
   open: "Your staff-only reception is open.",
   declined: "Your application was declined. You can request a new review.",
   closed:
-    "You closed this workspace. Original booking receipts remain available to authorised staff. Contact Commercial to review future access.",
+    "You closed this workspace. Original booking receipts remain available to authorised staff. You can request another place while your entitlement is valid.",
   withdrawn: "You withdrew this application. Reception is closed.",
   suspended:
     "Commercial has suspended workspace access. Your saved records are retained.",
@@ -281,9 +281,9 @@ export function WorkspaceActivation({
               Withdraw application and close reception
             </button>
           )}
-        {status && ["withdrawn", "declined"].includes(status.phase) && (
+        {status && ["withdrawn", "declined", "closed", "revoked"].includes(status.phase) && (
           <button onClick={() => void submit("resubmit")}>
-            Request another review
+            {status.phase === "closed" ? "Request a reception place" : "Request another review"}
           </button>
         )}
         <button

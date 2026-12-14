@@ -51,6 +51,11 @@ if (phase === "before") {
     ),
     old.receipt,
   );
+  if(process.argv.includes("--release-candidate")){
+    const t=old.input.target;
+    assert.equal(sql("select reserve_internal.legacy_workspace('"+t+"')"),"t");
+    assert.equal(sql("begin; select (reserve_internal.guest_issue('"+t+"',repeat('a',64),'legacy@example.invalid','INSTANT') is not null); rollback"),"t");
+  }
   console.log(
     "PASS populated v60 identities, memberships, appointments and original-key receipt after upgrade",
   );

@@ -113,6 +113,7 @@ end $wrappers$;
 
 -- An appointment row maps an independently authenticated login to one Account person.
 -- Lock the appointment while deciding. Withdrawal of the row and a new review serialize.
+grant select on veni_entitlement.authority to postgres;
 create function reserve_internal.current_officer() returns reserve_internal.workspace_reviewers
 language plpgsql volatile security definer set search_path='' as $$
 declare officer reserve_internal.workspace_reviewers; duty_group name;
@@ -125,6 +126,11 @@ begin
  if duty_group is null or not pg_has_role(session_user,duty_group,'MEMBER') or
    exists(select from unnest(array['veni_mandate_verifier','veni_entitlement_reviewer','veni_entitlement_consumer']) g
           where g<>duty_group and pg_has_role(session_user,g,'MEMBER')) then raise insufficient_privilege; end if;
+ if officer.duty in ('review','consume') and not exists (
+   select from reserve_internal.workspace_release r join veni_entitlement.policy p on p.id=r.policy
+   join veni_entitlement.authority a on a.book=p.book and a.principal=session_user
+   where a.duty=officer.duty or (officer.duty='review' and a.duty='manage'))
+ then raise insufficient_privilege; end if;
  return officer;
 end $$;
 revoke all on function reserve_internal.current_officer() from public,anon,authenticated,service_role;
@@ -196,8 +202,23 @@ begin
 end $$;
 revoke all on function reserve_internal.reconcile_expired_places() from public,anon,authenticated,service_role;
 
+-- pilot_until authenticates the canonical grant and its entire current scope.
+-- Attribute that positive decision to a specific grant only when exactly one
+-- unrevoked, unsuspended consumed candidate matches the configured policy.
+create function reserve_internal.release_grant(t uuid) returns uuid language sql stable security definer set search_path='' as $$
+ select g from (
+  select eg.id as g,count(*) over() as candidates
+  from veni_entitlement.entitlement_grant eg join reserve_internal.workspace_release r on eg.policy=r.policy
+  join veni_account_entitlements.reserve_businesses ab on ab.business_id=t and ab.organization_id=(eg.scope).organisation
+  where (eg.scope).reserve_business=t and eg.instruction is not null and eg.purchase is null
+    and exists(select from reserve_internal.workspace_events e where e.tenant_id=t and e.action='consume' and e.result=eg.id)
+    and coalesce((select action from veni_entitlement.lifecycle where grant_id=eg.id order by revision desc limit 1),'resume')='resume'
+ ) eligible where candidates=1 and reserve_internal.pilot_until(t) is not null
+$$;
+revoke all on function reserve_internal.release_grant(uuid) from public,anon,authenticated,service_role;
+
 create function reserve_internal.reserve_place(t uuid) returns void language plpgsql security definer set search_path='' as $$
-declare g uuid; org uuid; cap integer; deadline timestamptz; started timestamptz;
+declare g uuid; org uuid; cap integer; deadline timestamptz; started timestamptz; trial_end timestamptz; previous reserve_internal.workspace_places;
 begin
  deadline:=reserve_internal.pilot_until(t);
  if deadline is null then raise insufficient_privilege; end if;
@@ -205,7 +226,7 @@ begin
  from reserve_internal.workspace_events e join veni_entitlement.entitlement_grant eg on eg.id=e.result
  join reserve_internal.workspace_release r on r.policy=eg.policy
  join veni_account_entitlements.reserve_businesses ab on ab.business_id=e.tenant_id and ab.organization_id=(eg.scope).organisation
- where e.action='consume' and e.tenant_id=t order by e.sequence desc limit 1;
+ where e.action='consume' and e.tenant_id=t and eg.id=reserve_internal.release_grant(t) order by e.sequence desc limit 1;
  if not exists(select from reserve_internal.workspace_trial_offer o join reserve_internal.workspace_release r using(policy))
  then raise insufficient_privilege; end if;
  if exists(select from reserve_internal.workspace_places where grant_id=g and released_at is null and expires_at>clock_timestamp()) then return; end if;
@@ -213,20 +234,27 @@ begin
  update reserve_internal.workspace_trial_offer o set serial=serial+1 from reserve_internal.workspace_release r where o.policy=r.policy;
  if not found then raise insufficient_privilege; end if;
  perform reserve_internal.reconcile_expired_places();
- if exists(select from reserve_internal.workspace_places where grant_id=g) then raise insufficient_privilege; end if;
+ select * into previous from reserve_internal.workspace_places where grant_id=g;
+ if found and (previous.reason is distinct from 'withdraw' or previous.expires_at<=clock_timestamp()) then raise insufficient_privilege; end if;
  if not exists(select from reserve_internal.workspace_places where organisation=org and released_at is null) and
     (select count(distinct organisation) from reserve_internal.workspace_places where released_at is null)>=cap
  then raise exception using errcode='PT409',message='release_capacity'; end if;
  started:=clock_timestamp();
- insert into reserve_internal.workspace_places(grant_id,tenant,organisation,activated_at,expires_at)
- values(g,t,org,started,least(deadline,started+interval '336 hours'));
+ if previous.grant_id is not null then
+   update reserve_internal.workspace_places set released_at=null,reason=null where grant_id=g;
+ else
+   select coalesce(min(activated_at),started)+interval '336 hours' into trial_end from reserve_internal.workspace_places where tenant=t;
+   if trial_end<=started then raise insufficient_privilege using message='trial_expired'; end if;
+   insert into reserve_internal.workspace_places(grant_id,tenant,organisation,activated_at,expires_at)
+   values(g,t,org,started,least(deadline,trial_end));
+ end if;
 end $$;
 revoke all on function reserve_internal.reserve_place(uuid) from public,anon,authenticated,service_role;
 
 create function reserve_internal.place_until(t uuid) returns timestamptz language sql stable security definer set search_path='' as $$
  select least(p.expires_at,grant_end) from reserve_internal.workspace_places p,
  lateral (select reserve_internal.pilot_until(t) as grant_end) live
- where p.tenant=t and p.released_at is null and p.expires_at>clock_timestamp() and grant_end is not null
+ where p.tenant=t and p.grant_id=reserve_internal.release_grant(t) and p.released_at is null and p.expires_at>clock_timestamp() and grant_end is not null
 $$;
 revoke all on function reserve_internal.place_until(uuid) from public,anon,authenticated,service_role;
 
@@ -266,7 +294,7 @@ begin
  ('reserve_internal.workspace_review(uuid,text,uuid,text)'::regprocedure,'select * into a from reserve_internal.workspace_applications',
   'perform reserve_internal.lock_workspace_book(); select * into a from reserve_internal.workspace_applications'),
  ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'perform pg_advisory_xact_lock(',
-  'if action=''open'' then perform reserve_internal.lock_workspace_book(); end if; perform pg_advisory_xact_lock('),
+  'if action in (''open'',''resubmit'') then perform reserve_internal.lock_workspace_book(); end if; perform pg_advisory_xact_lock('),
  ('reserve_internal.workspace_permit()'::regprocedure,'select a.generation into new.commercial_generation',
   'if not reserve_internal.legacy_workspace(new.tenant) then perform reserve_internal.lock_workspace_book(); end if; select a.generation into new.commercial_generation'),
  ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'update reserve.tenants set status=',
@@ -276,11 +304,19 @@ begin
  ('reserve_internal.workspace_permit()'::regprocedure,'reserve_internal.pilot_until(new.tenant)','reserve_internal.place_until(new.tenant)'),
  ('reserve_internal.workspace_write_guard(uuid,uuid,text)'::regprocedure,'reserve_internal.pilot_until(t)','reserve_internal.place_until(t)'),
  ('reserve_internal.operational_workspace(uuid)'::regprocedure,'reserve_internal.pilot_until(t)','reserve_internal.place_until(t)'),
+ ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,
+  'elsif phase not in (''declined'',''withdrawn'') or exists(select from reserve_internal.workspace_events ev where ev.tenant_id=target and ev.action=''revoke'')',
+  'elsif phase=''closed'' then
+     if reserve_internal.commercial_decision(target) is not true then raise insufficient_privilege; end if;
+     perform reserve_internal.reserve_place(target);
+   elsif phase not in (''declined'',''withdrawn'',''revoked'')'),
  ('reserve_internal.workspace_status(uuid)'::regprocedure,'approved boolean;','canonical_state text; approved boolean;'),
  ('reserve_internal.workspace_status(uuid)'::regprocedure,'approved:=reserve_internal.pilot_until(t) is not null;',
   'select l.action into canonical_state from veni_entitlement.lifecycle l where l.grant_id=(select result from reserve_internal.workspace_events where tenant_id=t and action=''consume'' order by sequence desc limit 1) order by l.revision desc limit 1; approved:=reserve_internal.pilot_until(t) is not null;'),
  ('reserve_internal.workspace_status(uuid)'::regprocedure,'when e=''revoke'' then ''revoked'' when e=''suspend'' then ''suspended''',
-  'when canonical_state=''revoke'' then ''revoked'' when canonical_state=''suspend'' and exists(select from reserve_internal.workspace_places where tenant=t and released_at is null and expires_at>clock_timestamp()) then ''suspended'''),
+  'when e=''approve'' then ''consumption''
+   when e in (''resubmit'',''verify'') and canonical_state=''revoke'' then ''review''
+   when canonical_state=''revoke'' then ''revoked'' when canonical_state=''suspend'' and exists(select from reserve_internal.workspace_places where tenant=t and released_at is null and expires_at>clock_timestamp()) then ''suspended'''),
  ('reserve_internal.workspace_status(uuid)'::regprocedure,'''organisation_name'',a.organisation_name',
   '''trial_expires_at'',(select expires_at from reserve_internal.workspace_places where tenant=t order by activated_at desc limit 1),''organisation_name'',a.organisation_name'),
  ('reserve_internal.workspace_status(uuid)'::regprocedure,'when not exists(select from reserve_internal.workspace_release',

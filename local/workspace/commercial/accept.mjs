@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import console from "node:console";
 import process from "node:process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { URL } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -30,6 +30,16 @@ assert.equal(
   sql("select count(*) from supabase_migrations.schema_migrations"),
   releaseCandidate ? "70" : "69",
 );
+if (releaseCandidate) {
+  const inventory=JSON.parse(readFileSync("docs/engineering/m6-30/rpc-inventory.json","utf8"));
+  const reviewed=new Set(Object.values(inventory).flat());
+  const exposed=JSON.parse(sql("select json_agg(distinct p.proname) from pg_proc p where p.pronamespace='public'::regnamespace and left(p.proname,8)='reserve_' and has_function_privilege('authenticated',p.oid,'execute')"));
+  assert.deepEqual(exposed.filter(name=>!reviewed.has(name.slice(8))),[],"Every exposed Reserve RPC requires a reviewed release classification");
+  for(const name of Object.values(inventory)[0]) {
+    assert.equal(sql("select bool_and(position('operational_workspace' in prosrc)>0) from pg_proc where pronamespace='public'::regnamespace and proname='reserve_"+name+"'"),"t");
+  }
+  console.log("PASS release inventory",exposed.length,"authenticated Reserve RPC names");
+}
 const proof = (v) => createHash("sha256").update(v).digest("hex");
 const client = await registerClient();
 approveClient(client);
@@ -240,7 +250,12 @@ async function qualify() {
         if (releaseCandidate) {
           assert.equal(sql("select count(*) from reserve_internal.workspace_places where tenant='"+uuid(target)+"'"),"0");
           assert.equal((await rpc(owner.access,"creation_choices",{target,service:null,location:null,after_id:null})).status,403);
+          const legacy=await rpc(owner.access,"activate_business_onboarding",{target,review_key:"unconfirmed"});
+          const legacyResult=await legacy.json();
+          assert.ok(!legacy.ok || legacyResult?.status!=="ACTIVE");
           assert.throws(()=>platform("begin; update reserve.tenants set status='ACTIVE' where id='"+uuid(target)+"';commit"));
+          assert.throws(()=>platform("select reserve_internal.guest_issue('"+uuid(target)+"',repeat('a',64),'new@example.invalid','INSTANT')"), /public_booking_unavailable/);
+          assert.equal(sql("select count(*) from reserve_internal.guest_challenges where tenant_id='"+uuid(target)+"'"), "0");
           assert.equal(sql("select status from reserve.tenants where id='"+uuid(target)+"'"),"SETUP");
         }
         assert.deepEqual(initial.accounts, []);
@@ -788,7 +803,12 @@ async function qualify() {
     assert.equal(sql("select reason from reserve_internal.workspace_places where tenant='"+uuid(winner.target)+"'"),"withdraw");
     assert.equal((await setup(winner.owner,winner.target,"open")).ok,false);
     await ok(await setup(waiting.owner,waiting.target,"activate"));
+    assert.equal((await setup(winner.owner,winner.target,"resubmit")).status,409);
+    const originalStart=sql("select activated_at from reserve_internal.workspace_places where tenant='"+uuid(winner.target)+"'");
     await ok(await setup(waiting.owner,waiting.target,"withdraw"));
+    await ok(await setup(winner.owner,winner.target,"resubmit"));
+    assert.equal(sql("select activated_at from reserve_internal.workspace_places where tenant='"+uuid(winner.target)+"'"),originalStart);
+    await ok(await setup(winner.owner,winner.target,"withdraw"));
     console.log("PASS suspension retains a place, terminal closure releases it, concurrent last-place activation admits one, withdrawal permits the waiting business.");
   }
   // A second setup tenant owned by the same person cannot borrow the first grant.

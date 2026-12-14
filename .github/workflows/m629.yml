@@ -71,7 +71,7 @@ jobs:
             node local/workspace/commercial/history.mjs "$STACK" before
             node local/workspace/commercial/stage.mjs "$STACK" .tmp/commercial $RELEASE
             pnpm exec supabase migration up --local --workdir "$STACK"
-            node local/workspace/commercial/history.mjs "$STACK" after
+            node local/workspace/commercial/history.mjs "$STACK" after $RELEASE
           fi
       - name: Install disposable browser
         if: matrix.lane == 'clean'
