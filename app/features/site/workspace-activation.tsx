@@ -33,6 +33,7 @@ type Choice = { id: string; label: string };
 type Status = {
   phase: keyof typeof instructions;
   organisation_name: string | null;
+  trial_expires_at?: string | null;
   accounts: Choice[];
   seats: Choice[];
 };
@@ -43,6 +44,7 @@ export function isWorkspaceStatus(value: unknown): value is Status {
     typeof v.phase === "string" &&
     Object.hasOwn(instructions, v.phase) &&
     (v.organisation_name === null || typeof v.organisation_name === "string") &&
+    (v.trial_expires_at == null || (typeof v.trial_expires_at === "string" && Number.isFinite(Date.parse(v.trial_expires_at)))) &&
     [v.accounts, v.seats].every(
       (items) =>
         Array.isArray(items) &&
@@ -193,6 +195,7 @@ export function WorkspaceActivation({
         two reception employees. Public booking requires separate approval.
       </p>
       {status && <p role="status">{instructions[status.phase]}</p>}
+      {status?.trial_expires_at && <p>Trial access deadline: <time dateTime={status.trial_expires_at}>{new Date(status.trial_expires_at).toLocaleString()}</time>.</p>}
       {status?.organisation_name && <p>{status.organisation_name}</p>}
       <fieldset disabled={busy} className="flex flex-wrap items-center gap-3">
         {status?.phase === "draft" && (

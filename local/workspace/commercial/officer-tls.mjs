@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { URL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
+import { mkdtempSync, readFileSync, unlinkSync, rmdirSync, writeFileSync } from "node:fs";
 import { rootCertificates } from "node:tls";
 import { officerConnection } from "../../../operations/commercial/officer.mjs";
 
@@ -11,9 +14,19 @@ export async function namedOfficers(origin, connections) {
     "http://127.0.0.1:62921": "supabase_db_reserve_m629_local" }[origin];
   assert.ok(container, "Disposable project required");
   const exec = (user,args) => execFileSync("docker",["exec","-u",user,container,...args],{encoding:"utf8",stdio:["ignore","pipe","pipe"]});
-  exec("postgres",["sh","-ec",`umask 077
-    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout /tmp/m630.key -out /tmp/m630.crt`]);
+  const temp = mkdtempSync(join(tmpdir(),"reserve-officer-"));
+  const key = join(temp,"server.key"), cert = join(temp,"server.crt");
+  try {
+    execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost","-keyout",key,"-out",cert],{stdio:"ignore"});
+    for(const [from,to] of [[key,"/tmp/m630.key"],[cert,"/tmp/m630.crt"]]) {
+      execFileSync("docker",["exec","-i","-u","postgres",container,"sh","-ec",'umask 077; cat > "$1"',"sh",to],{input:readFileSync(from),stdio:["pipe","ignore","pipe"]});
+    }
+  } finally {
+    for(const file of [key,cert]) { try { unlinkSync(file); } catch(error) { if(error.code !== "ENOENT") throw error; } }
+    rmdirSync(temp);
+  }
   const ca = exec("postgres",["cat","/tmp/m630.crt"]);
+  writeFileSync(".tmp/m630-officer-ca.pem",ca);
   for (const command of ["alter system set ssl_cert_file='/tmp/m630.crt'","alter system set ssl_key_file='/tmp/m630.key'","alter system set ssl='on'","select pg_reload_conf()"])
     exec("postgres",["psql","-XqAt","-v","ON_ERROR_STOP=1","-U","supabase_admin","-d","postgres","-c",command]);
   for (let n=0;n<20;n++){

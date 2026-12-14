@@ -24,6 +24,8 @@ import { officerOperation } from "../../../operations/commercial/officer.mjs";
 import { connectLocal, review } from "./authority.mjs";
 
 const releaseCandidate = process.argv.includes("--release-candidate");
+const human = process.argv.includes("--human-walkthrough");
+assert.ok(!human || releaseCandidate);
 assert.equal(
   sql("select count(*) from supabase_migrations.schema_migrations"),
   releaseCandidate ? "70" : "69",
@@ -102,8 +104,10 @@ const connections = {},
   attestations = [];
 for (const [duty, group] of Object.entries(roles)) {
   const person = await newUser(),
-    password = randomBytes(32).toString("hex"),
+    password = human ? process.env["M630_SYNTH_"+duty.toUpperCase()+"_PASSWORD"] : randomBytes(32).toString("hex"),
     principal = "m629_" + duty;
+  assert.match(password ?? "", /^[0-9a-f]{64}$/);
+  assert.ok(!Object.values(connections).some(dsn=>new URL(dsn).password===password));
   appointed[duty] = person;
   sql(
     "create role " +
@@ -211,10 +215,10 @@ async function officer(duty, action, target) {
   );
   return receipt;
 }
-const journeyBrowser = process.argv.includes("--browser")
-  ? await (await import("./browser.mjs")).startJourneyBrowser(client, gateway)
+const journeyBrowser = human || process.argv.includes("--browser")
+  ? await (await import("./browser.mjs")).startJourneyBrowser(client, gateway, human)
   : null;
-try {
+async function qualify() {
   const practices = [];
   for (const [i, name] of [
     "Synthetic Meridian Optics",
@@ -631,14 +635,6 @@ try {
       });
     }),
   );
-  if (releaseCandidate) {
-    const probe = await connectLocal({host:"127.0.0.1",port:Number(new URL(localProvider.origin).port)+1,database:"postgres",user:"postgres",password:"postgres"});
-    try {
-      const { qualificationOrder } = await import("./release-ordering.mjs");
-      const pass = await qualificationOrder({probe,canonical:canonicalLifecycle,book,business:a,offer,permit,commit,ok,rpc,proof,original:originals[0]});
-      console.log("PASS",pass);
-    } finally { await probe.end(); }
-  }
   let applicants = [];
   if (releaseCandidate) {
     if (!measureExpiry) assert.equal(sql("select count(*) from reserve_internal.workspace_places where expires_at-activated_at=interval '336 hours'"),"2");
@@ -770,7 +766,14 @@ try {
   );
   const restored = await offer(a, 9);
   await ok(await commit(a, restored, await permit(a, restored)));
-  await officer("review", "revoke", a.target);
+  if (releaseCandidate) {
+    const probe = await connectLocal({host:"127.0.0.1",port:Number(new URL(localProvider.origin).port)+1,database:"postgres",user:"postgres",password:"postgres"});
+    try {
+      const { qualificationOrder } = await import("./release-ordering.mjs");
+      const pass = await qualificationOrder({probe,canonical:canonicalLifecycle,book,business:a,offer,permit,commit,ok,rpc,proof,original:originals[0]});
+      console.log("PASS",pass);
+    } finally { await probe.end(); }
+  } else await officer("review", "revoke", a.target);
   if (releaseCandidate) assert.equal(sql("select reason from reserve_internal.workspace_places where tenant='"+uuid(a.target)+"'"),"revoke");
   assert.equal(
     (await ok(await setup(a.owner, a.target, "status"))).phase,
@@ -986,6 +989,14 @@ try {
   console.log(
     "PASS two independently verified organisations, durable drafts, customer registration, new bookings, recovery, independent review, rejection, withdrawal, scoped suspension and revocation. No payments or finance entries.",
   );
+}
+try {
+  if (human) {
+    const { walkThrough } = await import("./walkthrough.mjs");
+    await walkThrough(journeyBrowser);
+  } else {
+    await qualify();
+  }
 } finally {
   if (sessions) await Promise.all(Object.values(sessions).map(c=>c.end()));
   await journeyBrowser?.close();

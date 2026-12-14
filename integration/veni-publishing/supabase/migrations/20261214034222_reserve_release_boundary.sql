@@ -246,10 +246,29 @@ create trigger workspace_terminal_revoke after insert on veni_entitlement.lifecy
 create trigger workspace_owner_closure after insert on reserve_internal.workspace_events
  for each row when(new.action='withdraw') execute function reserve_internal.on_commercial_closure();
 
+-- Commercial's canonical mutex precedes the application fence on paths that
+-- will enter the READ COMMITTED decision/management functions. SERIALIZABLE
+-- booking writers take only their tenant fence and never enter lock_book.
+grant execute on function veni_finance.lock_book(uuid) to postgres;
+create function reserve_internal.lock_workspace_book() returns void
+language plpgsql security definer set search_path='' as $$
+declare b uuid;
+begin
+ select p.book into b from reserve_internal.workspace_release r join veni_entitlement.policy p on p.id=r.policy;
+ if found then perform veni_finance.lock_book(b); end if;
+end $$;
+revoke all on function reserve_internal.lock_workspace_book() from public,anon,authenticated,service_role;
+
 do $admission$
 declare f regprocedure; def text; previous text; replacement text;
 begin
  for f,previous,replacement in select * from (values
+ ('reserve_internal.workspace_review(uuid,text,uuid,text)'::regprocedure,'select * into a from reserve_internal.workspace_applications',
+  'perform reserve_internal.lock_workspace_book(); select * into a from reserve_internal.workspace_applications'),
+ ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'perform pg_advisory_xact_lock(',
+  'if action=''open'' then perform reserve_internal.lock_workspace_book(); end if; perform pg_advisory_xact_lock('),
+ ('reserve_internal.workspace_permit()'::regprocedure,'select a.generation into new.commercial_generation',
+  'if not reserve_internal.legacy_workspace(new.tenant) then perform reserve_internal.lock_workspace_book(); end if; select a.generation into new.commercial_generation'),
  ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'update reserve.tenants set status=',
   'perform reserve_internal.reserve_place(target); update reserve.tenants set status='),
  ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'select max_open into strict room',
@@ -257,6 +276,13 @@ begin
  ('reserve_internal.workspace_permit()'::regprocedure,'reserve_internal.pilot_until(new.tenant)','reserve_internal.place_until(new.tenant)'),
  ('reserve_internal.workspace_write_guard(uuid,uuid,text)'::regprocedure,'reserve_internal.pilot_until(t)','reserve_internal.place_until(t)'),
  ('reserve_internal.operational_workspace(uuid)'::regprocedure,'reserve_internal.pilot_until(t)','reserve_internal.place_until(t)'),
+ ('reserve_internal.workspace_status(uuid)'::regprocedure,'approved boolean;','canonical_state text; approved boolean;'),
+ ('reserve_internal.workspace_status(uuid)'::regprocedure,'approved:=reserve_internal.pilot_until(t) is not null;',
+  'select l.action into canonical_state from veni_entitlement.lifecycle l where l.grant_id=(select result from reserve_internal.workspace_events where tenant_id=t and action=''consume'' order by sequence desc limit 1) order by l.revision desc limit 1; approved:=reserve_internal.pilot_until(t) is not null;'),
+ ('reserve_internal.workspace_status(uuid)'::regprocedure,'when e=''revoke'' then ''revoked'' when e=''suspend'' then ''suspended''',
+  'when canonical_state=''revoke'' then ''revoked'' when canonical_state=''suspend'' and exists(select from reserve_internal.workspace_places where tenant=t and released_at is null and expires_at>clock_timestamp()) then ''suspended'''),
+ ('reserve_internal.workspace_status(uuid)'::regprocedure,'''organisation_name'',a.organisation_name',
+  '''trial_expires_at'',(select expires_at from reserve_internal.workspace_places where tenant=t order by activated_at desc limit 1),''organisation_name'',a.organisation_name'),
  ('reserve_internal.workspace_status(uuid)'::regprocedure,'when not exists(select from reserve_internal.workspace_release',
   'when exists(select from reserve_internal.workspace_places where tenant=t and expires_at<=clock_timestamp() and grant_id=(select result from reserve_internal.workspace_events where tenant_id=t and action=''consume'' order by sequence desc limit 1)) then ''offer_unavailable'' when not exists(select from reserve_internal.workspace_release')
  ) as changes(f,previous,replacement) loop

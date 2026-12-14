@@ -1,9 +1,11 @@
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import process from "node:process";
 import pg from "pg";
+import { Buffer } from "node:buffer";
 
 const actions = new Set(["verify", "reject", "approve", "decline", "consume", "suspend", "resume", "revoke"]);
 const identifier = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -14,7 +16,7 @@ export function officerConnection({ host, port, user, ca }) {
   if (!/^[a-z0-9][a-z0-9.-]*$/i.test(host ?? "") ||
       !Number.isInteger(port) || port < 1 || port > 65535 ||
       !/^[a-z][a-z0-9_]{1,62}$/.test(user ?? "") ||
-      !ca?.includes("BEGIN CERTIFICATE")) throw Error("Invalid private endpoint configuration");
+      typeof ca !== "string" || !ca.includes("BEGIN CERTIFICATE")) throw Error("Invalid private endpoint configuration");
   return {
     host, port, database: "postgres", user,
     ssl: { ca, rejectUnauthorized: true, servername: host },
@@ -53,10 +55,30 @@ async function main(configPath) {
     )).rows[0];
     if (!role || role.login !== config.user || role.privileged) throw Error("Use an appointed personal login");
     const rows = await officerOperation(client);
-    for (const row of rows) process.stdout.write(JSON.stringify(row.organisation) + "  " + row.application + "  " + row.last_action + "\n");
-    const file = await prompt.question("Evidence file for a decision or receipt recovery (Enter to exit): ");
-    if (!file) return;
-    const evidence = evidenceRecord(await readFile(file));
+    for (const [index,row] of rows.entries()) {
+      process.stdout.write((index+1) + ". " + JSON.stringify(row.organisation) + "  " + row.last_action +
+        "  Applicant " + row.applicant + "  Business " + row.application + "\n");
+    }
+    const choice = (await prompt.question("Application number, R to recover a previous decision, or Enter to exit: ")).trim();
+    if (!choice) return;
+    let evidence;
+    if (choice.toLowerCase() === "r") {
+      const path = await prompt.question("Saved decision file: ");
+      evidence = evidenceRecord(await readFile(path));
+    } else {
+      const selected = rows[Number(choice) - 1];
+      if (!selected) throw Error("Unknown application");
+      const action = (await prompt.question("Decision (verify, reject, approve, decline, consume, suspend, resume, revoke): ")).trim();
+      const reason = (await prompt.question("Reason or independent case reference: ")).trim();
+      const source = await prompt.question("Path to the independent supporting evidence: ");
+      const sourceDigest = createHash("sha256").update(await readFile(source)).digest("hex");
+      const reference = randomUUID();
+      const file = join(config.receiptsDir, reference + ".json");
+      const bytes = Buffer.from(JSON.stringify({ reference, application: selected.application, action, reason, sourceDigest }));
+      evidence = evidenceRecord(bytes);
+      await writeFile(file, bytes, { flag: "wx", mode: 0o600 });
+      process.stdout.write("Keep this decision file for recovery: " + file + "\n");
+    }
     const confirm = await prompt.question("Confirm " + evidence.action + " for " + evidence.application + " with evidence " + evidence.reference + " [yes/no]: ");
     if (confirm.trim() === "yes") process.stdout.write("Receipt " + await officerOperation(client, evidence) + "\n");
   } finally {

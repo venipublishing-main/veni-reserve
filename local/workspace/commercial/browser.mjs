@@ -28,7 +28,7 @@ import {
   uuid,
 } from "../../practitioner-schedules/fixture.mjs";
 
-export async function startJourneyBrowser(client, gateway) {
+export async function startJourneyBrowser(client, gateway, human = false) {
   const website = process.env.RESERVE_ACCOUNT_CHECKOUT,
     app = workerOrigin,
     site = new URL(app);
@@ -124,9 +124,10 @@ export async function startJourneyBrowser(client, gateway) {
       "playwright-core",
     );
     browser = await chromium.launch({
+      headless: !human,
       channel: process.platform === "win32" ? "msedge" : "chromium",
     });
-    async function signup() {
+    async function discoveryPage() {
       const ctx = await browser.newContext();
       await bindAccount(ctx, website, localProvider, client.client_id, app);
       await ctx.route(site.origin + "/platforms/", (r) =>
@@ -134,6 +135,10 @@ export async function startJourneyBrowser(client, gateway) {
       );
       const page = await ctx.newPage();
       await page.goto(site.origin + "/platforms/");
+      return page;
+    }
+    async function signup() {
+      const page = await discoveryPage();
       await page
         .getByRole("link", { name: /Explore Veni Reserve preview/ })
         .click();
@@ -238,7 +243,7 @@ export async function startJourneyBrowser(client, gateway) {
         return result.data;
       };
     }
-    return { signup, operator, close };
+    return { signup, operator, discoveryPage, close };
   } catch (error) {
     await close();
     throw error;

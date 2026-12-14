@@ -9,7 +9,9 @@ export async function qualificationOrder({ probe, canonical, book, business, off
   const tenant = business.target;
   const { rows: [grant] } = await probe.query("select grant_id from reserve_internal.workspace_places where tenant=$1 and released_at is null", [tenant]);
   const authority = await connectLocal({ connectionString: canonical, application_name: "release-ordering-officer" });
-  async function state(action, expected) {
+  const revision=(await probe.query("select coalesce(max(revision),0)::int n from veni_entitlement.lifecycle where grant_id=$1",[grant.grant_id])).rows[0].n;
+  async function state(action, offset) {
+    const expected=revision+offset;
     const result = await authority.query("select veni_entitlement.change_state($1,$2,$3,$4,$5,$6,$7) revision",
       [book, grant.grant_id, expected, action, randomUUID(), "Disposable canonical ordering test", proof(action)]);
     assert.equal(result.rows[0].revision, expected + 1);
@@ -47,17 +49,18 @@ export async function qualificationOrder({ probe, canonical, book, business, off
     const token = await permit(business, after);
     const writer = commit(business,after,token);
     await untilBlocked(waitingWriter,"Writer did not reach the post-insert latch");
-    const closing = state("suspend", 2);
+    const closing = state("revoke", 2);
     // Register a handler immediately so acquisition errors surface through the awaited promise.
     closing.catch(() => {});
-    await untilBlocked(blockedAuthority,"Canonical suspension did not wait for the admitted writer");
+    await untilBlocked(blockedAuthority,"Canonical revocation did not wait for the admitted writer");
     await probe.query("select pg_advisory_unlock(630,1)");
     const receipt = await ok(await writer);
     await closing;
+    assert.equal((await probe.query("select reason from reserve_internal.workspace_places where grant_id=$1",[grant.grant_id])).rows[0].reason,"revoke");
     assert.equal(await recorded(after.request_key), 1);
     assert.deepEqual(await business.call(business.first,"commit_creation",{...after,receipt_only:true}),receipt);
     assert.equal((await rpc(business.first.access,"creation_choices",{target:tenant,service:null,location:null,after_id:null})).ok,false);
-    await state("resume",3);
+    await assert.rejects(state("resume",3));
     return "Both canonical transaction orderings passed; denied intent had zero records, admitted intent had one original receipt.";
   } finally {
     await probe.query("select pg_advisory_unlock_all()");
