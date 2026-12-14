@@ -22,9 +22,10 @@ import {
 import { configurePractice } from "../practice-fixture.mjs";
 import { connectLocal, review } from "./authority.mjs";
 
+const releaseCandidate = process.argv.includes("--release-candidate");
 assert.equal(
   sql("select count(*) from supabase_migrations.schema_migrations"),
-  "69",
+  releaseCandidate ? "70" : "69",
 );
 const proof = (v) => createHash("sha256").update(v).digest("hex");
 const client = await registerClient();
@@ -89,6 +90,7 @@ sql(
     policy +
     "',2)",
 );
+if (releaseCandidate) platform("insert into reserve_internal.workspace_trial_offer(policy,decision) values('" + policy + "','VR-M630-OFFER-001')");
 const roles = {
   verify: "veni_mandate_verifier",
   review: "veni_entitlement_reviewer",
@@ -111,6 +113,8 @@ for (const [duty, group] of Object.entries(roles)) {
       group +
       " to " +
       principal +
+      (releaseCandidate ? " with inherit false, set false; grant usage on schema reserve_internal to " + principal +
+        "; grant execute on function reserve_internal.workspace_review_queue(),reserve_internal.workspace_review(uuid,text,uuid,text) to " + principal : "") +
       ";insert into reserve_internal.workspace_reviewers values('" +
       principal +
       "','" +
@@ -143,6 +147,12 @@ for (const [duty, group] of Object.entries(roles)) {
     "@127.0.0.1:" +
     (Number(new URL(localProvider.origin).port) + 1) +
     "/postgres";
+}
+let canonicalLifecycle;
+if (releaseCandidate) {
+  const secret=randomBytes(32).toString("hex");
+  platform("create role m630_lifecycle login password '"+secret+"'; grant veni_entitlement_reviewer to m630_lifecycle; insert into veni_entitlement.authority values('"+book+"','m630_lifecycle','manage')");
+  canonicalLifecycle="postgresql://m630_lifecycle:"+secret+"@127.0.0.1:"+(Number(new URL(localProvider.origin).port)+1)+"/postgres";
 }
 console.log(
   "Platform bootstrap complete before customer signup: one gateway, client, supplier, book, finite pilot policy, two places and three independent officers.",
@@ -225,6 +235,12 @@ try {
       async activateOwner(owner, target) {
         const initial = await ok(await setup(owner, target, "status"));
         assert.equal(initial.phase, "draft");
+        if (releaseCandidate) {
+          assert.equal(sql("select count(*) from reserve_internal.workspace_places where tenant='"+uuid(target)+"'"),"0");
+          assert.equal((await rpc(owner.access,"creation_choices",{target,service:null,location:null,after_id:null})).status,403);
+          assert.throws(()=>platform("begin; update reserve.tenants set status='ACTIVE' where id='"+uuid(target)+"';commit"));
+          assert.equal(sql("select status from reserve.tenants where id='"+uuid(target)+"'"),"SETUP");
+        }
         assert.deepEqual(initial.accounts, []);
         if (ui) {
           await ui.page.getByLabel("Organisation name").fill(name);
@@ -398,6 +414,9 @@ try {
     practices.push(practice);
   }
   const [a, b] = practices;
+  if (releaseCandidate) {
+    assert.equal(sql("select count(*) from reserve_internal.workspace_places where released_at is null and expires_at-activated_at<=interval '336 hours'"),"2");
+  }
   assert.equal((await setup(b.owner, a.target, "status")).ok, false);
   async function offer(p, index) {
     const args = { ...p.ids, start_ms: p.day.starts[index] };
@@ -610,6 +629,14 @@ try {
       });
     }),
   );
+  if (releaseCandidate) {
+    const probe = await connectLocal({host:"127.0.0.1",port:Number(new URL(localProvider.origin).port)+1,database:"postgres",user:"postgres",password:"postgres"});
+    try {
+      const { qualificationOrder } = await import("./release-ordering.mjs");
+      const pass = await qualificationOrder({probe,canonical:canonicalLifecycle,book,business:a,offer,permit,commit,ok,rpc,proof,original:originals[0]});
+      console.log("PASS",pass);
+    } finally { await probe.end(); }
+  }
   const delayed = await offer(a, 6),
     token = await permit(a, delayed);
   // Observe the real database lock before letting the officer commit. This is
@@ -725,6 +752,7 @@ try {
   const restored = await offer(a, 9);
   await ok(await commit(a, restored, await permit(a, restored)));
   await officer("review", "revoke", a.target);
+  if (releaseCandidate) assert.equal(sql("select reason from reserve_internal.workspace_places where tenant='"+uuid(a.target)+"'"),"revoke");
   assert.equal(
     (await ok(await setup(a.owner, a.target, "status"))).phase,
     "revoked",
@@ -807,6 +835,11 @@ try {
     );
     while (Date.now() < until + 50)
       await delay(Math.min(10000, until + 50 - Date.now()));
+    if (releaseCandidate) {
+      platform("select reserve_internal.reconcile_expired_places()");
+      assert.equal(sql("select count(*) from reserve_internal.workspace_places where released_at is null"),"0");
+      assert.equal(sql("select count(*) from reserve_internal.workspace_places where reason='expiry'"),"1");
+    }
     const expired = (await ok(await setup(b.owner, b.target, "status"))).phase;
     assert.equal(expired, "offer_unavailable");
     await assert.rejects(

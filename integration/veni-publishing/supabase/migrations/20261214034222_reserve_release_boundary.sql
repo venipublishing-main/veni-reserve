@@ -1,0 +1,269 @@
+-- Website adoption candidate. The instant of installation fixes the legacy cohort.
+begin;
+lock table reserve.tenants in share row exclusive mode;
+create table reserve_internal.precommercial_businesses (
+  tenant_id uuid primary key references reserve.tenants(id)
+);
+alter table reserve_internal.precommercial_businesses enable row level security;
+revoke all on reserve_internal.precommercial_businesses from public, anon, authenticated, service_role;
+insert into reserve_internal.precommercial_businesses(tenant_id)
+ select t.id from reserve.tenants t where t.status='ACTIVE'
+ and not exists(select from reserve_internal.workspace_applications a where a.tenant_id=t.id);
+create trigger fixed_release_cohort before insert or update or delete or truncate
+ on reserve_internal.precommercial_businesses for each statement execute function veni_billing.immutable_history();
+
+create function reserve_internal.legacy_workspace(t uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select from reserve_internal.precommercial_businesses where tenant_id=t)
+$$;
+revoke all on function reserve_internal.legacy_workspace(uuid) from public,anon,authenticated,service_role;
+
+-- The deferred check sees the activation receipt inserted after the tenant update
+-- by workspace_setup in the same transaction. A draft needs neither a receipt nor a grant.
+create function reserve_internal.release_activation() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ if not reserve_internal.legacy_workspace(new.id) and (
+    reserve_internal.pilot_until(new.id) is null or not exists (
+      select from reserve_internal.workspace_events e where e.tenant_id=new.id
+      and e.action='activate' and e.xmin=pg_current_xact_id()::xid))
+ then raise insufficient_privilege using message='workspace_activation_required'; end if;
+ return null;
+end $$;
+revoke all on function reserve_internal.release_activation() from public,anon,authenticated,service_role;
+create constraint trigger release_activation_insert after insert on reserve.tenants
+ deferrable initially deferred for each row when(new.status='ACTIVE')
+ execute function reserve_internal.release_activation();
+create constraint trigger release_activation_update after update on reserve.tenants
+ deferrable initially deferred for each row when(new.status='ACTIVE' and old.status is distinct from new.status)
+ execute function reserve_internal.release_activation();
+
+create or replace function reserve_internal.operational_workspace(t uuid) returns boolean
+language plpgsql stable security definer set search_path='' as $$
+begin
+ if reserve_internal.legacy_workspace(t) then return true; end if;
+ if reserve_internal.authenticated_session_user() is null or reserve_internal.current_membership_id(t) is null
+   or not exists(select from reserve_internal.workspace_applications a
+     join reserve_internal.desk_installations i on i.tenant=a.tenant_id and i.accepting
+     join reserve.tenants b on b.id=i.tenant and b.status='ACTIVE' where a.tenant_id=t)
+   or reserve_internal.pilot_until(t) is null then
+   raise insufficient_privilege using message='workspace_unavailable';
+ end if;
+ return true;
+end $$;
+
+-- Receipt paths return before the mutation guard. Check missing commercial rows at
+-- both the permit and appointment boundaries so older operator writers also fail closed.
+do $replace$
+declare f regprocedure; original text; previous text; revised text;
+begin
+ for f,previous,revised in select * from (values
+ ('reserve_internal.workspace_permit()'::regprocedure,
+  'if not found then return new; end if;',
+  'if not found then if reserve_internal.legacy_workspace(new.tenant) then return new; end if; raise insufficient_privilege using message=''workspace_unavailable''; end if;'),
+ ('reserve_internal.workspace_write_guard(uuid,uuid,text)'::regprocedure,
+  'if not found then return; end if;',
+  'if not found then if reserve_internal.legacy_workspace(t) then return; end if; raise insufficient_privilege using message=''workspace_unavailable''; end if;'),
+ ('reserve_internal.enforce_workspace_appointment()'::regprocedure,
+  'if exists(select from reserve_internal.workspace_applications a where a.tenant_id=new.tenant_id and',
+  'if not reserve_internal.legacy_workspace(new.tenant_id) and not exists(select from reserve_internal.workspace_applications a where a.tenant_id=new.tenant_id and not')
+ ) as edits(f,previous,revised)
+ loop
+   original:=pg_get_functiondef(f);
+   if array_length(string_to_array(original,previous),1)<>2 then raise exception 'Unrecognised source %',f; end if;
+   execute replace(original,previous,revised);
+ end loop;
+end $replace$;
+
+-- The currently qualified commercial offer is staff-only. Reject a new public
+-- request before an identity challenge, a request, or an Appointment is created.
+create function reserve_internal.staff_only_release() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ if not reserve_internal.legacy_workspace(new.tenant_id) then
+   raise insufficient_privilege using message='public_booking_unavailable';
+ end if;
+ return new;
+end $$;
+revoke all on function reserve_internal.staff_only_release() from public,anon,authenticated,service_role;
+create trigger release_challenge before insert on reserve_internal.guest_challenges
+ for each row execute function reserve_internal.staff_only_release();
+create trigger release_intake before insert on reserve_internal.guest_operations
+ for each row execute function reserve_internal.staff_only_release();
+create trigger release_public_mode before insert on reserve_internal.booking_admission_changes
+ for each row when (new.default_mode<>'STAFF_ONLY' or coalesce(new.service_mode,'STAFF_ONLY')<>'STAFF_ONLY')
+ execute function reserve_internal.staff_only_release();
+create trigger release_request before insert on reserve_internal.booking_requests
+ for each row execute function reserve_internal.staff_only_release();
+
+-- Additional operational PostgREST reads and the follow-up disposition were
+-- introduced prior to commercial activation. Preserve their original checks.
+do $wrappers$
+declare n text; f regprocedure; src text; body text;
+begin
+ foreach n in array array['reserve_read_service_day','reserve_read_availability_day','reserve_read_no_preference_day',
+  'reserve_review_booking','reserve_record_followup','reserve_review_impacts'] loop
+   select p.oid::regprocedure,p.prosrc into strict f,src from pg_proc p
+    where p.pronamespace='public'::regnamespace and p.proname=n;
+   if src !~* '^\s*select\s+reserve_internal\.' or src ~* '\swhere\s' then raise exception 'Unrecognised entry %',f; end if;
+   body:=rtrim(btrim(src),';')||' where reserve_internal.operational_workspace($1)';
+   execute replace(pg_get_functiondef(f),'$function$'||src||'$function$','$function$'||body||'$function$');
+ end loop;
+end $wrappers$;
+
+-- An appointment row maps an independently authenticated login to one Account person.
+-- Lock the appointment while deciding. Withdrawal of the row and a new review serialize.
+create function reserve_internal.current_officer() returns reserve_internal.workspace_reviewers
+language plpgsql volatile security definer set search_path='' as $$
+declare officer reserve_internal.workspace_reviewers; duty_group name;
+begin
+ select r.* into officer from reserve_internal.workspace_reviewers r join auth.users u on u.id=r.person
+ where r.principal=session_user and u.deleted_at is null and not u.is_anonymous
+ and (u.banned_until is null or u.banned_until<=clock_timestamp()) for share of r;
+ duty_group:=case officer.duty when 'verify' then 'veni_mandate_verifier'
+   when 'review' then 'veni_entitlement_reviewer' when 'consume' then 'veni_entitlement_consumer' end;
+ if duty_group is null or not pg_has_role(session_user,duty_group,'MEMBER') or
+   exists(select from unnest(array['veni_mandate_verifier','veni_entitlement_reviewer','veni_entitlement_consumer']) g
+          where g<>duty_group and pg_has_role(session_user,g,'MEMBER')) then raise insufficient_privilege; end if;
+ return officer;
+end $$;
+revoke all on function reserve_internal.current_officer() from public,anon,authenticated,service_role;
+
+do $officers$
+declare f regprocedure; original text; marker text;
+begin
+ f:='reserve_internal.workspace_review(uuid,text,uuid,text)'::regprocedure;
+ marker:='select * into appointee from reserve_internal.workspace_reviewers where principal=session_user;';
+ original:=pg_get_functiondef(f);
+ if array_length(string_to_array(original,marker),1)<>2 then raise exception 'Unrecognised review contract'; end if;
+ original:=replace(original,'VR-M629-SYNTH-001 independent','Reserve workspace independent');
+ execute replace(original,marker,'appointee:=reserve_internal.current_officer();');
+ f:='reserve_internal.workspace_review_queue()'::regprocedure;
+ marker:='join reserve_internal.workspace_reviewers r on r.principal=session_user';
+ original:=pg_get_functiondef(f);
+ if array_length(string_to_array(original,marker),1)<>2 then raise exception 'Unrecognised queue contract'; end if;
+ execute replace(replace(original,' STABLE',' VOLATILE'),marker,
+   'join reserve_internal.current_officer() r on r.principal=session_user');
+end $officers$;
+-- VR-M630-OFFER-001 is an opt-in rehearsal policy. No release places are
+-- enabled by installation. Website/Commercial must choose a release policy.
+create table reserve_internal.workspace_trial_offer (
+  policy uuid primary key references veni_entitlement.policy,
+  decision text not null check(decision='VR-M630-OFFER-001'),
+  serial bigint not null default 0
+);
+create table reserve_internal.workspace_places (
+  grant_id uuid primary key references veni_entitlement.entitlement_grant,
+  tenant uuid not null references reserve_internal.workspace_applications,
+  organisation uuid not null,
+  activated_at timestamptz not null,
+  expires_at timestamptz not null check(expires_at>activated_at),
+  released_at timestamptz, reason text check(reason in ('expiry','revoke','withdraw')),
+  check ((released_at is null)=(reason is null))
+);
+create unique index workspace_one_current_place on reserve_internal.workspace_places(tenant) where released_at is null;
+create index workspace_due_places on reserve_internal.workspace_places(expires_at) where released_at is null;
+alter table reserve_internal.workspace_places enable row level security;
+alter table reserve_internal.workspace_trial_offer enable row level security;
+revoke all on reserve_internal.workspace_places,reserve_internal.workspace_trial_offer from public,anon,authenticated,service_role;
+
+create function reserve_internal.release_place(t uuid, why text) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ -- Match the writer's application fence. Its receipt either committed first
+ -- or the subsequent writer observes the new generation and fails.
+ perform 1 from reserve_internal.workspace_applications where tenant_id=t for update;
+ update reserve_internal.workspace_places set released_at=clock_timestamp(),reason=why
+ where tenant=t and released_at is null;
+ if found then
+   update reserve_internal.desk_installations set accepting=false where tenant=t;
+   update reserve_internal.workspace_applications set generation=generation+1 where tenant_id=t;
+ end if;
+end $$;
+revoke all on function reserve_internal.release_place(uuid,text) from public,anon,authenticated,service_role;
+
+create function reserve_internal.reconcile_expired_places() returns void
+language plpgsql security definer set search_path='' as $$
+declare p record;
+begin
+ for p in select tenant,grant_id from reserve_internal.workspace_places where released_at is null
+   and expires_at<=clock_timestamp() order by tenant loop
+   perform 1 from reserve_internal.workspace_applications where tenant_id=p.tenant for update;
+   if exists(select from reserve_internal.workspace_places where grant_id=p.grant_id and released_at is null) then
+     perform reserve_internal.release_place(p.tenant,'expiry');
+   end if;
+ end loop;
+end $$;
+revoke all on function reserve_internal.reconcile_expired_places() from public,anon,authenticated,service_role;
+
+create function reserve_internal.reserve_place(t uuid) returns void language plpgsql security definer set search_path='' as $$
+declare g uuid; org uuid; cap integer; deadline timestamptz; started timestamptz;
+begin
+ deadline:=reserve_internal.pilot_until(t);
+ if deadline is null then raise insufficient_privilege; end if;
+ select e.result, ab.organization_id, r.max_open into strict g,org,cap
+ from reserve_internal.workspace_events e join veni_entitlement.entitlement_grant eg on eg.id=e.result
+ join reserve_internal.workspace_release r on r.policy=eg.policy
+ join veni_account_entitlements.reserve_businesses ab on ab.business_id=e.tenant_id and ab.organization_id=(eg.scope).organisation
+ where e.action='consume' and e.tenant_id=t order by e.sequence desc limit 1;
+ if not exists(select from reserve_internal.workspace_trial_offer o join reserve_internal.workspace_release r using(policy))
+ then raise insufficient_privilege; end if;
+ if exists(select from reserve_internal.workspace_places where grant_id=g and released_at is null and expires_at>clock_timestamp()) then return; end if;
+ -- A real tuple write prevents two SERIALIZABLE snapshots taking the last place.
+ update reserve_internal.workspace_trial_offer o set serial=serial+1 from reserve_internal.workspace_release r where o.policy=r.policy;
+ if not found then raise insufficient_privilege; end if;
+ perform reserve_internal.reconcile_expired_places();
+ if exists(select from reserve_internal.workspace_places where grant_id=g) then raise insufficient_privilege; end if;
+ if not exists(select from reserve_internal.workspace_places where organisation=org and released_at is null) and
+    (select count(distinct organisation) from reserve_internal.workspace_places where released_at is null)>=cap
+ then raise exception using errcode='PT409',message='release_capacity'; end if;
+ started:=clock_timestamp();
+ insert into reserve_internal.workspace_places(grant_id,tenant,organisation,activated_at,expires_at)
+ values(g,t,org,started,least(deadline,started+interval '336 hours'));
+end $$;
+revoke all on function reserve_internal.reserve_place(uuid) from public,anon,authenticated,service_role;
+
+create function reserve_internal.place_until(t uuid) returns timestamptz language sql stable security definer set search_path='' as $$
+ select least(p.expires_at,grant_end) from reserve_internal.workspace_places p,
+ lateral (select reserve_internal.pilot_until(t) as grant_end) live
+ where p.tenant=t and p.released_at is null and p.expires_at>clock_timestamp() and grant_end is not null
+$$;
+revoke all on function reserve_internal.place_until(uuid) from public,anon,authenticated,service_role;
+
+create function reserve_internal.on_commercial_closure() returns trigger language plpgsql security definer set search_path='' as $$
+declare t uuid;
+begin
+ if tg_table_schema='veni_entitlement' then
+   select tenant into t from reserve_internal.workspace_places where grant_id=new.grant_id and released_at is null;
+   if found then perform reserve_internal.release_place(t,'revoke'); end if;
+ else perform reserve_internal.release_place(new.tenant_id,'withdraw');
+ end if;
+ return null;
+end $$;
+revoke all on function reserve_internal.on_commercial_closure() from public,anon,authenticated,service_role;
+create trigger workspace_terminal_revoke after insert on veni_entitlement.lifecycle
+ for each row when (new.action='revoke') execute function reserve_internal.on_commercial_closure();
+create trigger workspace_owner_closure after insert on reserve_internal.workspace_events
+ for each row when(new.action='withdraw') execute function reserve_internal.on_commercial_closure();
+
+do $admission$
+declare f regprocedure; def text; previous text; replacement text;
+begin
+ for f,previous,replacement in select * from (values
+ ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'update reserve.tenants set status=',
+  'perform reserve_internal.reserve_place(target); update reserve.tenants set status='),
+ ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'select max_open into strict room',
+  'perform reserve_internal.reserve_place(target); select max_open into strict room'),
+ ('reserve_internal.workspace_permit()'::regprocedure,'reserve_internal.pilot_until(new.tenant)','reserve_internal.place_until(new.tenant)'),
+ ('reserve_internal.workspace_write_guard(uuid,uuid,text)'::regprocedure,'reserve_internal.pilot_until(t)','reserve_internal.place_until(t)'),
+ ('reserve_internal.operational_workspace(uuid)'::regprocedure,'reserve_internal.pilot_until(t)','reserve_internal.place_until(t)'),
+ ('reserve_internal.workspace_status(uuid)'::regprocedure,'when not exists(select from reserve_internal.workspace_release',
+  'when exists(select from reserve_internal.workspace_places where tenant=t and expires_at<=clock_timestamp() and grant_id=(select result from reserve_internal.workspace_events where tenant_id=t and action=''consume'' order by sequence desc limit 1)) then ''offer_unavailable'' when not exists(select from reserve_internal.workspace_release')
+ ) as changes(f,previous,replacement) loop
+   def:=pg_get_functiondef(f);
+   if array_length(string_to_array(def,previous),1)<>2 then raise exception 'Unexpected release contract %',f; end if;
+   execute replace(def,previous,replacement);
+ end loop;
+end $admission$;
+notify pgrst,'reload schema';
+commit;

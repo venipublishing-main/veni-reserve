@@ -401,7 +401,7 @@ try {
         )
       : null;
     grantChecks?.();
-    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql"] : preflight
+    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql", ...(process.argv.includes("--release-candidate") ? ["20261214034222_reserve_release_boundary.sql"] : [])] : preflight
       ? ["20261211102752_reserve_staff_dispatch.sql"]
       : [
           "20261206031848_reserve_scoped_projection.sql",
