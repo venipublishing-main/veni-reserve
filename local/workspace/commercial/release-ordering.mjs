@@ -27,7 +27,7 @@ export async function qualificationOrder({ probe, canonical, book, business, off
   const waitingWriter = "select exists(select from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid)) and query ilike '%reserve_commit_creation%') waiting";
   const blockedAuthority = "select exists(select from pg_stat_activity where application_name='release-ordering-officer' and cardinality(pg_blocking_pids(pid))>0) waiting";
   try {
-    const before = await offer(business, 15);
+    const before = await offer(business, business.day.starts.length - 1);
     const stale = await permit(business, before);
     await state("suspend", 0);
     assert.equal((await commit(business, before, stale)).ok, false);
@@ -43,7 +43,7 @@ export async function qualificationOrder({ probe, canonical, book, business, off
        begin perform pg_advisory_xact_lock(630,1); return null; end $$;
        revoke all on function reserve_internal.m630_pause_writer() from public;
        create trigger m630_pause after insert on reserve_internal.appointments for each row execute function reserve_internal.m630_pause_writer()`);
-    const after = await offer(business, 16);
+    const after = await offer(business, business.day.starts.length - 1);
     const token = await permit(business, after);
     const writer = commit(business,after,token);
     await untilBlocked(waitingWriter,"Writer did not reach the post-insert latch");

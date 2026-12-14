@@ -20,6 +20,7 @@ import {
   uuid,
 } from "../../practitioner-schedules/fixture.mjs";
 import { configurePractice } from "../practice-fixture.mjs";
+import { officerOperation } from "../../../operations/commercial/officer.mjs";
 import { connectLocal, review } from "./authority.mjs";
 
 const releaseCandidate = process.argv.includes("--release-candidate");
@@ -73,7 +74,7 @@ function platform(statement) {
   ).trim();
 }
 const measureExpiry = process.argv.includes("--expiry");
-const window = measureExpiry ? "5 minutes" : "1 hour";
+const window = measureExpiry ? "5 minutes" : releaseCandidate ? "40 days" : "1 hour";
 const policy = uuid(
   platform(
     "insert into veni_entitlement.policy(book,product,capability,version,basis,validity,proof,rule) values('" +
@@ -148,6 +149,7 @@ for (const [duty, group] of Object.entries(roles)) {
     (Number(new URL(localProvider.origin).port) + 1) +
     "/postgres";
 }
+const sessions = releaseCandidate ? await (await import("./officer-tls.mjs")).namedOfficers(localProvider.origin,connections) : null;
 let canonicalLifecycle;
 if (releaseCandidate) {
   const secret=randomBytes(32).toString("hex");
@@ -179,7 +181,7 @@ const setup = (u, t, action, fields2 = {}) =>
       });
 async function officer(duty, action, target) {
   const key = randomUUID();
-  const queued = (await review(connections[duty], "list")).find(
+  const queued = (sessions ? await officerOperation(sessions[duty]) : await review(connections[duty], "list")).find(
     (item) => item.application === target,
   );
   assert.ok(queued, "Independent officer can identify the submitted business");
@@ -197,19 +199,15 @@ async function officer(duty, action, target) {
   assert.notEqual(attestation.officer, attestation.applicant);
   attestations.push(attestation);
   const evidence = proof(JSON.stringify(attestation));
-  const receipt = await review(
-    connections[duty],
-    action,
-    target,
-    key,
-    evidence,
-  );
+  const decide = digest => sessions ? officerOperation(sessions[duty], {application:target, action, reference:key,digest}) :
+    review(connections[duty],action,target,key,digest);
+  const receipt = await decide(evidence);
   assert.equal(
-    await review(connections[duty], action, target, key, evidence),
+    await decide(evidence),
     receipt,
   );
   await assert.rejects(
-    review(connections[duty], action, target, key, proof("different")),
+    decide(proof("different")),
   );
   return receipt;
 }
@@ -370,6 +368,10 @@ try {
           }
         : undefined,
       async openReception({ owner, target, first }) {
+        if (releaseCandidate) {
+          assert.equal(sql("select count(*) from reserve_internal.desk_installations where tenant='"+uuid(target)+"'"),"0");
+          assert.equal((await rpc(owner.access,"creation_choices",{target,service:null,location:null,after_id:null})).status,403);
+        }
         const { seats } = await ok(await setup(owner, target, "status"));
         assert.equal(seats.length, 2);
         if (ui) {
@@ -637,6 +639,19 @@ try {
       console.log("PASS",pass);
     } finally { await probe.end(); }
   }
+  let applicants = [];
+  if (releaseCandidate) {
+    if (!measureExpiry) assert.equal(sql("select count(*) from reserve_internal.workspace_places where expires_at-activated_at=interval '336 hours'"),"2");
+    applicants = [a,b].map(p=>({owner:p.foreign,target:p.other}));
+    for (const [i,p] of applicants.entries()) {
+      await ok(await setup(p.owner,p.target,"apply",{label:"Synthetic capacity applicant "+i}));
+      for (const [duty,action] of [["verify","verify"],["review","approve"],["consume","consume"]]) await officer(duty,action,p.target);
+      const denied=await setup(p.owner,p.target,"activate");
+      assert.equal(denied.status,409);
+      assert.equal((await denied.json()).message,"release_capacity");
+    }
+    assert.equal(sql("select count(*) from reserve_internal.workspace_places where released_at is null"),"2");
+  }
   const delayed = await offer(a, 6),
     token = await permit(a, delayed);
   // Observe the real database lock before letting the officer commit. This is
@@ -677,6 +692,10 @@ try {
       },
     );
     assert.equal((await competing).ok, false);
+    if(releaseCandidate) {
+      assert.equal(sql("select count(*) from reserve_internal.workspace_places where released_at is null"),"2");
+      assert.equal((await setup(applicants[0].owner,applicants[0].target,"activate")).status,409);
+    }
     // Fault injection: hold the real Commercial book mutex past a dispatch's
     // deadline. Recovery of an existing receipt remains independent of the book.
     await probe.query("begin");
@@ -757,6 +776,18 @@ try {
     (await ok(await setup(a.owner, a.target, "status"))).phase,
     "revoked",
   );
+  if(releaseCandidate) {
+    const results=await Promise.all(applicants.map(p=>setup(p.owner,p.target,"activate")));
+    assert.equal(results.filter(r=>r.ok).length,1);
+    const winner=applicants[results.findIndex(r=>r.ok)], waiting=applicants[results.findIndex(r=>!r.ok)];
+    assert.equal((await setup(waiting.owner,waiting.target,"activate")).status,409);
+    await ok(await setup(winner.owner,winner.target,"withdraw"));
+    assert.equal(sql("select reason from reserve_internal.workspace_places where tenant='"+uuid(winner.target)+"'"),"withdraw");
+    assert.equal((await setup(winner.owner,winner.target,"open")).ok,false);
+    await ok(await setup(waiting.owner,waiting.target,"activate"));
+    await ok(await setup(waiting.owner,waiting.target,"withdraw"));
+    console.log("PASS suspension retains a place, terminal closure releases it, concurrent last-place activation admits one, withdrawal permits the waiting business.");
+  }
   // A second setup tenant owned by the same person cannot borrow the first grant.
   const { tenant_id: extra } = await a.call(a.owner, "bootstrap_setup_tenant", {
     request_key: randomUUID(),
@@ -825,6 +856,12 @@ try {
   console.log(
     "PASS withdrawal of a reception membership fences its issued permit and prevents operational reads.",
   );
+  if(releaseCandidate) {
+    platform("delete from reserve_internal.workspace_reviewers where principal='m629_consume'");
+    const previous=attestations.find(at=>at.action==="consume");
+    await assert.rejects(officerOperation(sessions.consume,{application:previous.application,action:"consume",reference:previous.reference,digest:proof(JSON.stringify(previous))}),{code:"42501"});
+    console.log("PASS named TLS officers, restricted SQL, independent approvals, original evidence recovery and live appointment withdrawal.");
+  }
   if (measureExpiry) {
     const until = Number(
       platform(
@@ -950,5 +987,6 @@ try {
     "PASS two independently verified organisations, durable drafts, customer registration, new bookings, recovery, independent review, rejection, withdrawal, scoped suspension and revocation. No payments or finance entries.",
   );
 } finally {
+  if (sessions) await Promise.all(Object.values(sessions).map(c=>c.end()));
   await journeyBrowser?.close();
 }

@@ -293,6 +293,7 @@ export async function configurePractice(roster = 2, options = {}) {
   });
   await manage("establish_staff_link", { ...pair, creation_key });
   const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  if(options.openReception) await options.openReception({owner,target,first,second,directory});
   const projection = await manage("read_service_day", {
     service,
     practitioner,
@@ -301,7 +302,6 @@ export async function configurePractice(roster = 2, options = {}) {
     mode: "NAMED",
   });
   assert.equal(projection.eligible, false);
-  if(options.openReception) await options.openReception({owner,target,first,second,directory});
   const choices = await call(first, "creation_choices", {
     target,
     service: null,
