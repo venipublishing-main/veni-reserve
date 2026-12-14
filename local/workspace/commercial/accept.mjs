@@ -1064,7 +1064,61 @@ async function qualify() {
       ),
       "2",
     );
-    await ok(await setup(a.owner, a.target, "withdraw"));
+    const currentDay = await a.call(a.first, "creation_day", {
+      ...a.ids,
+      on_date: a.date,
+    });
+    const staleIntent = await offer(
+      { ...a, day: currentDay },
+      currentDay.starts.length - 1,
+    );
+    const stalePermit = await permit(a, staleIntent);
+    const replacement = uuid(
+      platform(
+        "select grant_id from reserve_internal.workspace_places where released_at is null and tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+    );
+    const management = await connectLocal({
+      connectionString: canonicalLifecycle,
+    });
+    try {
+      const change = await management.query(
+        "select veni_entitlement.change_state($1,$2,0,'revoke',$3,$4,$5) revision",
+        [
+          book,
+          replacement,
+          randomUUID(),
+          "Synthetic terminal withdrawal before dispatch commitment",
+          proof("terminal first"),
+        ],
+      );
+      assert.equal(change.rows[0].revision, 1);
+      assert.equal((await commit(a, staleIntent, stalePermit)).ok, false);
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.operator_booking_requests where tenant_id='" +
+            uuid(a.target) +
+            "' and request_key='" +
+            uuid(staleIntent.request_key) +
+            "'",
+        ),
+        "0",
+      );
+      assert.deepEqual(
+        await a.call(a.first, "commit_creation", {
+          ...originals[0].args,
+          receipt_only: true,
+        }),
+        originals[0].result,
+      );
+    } finally {
+      await management.end();
+    }
+    console.log(
+      "PASS canonical terminal withdrawal committed first, invalidated the outstanding permit and preserved the original receipt.",
+    );
     console.log(
       "PASS terminally revoked grant stays closed; independently approved replacement competes with the original trial clock.",
     );
