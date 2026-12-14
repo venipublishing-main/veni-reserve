@@ -31,14 +31,35 @@ assert.equal(
   releaseCandidate ? "70" : "69",
 );
 if (releaseCandidate) {
-  const inventory=JSON.parse(readFileSync("docs/engineering/m6-30/rpc-inventory.json","utf8"));
-  const reviewed=new Set(Object.values(inventory).flat());
-  const exposed=JSON.parse(sql("select json_agg(distinct p.proname) from pg_proc p where p.pronamespace='public'::regnamespace and left(p.proname,8)='reserve_' and has_function_privilege('authenticated',p.oid,'execute')"));
-  assert.deepEqual(exposed.filter(name=>!reviewed.has(name.slice(8))),[],"Every exposed Reserve RPC requires a reviewed release classification");
-  for(const name of Object.values(inventory)[0]) {
-    assert.equal(sql("select bool_and(position('operational_workspace' in prosrc)>0) from pg_proc where pronamespace='public'::regnamespace and proname='reserve_"+name+"'"),"t");
+  const inventory = JSON.parse(
+    readFileSync("docs/engineering/m6-30/rpc-inventory.json", "utf8"),
+  );
+  const reviewed = new Set(Object.values(inventory).flat());
+  const exposed = JSON.parse(
+    sql(
+      "select json_agg(distinct p.proname) from pg_proc p where p.pronamespace='public'::regnamespace and left(p.proname,8)='reserve_' and has_function_privilege('authenticated',p.oid,'execute')",
+    ),
+  );
+  assert.deepEqual(
+    exposed.filter((name) => !reviewed.has(name.slice(8))),
+    [],
+    "Every exposed Reserve RPC requires a reviewed release classification",
+  );
+  for (const name of Object.values(inventory)[0]) {
+    assert.equal(
+      sql(
+        "select bool_and(prosrc ~ 'reserve_internal[.](operational_workspace|release_operational_write)') from pg_proc where pronamespace='public'::regnamespace and proname='reserve_" +
+          name +
+          "'",
+      ),
+      "t",
+    );
   }
-  console.log("PASS release inventory",exposed.length,"authenticated Reserve RPC names");
+  console.log(
+    "PASS release inventory",
+    exposed.length,
+    "authenticated Reserve RPC names",
+  );
 }
 const proof = (v) => createHash("sha256").update(v).digest("hex");
 const client = await registerClient();
@@ -86,7 +107,11 @@ function platform(statement) {
   ).trim();
 }
 const measureExpiry = process.argv.includes("--expiry");
-const window = measureExpiry ? "5 minutes" : releaseCandidate ? "40 days" : "1 hour";
+const window = measureExpiry
+  ? "5 minutes"
+  : releaseCandidate
+    ? "40 days"
+    : "1 hour";
 const policy = uuid(
   platform(
     "insert into veni_entitlement.policy(book,product,capability,version,basis,validity,proof,rule) values('" +
@@ -103,7 +128,12 @@ sql(
     policy +
     "',2)",
 );
-if (releaseCandidate) platform("insert into reserve_internal.workspace_trial_offer(policy,decision) values('" + policy + "','VR-M630-OFFER-001')");
+if (releaseCandidate)
+  platform(
+    "insert into reserve_internal.workspace_trial_offer(policy,decision) values('" +
+      policy +
+      "','VR-M630-OFFER-001')",
+  );
 const roles = {
   verify: "veni_mandate_verifier",
   review: "veni_entitlement_reviewer",
@@ -114,10 +144,16 @@ const connections = {},
   attestations = [];
 for (const [duty, group] of Object.entries(roles)) {
   const person = await newUser(),
-    password = human ? process.env["M630_SYNTH_"+duty.toUpperCase()+"_PASSWORD"] : randomBytes(32).toString("hex"),
+    password = human
+      ? process.env["M630_SYNTH_" + duty.toUpperCase() + "_PASSWORD"]
+      : randomBytes(32).toString("hex"),
     principal = "m629_" + duty;
   assert.match(password ?? "", /^[0-9a-f]{64}$/);
-  assert.ok(!Object.values(connections).some(dsn=>new URL(dsn).password===password));
+  assert.ok(
+    !Object.values(connections).some(
+      (dsn) => new URL(dsn).password === password,
+    ),
+  );
   appointed[duty] = person;
   sql(
     "create role " +
@@ -128,8 +164,12 @@ for (const [duty, group] of Object.entries(roles)) {
       group +
       " to " +
       principal +
-      (releaseCandidate ? " with inherit false, set false; grant usage on schema reserve_internal to " + principal +
-        "; grant execute on function reserve_internal.workspace_review_queue(),reserve_internal.workspace_review(uuid,text,uuid,text) to " + principal : "") +
+      (releaseCandidate
+        ? " with inherit false, set false; grant usage on schema reserve_internal to " +
+          principal +
+          "; grant execute on function reserve_internal.workspace_review_queue(),reserve_internal.workspace_review(uuid,text,uuid,text) to " +
+          principal
+        : "") +
       ";insert into reserve_internal.workspace_reviewers values('" +
       principal +
       "','" +
@@ -163,12 +203,27 @@ for (const [duty, group] of Object.entries(roles)) {
     (Number(new URL(localProvider.origin).port) + 1) +
     "/postgres";
 }
-const sessions = releaseCandidate ? await (await import("./officer-tls.mjs")).namedOfficers(localProvider.origin,connections) : null;
+const sessions = releaseCandidate
+  ? await (
+      await import("./officer-tls.mjs")
+    ).namedOfficers(localProvider.origin, connections)
+  : null;
 let canonicalLifecycle;
 if (releaseCandidate) {
-  const secret=randomBytes(32).toString("hex");
-  platform("create role m630_lifecycle login password '"+secret+"'; grant veni_entitlement_reviewer to m630_lifecycle; insert into veni_entitlement.authority values('"+book+"','m630_lifecycle','manage')");
-  canonicalLifecycle="postgresql://m630_lifecycle:"+secret+"@127.0.0.1:"+(Number(new URL(localProvider.origin).port)+1)+"/postgres";
+  const secret = randomBytes(32).toString("hex");
+  platform(
+    "create role m630_lifecycle login password '" +
+      secret +
+      "'; grant veni_entitlement_reviewer to m630_lifecycle; insert into veni_entitlement.authority values('" +
+      book +
+      "','m630_lifecycle','manage')",
+  );
+  canonicalLifecycle =
+    "postgresql://m630_lifecycle:" +
+    secret +
+    "@127.0.0.1:" +
+    (Number(new URL(localProvider.origin).port) + 1) +
+    "/postgres";
 }
 console.log(
   "Platform bootstrap complete before customer signup: one gateway, client, supplier, book, finite pilot policy, two places and three independent officers.",
@@ -195,9 +250,11 @@ const setup = (u, t, action, fields2 = {}) =>
       });
 async function officer(duty, action, target) {
   const key = randomUUID();
-  const queued = (sessions ? await officerOperation(sessions[duty]) : await review(connections[duty], "list")).find(
-    (item) => item.application === target,
-  );
+  const queued = (
+    sessions
+      ? await officerOperation(sessions[duty])
+      : await review(connections[duty], "list")
+  ).find((item) => item.application === target);
   assert.ok(queued, "Independent officer can identify the submitted business");
   const attestation = {
     reference: key,
@@ -213,21 +270,26 @@ async function officer(duty, action, target) {
   assert.notEqual(attestation.officer, attestation.applicant);
   attestations.push(attestation);
   const evidence = proof(JSON.stringify(attestation));
-  const decide = digest => sessions ? officerOperation(sessions[duty], {application:target, action, reference:key,digest}) :
-    review(connections[duty],action,target,key,digest);
+  const decide = (digest) =>
+    sessions
+      ? officerOperation(sessions[duty], {
+          application: target,
+          action,
+          reference: key,
+          digest,
+        })
+      : review(connections[duty], action, target, key, digest);
   const receipt = await decide(evidence);
-  assert.equal(
-    await decide(evidence),
-    receipt,
-  );
-  await assert.rejects(
-    decide(proof("different")),
-  );
+  assert.equal(await decide(evidence), receipt);
+  await assert.rejects(decide(proof("different")));
   return receipt;
 }
-const journeyBrowser = human || process.argv.includes("--browser")
-  ? await (await import("./browser.mjs")).startJourneyBrowser(client, gateway, human)
-  : null;
+const journeyBrowser =
+  human || process.argv.includes("--browser")
+    ? await (
+        await import("./browser.mjs")
+      ).startJourneyBrowser(client, gateway, human)
+    : null;
 async function qualify() {
   const practices = [];
   for (const [i, name] of [
@@ -248,29 +310,90 @@ async function qualify() {
         const initial = await ok(await setup(owner, target, "status"));
         assert.equal(initial.phase, "draft");
         if (releaseCandidate) {
-          assert.equal(sql("select count(*) from reserve_internal.workspace_places where tenant='"+uuid(target)+"'"),"0");
-          assert.equal((await rpc(owner.access,"creation_choices",{target,service:null,location:null,after_id:null})).status,403);
-          const legacy=await rpc(owner.access,"activate_business_onboarding",{target,review_key:"unconfirmed"});
-          const legacyResult=await legacy.json();
-          assert.ok(!legacy.ok || legacyResult?.status!=="ACTIVE");
-          assert.throws(()=>platform("begin; update reserve.tenants set status='ACTIVE' where id='"+uuid(target)+"';commit"));
-          assert.throws(()=>platform("select reserve_internal.guest_issue('"+uuid(target)+"',repeat('a',64),'new@example.invalid','INSTANT')"), /public_booking_unavailable/);
-          assert.equal(sql("select count(*) from reserve_internal.guest_challenges where tenant_id='"+uuid(target)+"'"), "0");
-          assert.equal(sql("select status from reserve.tenants where id='"+uuid(target)+"'"),"SETUP");
+          assert.equal(
+            sql(
+              "select count(*) from reserve_internal.workspace_places where tenant='" +
+                uuid(target) +
+                "'",
+            ),
+            "0",
+          );
+          assert.equal(
+            (
+              await rpc(owner.access, "creation_choices", {
+                target,
+                service: null,
+                location: null,
+                after_id: null,
+              })
+            ).status,
+            403,
+          );
+          const legacy = await rpc(
+            owner.access,
+            "activate_business_onboarding",
+            { target, review_key: "unconfirmed" },
+          );
+          const legacyResult = await legacy.json();
+          assert.ok(!legacy.ok || legacyResult?.status !== "ACTIVE");
+          assert.throws(() =>
+            platform(
+              "begin; update reserve.tenants set status='ACTIVE' where id='" +
+                uuid(target) +
+                "';commit",
+            ),
+          );
+          assert.throws(
+            () =>
+              platform(
+                "select reserve_internal.guest_issue('" +
+                  uuid(target) +
+                  "',repeat('a',64),'new@example.invalid','INSTANT')",
+              ),
+            /public_booking_unavailable/,
+          );
+          assert.equal(
+            sql(
+              "select count(*) from reserve_internal.guest_challenges where tenant_id='" +
+                uuid(target) +
+                "'",
+            ),
+            "0",
+          );
+          assert.equal(
+            sql(
+              "select status from reserve.tenants where id='" +
+                uuid(target) +
+                "'",
+            ),
+            "SETUP",
+          );
         }
         assert.deepEqual(initial.accounts, []);
         if (ui) {
           await ui.page.getByLabel("Organisation name").fill(name);
-          if(!i)await ui.page.route("**/api/workspace/tenants/"+target+"/setup",async route=>{
-            const persisted=await route.fetch();assert.ok(persisted.ok());
-            await route.abort("failed");
-          },{times:1});
+          if (!i)
+            await ui.page.route(
+              "**/api/workspace/tenants/" + target + "/setup",
+              async (route) => {
+                const persisted = await route.fetch();
+                assert.ok(persisted.ok());
+                await route.abort("failed");
+              },
+              { times: 1 },
+            );
           await ui.page
             .getByRole("button", { name: "Request organisation verification" })
             .click();
-          if(!i){
-            await ui.page.getByText("Check the saved status before retrying.",{exact:true}).waitFor();
-            await ui.page.getByRole("button",{name:"Refresh setup status"}).click();
+          if (!i) {
+            await ui.page
+              .getByText("Check the saved status before retrying.", {
+                exact: true,
+              })
+              .waitFor();
+            await ui.page
+              .getByRole("button", { name: "Refresh setup status" })
+              .click();
           }
           await ui.page
             .getByText(/awaiting independent verification/)
@@ -388,8 +511,25 @@ async function qualify() {
         : undefined,
       async openReception({ owner, target, first }) {
         if (releaseCandidate) {
-          assert.equal(sql("select count(*) from reserve_internal.desk_installations where tenant='"+uuid(target)+"'"),"0");
-          assert.equal((await rpc(owner.access,"creation_choices",{target,service:null,location:null,after_id:null})).status,403);
+          assert.equal(
+            sql(
+              "select count(*) from reserve_internal.desk_installations where tenant='" +
+                uuid(target) +
+                "'",
+            ),
+            "0",
+          );
+          assert.equal(
+            (
+              await rpc(owner.access, "creation_choices", {
+                target,
+                service: null,
+                location: null,
+                after_id: null,
+              })
+            ).status,
+            403,
+          );
         }
         const { seats } = await ok(await setup(owner, target, "status"));
         assert.equal(seats.length, 2);
@@ -409,8 +549,14 @@ async function qualify() {
           await ui.page
             .getByText("Your staff-only reception is open.")
             .waitFor();
-          await ui.page.locator(".ws-context").filter({ hasText: "ACTIVE · Africa/Johannesburg" }).waitFor();
-          assert.equal((await ui.page.locator(".ws-business").innerText()).trim(), name);
+          await ui.page
+            .locator(".ws-context")
+            .filter({ hasText: "ACTIVE · Africa/Johannesburg" })
+            .waitFor();
+          assert.equal(
+            (await ui.page.locator(".ws-business").innerText()).trim(),
+            name,
+          );
           worker = await journeyBrowser.operator(first, target);
           await ui.page.screenshot({
             path: ".tmp/m629-reception-" + i + ".png",
@@ -436,7 +582,12 @@ async function qualify() {
   }
   const [a, b] = practices;
   if (releaseCandidate) {
-    assert.equal(sql("select count(*) from reserve_internal.workspace_places where released_at is null and expires_at-activated_at<=interval '336 hours'"),"2");
+    assert.equal(
+      sql(
+        "select count(*) from reserve_internal.workspace_places where released_at is null and expires_at-activated_at<=interval '336 hours'",
+      ),
+      "2",
+    );
   }
   assert.equal((await setup(b.owner, a.target, "status")).ok, false);
   async function offer(p, index) {
@@ -652,16 +803,36 @@ async function qualify() {
   );
   let applicants = [];
   if (releaseCandidate) {
-    if (!measureExpiry) assert.equal(sql("select count(*) from reserve_internal.workspace_places where expires_at-activated_at=interval '336 hours'"),"2");
-    applicants = [a,b].map(p=>({owner:p.foreign,target:p.other}));
-    for (const [i,p] of applicants.entries()) {
-      await ok(await setup(p.owner,p.target,"apply",{label:"Synthetic capacity applicant "+i}));
-      for (const [duty,action] of [["verify","verify"],["review","approve"],["consume","consume"]]) await officer(duty,action,p.target);
-      const denied=await setup(p.owner,p.target,"activate");
-      assert.equal(denied.status,409);
-      assert.equal((await denied.json()).message,"release_capacity");
+    if (!measureExpiry)
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where expires_at-activated_at=interval '336 hours'",
+        ),
+        "2",
+      );
+    applicants = [a, b].map((p) => ({ owner: p.foreign, target: p.other }));
+    for (const [i, p] of applicants.entries()) {
+      await ok(
+        await setup(p.owner, p.target, "apply", {
+          label: "Synthetic capacity applicant " + i,
+        }),
+      );
+      for (const [duty, action] of [
+        ["verify", "verify"],
+        ["review", "approve"],
+        ["consume", "consume"],
+      ])
+        await officer(duty, action, p.target);
+      const denied = await setup(p.owner, p.target, "activate");
+      assert.equal(denied.status, 409);
+      assert.equal((await denied.json()).message, "release_capacity");
     }
-    assert.equal(sql("select count(*) from reserve_internal.workspace_places where released_at is null"),"2");
+    assert.equal(
+      sql(
+        "select count(*) from reserve_internal.workspace_places where released_at is null",
+      ),
+      "2",
+    );
   }
   const delayed = await offer(a, 6),
     token = await permit(a, delayed);
@@ -703,9 +874,18 @@ async function qualify() {
       },
     );
     assert.equal((await competing).ok, false);
-    if(releaseCandidate) {
-      assert.equal(sql("select count(*) from reserve_internal.workspace_places where released_at is null"),"2");
-      assert.equal((await setup(applicants[0].owner,applicants[0].target,"activate")).status,409);
+    if (releaseCandidate) {
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where released_at is null",
+        ),
+        "2",
+      );
+      assert.equal(
+        (await setup(applicants[0].owner, applicants[0].target, "activate"))
+          .status,
+        409,
+      );
     }
     // Fault injection: hold the real Commercial book mutex past a dispatch's
     // deadline. Recovery of an existing receipt remains independent of the book.
@@ -782,34 +962,115 @@ async function qualify() {
   const restored = await offer(a, 9);
   await ok(await commit(a, restored, await permit(a, restored)));
   if (releaseCandidate) {
-    const probe = await connectLocal({host:"127.0.0.1",port:Number(new URL(localProvider.origin).port)+1,database:"postgres",user:"postgres",password:"postgres"});
+    const probe = await connectLocal({
+      host: "127.0.0.1",
+      port: Number(new URL(localProvider.origin).port) + 1,
+      database: "postgres",
+      user: "postgres",
+      password: "postgres",
+    });
     try {
       const { qualificationOrder } = await import("./release-ordering.mjs");
-      const pass = await qualificationOrder({probe,canonical:canonicalLifecycle,book,business:a,offer,permit,commit,ok,rpc,proof,original:originals[0]});
-      console.log("PASS",pass);
-    } finally { await probe.end(); }
+      const pass = await qualificationOrder({
+        probe,
+        canonical: canonicalLifecycle,
+        book,
+        business: a,
+        offer,
+        permit,
+        commit,
+        ok,
+        rpc,
+        proof,
+        original: originals[0],
+      });
+      console.log("PASS", pass);
+    } finally {
+      await probe.end();
+    }
   } else await officer("review", "revoke", a.target);
-  if (releaseCandidate) assert.equal(sql("select reason from reserve_internal.workspace_places where tenant='"+uuid(a.target)+"'"),"revoke");
+  if (releaseCandidate)
+    assert.equal(
+      sql(
+        "select reason from reserve_internal.workspace_places where tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+      "revoke",
+    );
   assert.equal(
     (await ok(await setup(a.owner, a.target, "status"))).phase,
     "revoked",
   );
-  if(releaseCandidate) {
-    const results=await Promise.all(applicants.map(p=>setup(p.owner,p.target,"activate")));
-    assert.equal(results.filter(r=>r.ok).length,1);
-    const winner=applicants[results.findIndex(r=>r.ok)], waiting=applicants[results.findIndex(r=>!r.ok)];
-    assert.equal((await setup(waiting.owner,waiting.target,"activate")).status,409);
-    await ok(await setup(winner.owner,winner.target,"withdraw"));
-    assert.equal(sql("select reason from reserve_internal.workspace_places where tenant='"+uuid(winner.target)+"'"),"withdraw");
-    assert.equal((await setup(winner.owner,winner.target,"open")).ok,false);
-    await ok(await setup(waiting.owner,waiting.target,"activate"));
-    assert.equal((await setup(winner.owner,winner.target,"resubmit")).status,409);
-    const originalStart=sql("select activated_at from reserve_internal.workspace_places where tenant='"+uuid(winner.target)+"'");
-    await ok(await setup(waiting.owner,waiting.target,"withdraw"));
-    await ok(await setup(winner.owner,winner.target,"resubmit"));
-    assert.equal(sql("select activated_at from reserve_internal.workspace_places where tenant='"+uuid(winner.target)+"'"),originalStart);
-    await ok(await setup(winner.owner,winner.target,"withdraw"));
-    console.log("PASS suspension retains a place, terminal closure releases it, concurrent last-place activation admits one, withdrawal permits the waiting business.");
+  if (releaseCandidate) {
+    const results = await Promise.all(
+      applicants.map((p) => setup(p.owner, p.target, "activate")),
+    );
+    assert.equal(results.filter((r) => r.ok).length, 1);
+    const winner = applicants[results.findIndex((r) => r.ok)],
+      waiting = applicants[results.findIndex((r) => !r.ok)];
+    assert.equal(
+      (await setup(waiting.owner, waiting.target, "activate")).status,
+      409,
+    );
+    await ok(await setup(winner.owner, winner.target, "withdraw"));
+    assert.equal(
+      sql(
+        "select reason from reserve_internal.workspace_places where tenant='" +
+          uuid(winner.target) +
+          "'",
+      ),
+      "withdraw",
+    );
+    assert.equal((await setup(winner.owner, winner.target, "open")).ok, false);
+    await ok(await setup(waiting.owner, waiting.target, "activate"));
+    assert.equal(
+      (await setup(winner.owner, winner.target, "resubmit")).status,
+      409,
+    );
+    const originalStart = sql(
+      "select activated_at from reserve_internal.workspace_places where tenant='" +
+        uuid(winner.target) +
+        "'",
+    );
+    await ok(await setup(waiting.owner, waiting.target, "withdraw"));
+    await ok(await setup(winner.owner, winner.target, "resubmit"));
+    assert.equal(
+      sql(
+        "select activated_at from reserve_internal.workspace_places where tenant='" +
+          uuid(winner.target) +
+          "'",
+      ),
+      originalStart,
+    );
+    await ok(await setup(winner.owner, winner.target, "withdraw"));
+    const returned = await ok(await setup(a.owner, a.target, "resubmit"));
+    assert.equal(returned.phase, "review");
+    assert.equal((await setup(a.owner, a.target, "open")).ok, false);
+    await officer("review", "approve", a.target);
+    await officer("consume", "consume", a.target);
+    const { seats } = await ok(await setup(a.owner, a.target, "status"));
+    await ok(
+      await setup(a.owner, a.target, "open", {
+        first_seat: seats[0].id,
+        second_seat: seats[1].id,
+      }),
+    );
+    assert.equal(
+      sql(
+        "select count(distinct grant_id) from reserve_internal.workspace_places where tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+      "2",
+    );
+    await ok(await setup(a.owner, a.target, "withdraw"));
+    console.log(
+      "PASS terminally revoked grant stays closed; independently approved replacement competes with the original trial clock.",
+    );
+    console.log(
+      "PASS suspension retains a place, terminal closure releases it, concurrent last-place activation admits one, withdrawal permits the waiting business.",
+    );
   }
   // A second setup tenant owned by the same person cannot borrow the first grant.
   const { tenant_id: extra } = await a.call(a.owner, "bootstrap_setup_tenant", {
@@ -879,11 +1140,29 @@ async function qualify() {
   console.log(
     "PASS withdrawal of a reception membership fences its issued permit and prevents operational reads.",
   );
-  if(releaseCandidate) {
-    platform("delete from reserve_internal.workspace_reviewers where principal='m629_consume'");
-    const previous=attestations.find(at=>at.action==="consume");
-    await assert.rejects(officerOperation(sessions.consume,{application:previous.application,action:"consume",reference:previous.reference,digest:proof(JSON.stringify(previous))}),{code:"42501"});
-    console.log("PASS named TLS officers, restricted SQL, independent approvals, original evidence recovery and live appointment withdrawal.");
+  if (releaseCandidate) {
+    assert.equal(
+      platform(
+        "select count(*) from reserve_internal.workspace_events e where e.action in ('verify','reject','approve','decline','consume','suspend','resume','revoke') and (e.officer_person is null or e.officer_duty is null)",
+      ),
+      "0",
+    );
+    platform(
+      "delete from reserve_internal.workspace_reviewers where principal='m629_consume'",
+    );
+    const previous = attestations.find((at) => at.action === "consume");
+    await assert.rejects(
+      officerOperation(sessions.consume, {
+        application: previous.application,
+        action: "consume",
+        reference: previous.reference,
+        digest: proof(JSON.stringify(previous)),
+      }),
+      { code: "42501" },
+    );
+    console.log(
+      "PASS named TLS officers, restricted SQL, independent approvals, original evidence recovery and live appointment withdrawal.",
+    );
   }
   if (measureExpiry) {
     const until = Number(
@@ -897,8 +1176,18 @@ async function qualify() {
       await delay(Math.min(10000, until + 50 - Date.now()));
     if (releaseCandidate) {
       platform("select reserve_internal.reconcile_expired_places()");
-      assert.equal(sql("select count(*) from reserve_internal.workspace_places where released_at is null"),"0");
-      assert.equal(sql("select count(*) from reserve_internal.workspace_places where reason='expiry'"),"1");
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where released_at is null",
+        ),
+        "0",
+      );
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where reason='expiry'",
+        ),
+        "1",
+      );
     }
     const expired = (await ok(await setup(b.owner, b.target, "status"))).phase;
     assert.equal(expired, "offer_unavailable");
@@ -964,6 +1253,12 @@ async function qualify() {
     JSON.stringify(
       {
         decision: "VR-M629-SYNTH-001",
+        ...(releaseCandidate
+          ? {
+              proposedOffer: "VR-M630-OFFER-001",
+              humanAcceptance: "unperformed",
+            }
+          : {}),
         pilot: policy,
         book,
         supplier,
@@ -976,6 +1271,13 @@ async function qualify() {
           "Register Reserve workspace capability",
           "Approve finite synthetic policy",
           "Configure two platform places",
+          ...(releaseCandidate
+            ? [
+                "Enable the synthetic trial offer",
+                "Configure test CA and named officer TLS",
+                "Provision independent canonical lifecycle test authority",
+              ]
+            : []),
           ...Object.keys(roles).flatMap((d) => [
             "Register synthetic " + d + " Account",
             "Provision individual " + d + " login",
@@ -996,6 +1298,14 @@ async function qualify() {
         })),
         instrumentation: [
           "Read-only database assertions",
+          ...(releaseCandidate
+            ? [
+                "Post-insert latch for an admitted writer",
+                "Concurrent application for one remaining place",
+                "Expired-place reconciliation",
+                "Withdraw the synthetic consumer appointment",
+              ]
+            : []),
           "Hold and release the Commercial book mutex",
           "Observe a writer waiting on uncommitted suspension",
         ],
@@ -1018,6 +1328,6 @@ try {
     await qualify();
   }
 } finally {
-  if (sessions) await Promise.all(Object.values(sessions).map(c=>c.end()));
+  if (sessions) await Promise.all(Object.values(sessions).map((c) => c.end()));
   await journeyBrowser?.close();
 }

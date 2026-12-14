@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -54,7 +55,13 @@ if (phase === "before") {
   if(process.argv.includes("--release-candidate")){
     const t=old.input.target;
     assert.equal(sql("select reserve_internal.legacy_workspace('"+t+"')"),"t");
-    assert.equal(sql("begin; select (reserve_internal.guest_issue('"+t+"',repeat('a',64),'legacy@example.invalid','INSTANT') is not null); rollback"),"t");
+    const config=readFileSync(join(stack,"supabase/config.toml"),"utf8");
+    const project=config.match(/^project_id = "(reserve_m32_local|reserve_m629_local)"$/m)?.[1];
+    assert.ok(project);
+    const guest=execFileSync("docker",["exec","-i","supabase_db_"+project,"psql","-XAtq","-v","ON_ERROR_STOP=1","-U","supabase_admin","-d","postgres"],{
+      encoding:"utf8",input:"begin; set local role reserve_guest_executor; select (reserve_internal.guest_issue('"+t+"',repeat('a',64),'legacy@example.invalid','INSTANT') is not null); rollback"
+    }).trim();
+    assert.equal(guest,"t","Historical business retains its private guest challenge authority");
   }
   console.log(
     "PASS populated v60 identities, memberships, appointments and original-key receipt after upgrade",

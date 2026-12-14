@@ -123,7 +123,11 @@ begin
  and (u.banned_until is null or u.banned_until<=clock_timestamp()) for share of r;
  duty_group:=case officer.duty when 'verify' then 'veni_mandate_verifier'
    when 'review' then 'veni_entitlement_reviewer' when 'consume' then 'veni_entitlement_consumer' end;
- if duty_group is null or not pg_has_role(session_user,duty_group,'MEMBER') or
+ if duty_group is null or not exists(select from pg_roles where rolname=session_user and rolcanlogin
+     and not (rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls)
+     and (rolvaliduntil is null or rolvaliduntil>clock_timestamp()))
+   or not pg_has_role(session_user,duty_group,'MEMBER')
+   or pg_has_role(session_user,duty_group,'USAGE') or pg_has_role(session_user,duty_group,'SET') or
    exists(select from unnest(array['veni_mandate_verifier','veni_entitlement_reviewer','veni_entitlement_consumer']) g
           where g<>duty_group and pg_has_role(session_user,g,'MEMBER')) then raise insufficient_privilege; end if;
  if officer.duty in ('review','consume') and not exists (
@@ -134,6 +138,20 @@ begin
  return officer;
 end $$;
 revoke all on function reserve_internal.current_officer() from public,anon,authenticated,service_role;
+
+alter table reserve_internal.workspace_events add column officer_person uuid, add column officer_duty text;
+create function reserve_internal.attribute_officer() returns trigger language plpgsql security definer set search_path='' as $$
+declare officer reserve_internal.workspace_reviewers;
+begin
+ officer:=reserve_internal.current_officer();
+ if new.actor<>officer.principal then raise insufficient_privilege; end if;
+ new.officer_person:=officer.person; new.officer_duty:=officer.duty;
+ return new;
+end $$;
+revoke all on function reserve_internal.attribute_officer() from public,anon,authenticated,service_role;
+create trigger named_officer before insert on reserve_internal.workspace_events for each row
+ when(new.action in ('verify','reject','approve','decline','consume','suspend','resume','revoke'))
+ execute function reserve_internal.attribute_officer();
 
 do $officers$
 declare f regprocedure; original text; marker text;
@@ -243,7 +261,8 @@ begin
  if previous.grant_id is not null then
    update reserve_internal.workspace_places set released_at=null,reason=null where grant_id=g;
  else
-   select coalesce(min(activated_at),started)+interval '336 hours' into trial_end from reserve_internal.workspace_places where tenant=t;
+   select least(started,(select min(at) from reserve_internal.workspace_events where tenant_id=t and action='activate'),
+     (select min(activated_at) from reserve_internal.workspace_places where tenant=t))+interval '336 hours' into trial_end;
    if trial_end<=started then raise insufficient_privilege using message='trial_expired'; end if;
    insert into reserve_internal.workspace_places(grant_id,tenant,organisation,activated_at,expires_at)
    values(g,t,org,started,least(deadline,trial_end));
@@ -254,9 +273,19 @@ revoke all on function reserve_internal.reserve_place(uuid) from public,anon,aut
 create function reserve_internal.place_until(t uuid) returns timestamptz language sql stable security definer set search_path='' as $$
  select least(p.expires_at,grant_end) from reserve_internal.workspace_places p,
  lateral (select reserve_internal.pilot_until(t) as grant_end) live
- where p.tenant=t and p.grant_id=reserve_internal.release_grant(t) and p.released_at is null and p.expires_at>clock_timestamp() and grant_end is not null
+ where exists(select from reserve_internal.workspace_trial_offer o join reserve_internal.workspace_release r using(policy))
+ and p.tenant=t and p.grant_id=reserve_internal.release_grant(t) and p.released_at is null and p.expires_at>clock_timestamp() and grant_end is not null
 $$;
 revoke all on function reserve_internal.place_until(uuid) from public,anon,authenticated,service_role;
+
+-- Close any prior disposable-style installation until its scoped grant and
+-- original activation date have been reconciled under the selected offer.
+update reserve_internal.desk_installations i set accepting=false where i.accepting
+ and exists(select from reserve_internal.workspace_applications a where a.tenant_id=i.tenant);
+create trigger workspace_offer_withdrawn after delete or truncate on reserve_internal.workspace_trial_offer
+ for each statement execute function reserve_internal.invalidate_workspace();
+create trigger workspace_offer_replaced after update of policy,decision on reserve_internal.workspace_trial_offer
+ for each statement execute function reserve_internal.invalidate_workspace();
 
 create function reserve_internal.on_commercial_closure() returns trigger language plpgsql security definer set search_path='' as $$
 declare t uuid;
@@ -327,5 +356,41 @@ begin
    execute replace(def,previous,replacement);
  end loop;
 end $admission$;
+-- Customer and reception-request changes do not all touch an Appointment.
+-- Serialize those operational writes with the same entitlement withdrawal
+-- fence, preserving the separate manager configuration and receipt paths.
+alter table reserve_internal.workspace_applications add column operational_write_until timestamptz;
+create function reserve_internal.release_operational_write(t uuid) returns boolean
+language plpgsql volatile security definer set search_path='' as $$
+declare deadline timestamptz;
+begin
+ if reserve_internal.legacy_workspace(t) then return true; end if;
+ perform 1 from reserve_internal.workspace_applications where tenant_id=t for update;
+ perform reserve_internal.operational_workspace(t);
+ deadline:=reserve_internal.place_until(t);
+ if deadline is null then raise insufficient_privilege; end if;
+ update reserve_internal.workspace_applications set operational_write_until=deadline where tenant_id=t;
+ return true;
+end $$;
+revoke all on function reserve_internal.release_operational_write(uuid) from public,anon,authenticated,service_role;
+grant execute on function reserve_internal.release_operational_write(uuid) to authenticated;
+create function reserve_internal.check_operational_deadline() returns trigger language plpgsql set search_path='' as $$
+begin
+ if new.operational_write_until<=clock_timestamp() then raise insufficient_privilege using message='workspace_expired'; end if;
+ return null;
+end $$;
+revoke all on function reserve_internal.check_operational_deadline() from public,anon,authenticated,service_role;
+create constraint trigger release_write_deadline after update of operational_write_until on reserve_internal.workspace_applications
+ deferrable initially deferred for each row execute function reserve_internal.check_operational_deadline();
+do $writes$
+declare entry text; f regprocedure; def text;
+begin
+ foreach entry in array array['reserve_correct_contacts','reserve_register_customer','reserve_record_followup','reserve_request_decision'] loop
+   select p.oid::regprocedure into strict f from pg_proc p where p.pronamespace='public'::regnamespace and p.proname=entry;
+   def:=pg_get_functiondef(f);
+   if array_length(string_to_array(def,'reserve_internal.operational_workspace($1)'),1)<>2 then raise exception 'Unexpected writer %',f; end if;
+   execute replace(def,'reserve_internal.operational_workspace($1)','reserve_internal.release_operational_write($1)');
+ end loop;
+end $writes$;
 notify pgrst,'reload schema';
 commit;

@@ -16,6 +16,12 @@ const url =
 const submit = (payload: object) =>
   new Request(url, { method: "POST", body: JSON.stringify(payload) });
 describe("private workspace setup", () => {
+  it("displays a verified trial deadline and accepts status from the preceding release", () => {
+    const status = { phase: "open", organisation_name: "Synthetic", accounts: [], seats: [] };
+    expect(isWorkspaceStatus(status)).toBe(true);
+    expect(isWorkspaceStatus({ ...status, trial_expires_at: "2026-12-28T10:00:00Z" })).toBe(true);
+    expect(isWorkspaceStatus({ ...status, trial_expires_at: "unverified" })).toBe(false);
+  });
   it("binds the business from the authenticated route and reuses the owner's original operation", async () => {
     const call = vi.fn(async () =>
       Response.json({
