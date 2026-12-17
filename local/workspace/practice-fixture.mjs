@@ -45,15 +45,19 @@ export async function configurePractice(roster = 2, options = {}) {
   const target = await bootstrap(owner),
     other = await bootstrap(foreign);
   const manage = (n, args) => call(owner, n, { target, ...args });
-  await manage("save_tenant_business_settings", {
-    expected_revision: 0,
+  const settings = {
     display_name: options.name ?? "Daylight Optometry",
     timezone: "Africa/Johannesburg",
     default_locale: "en-ZA",
     default_currency: "ZAR",
     staff_member_singular: "Practitioner",
     staff_member_plural: "Practitioners",
-  });
+  };
+  if (options.inspectUtc) {
+    await manage("save_tenant_business_settings", { ...settings, timezone: "UTC", expected_revision: 0 });
+    await options.inspectUtc(owner, target);
+  }
+  await manage("save_tenant_business_settings", { ...settings, expected_revision: options.inspectUtc ? 1 : 0 });
   const team = (action, extra = {}) => ({
     target,
     action,

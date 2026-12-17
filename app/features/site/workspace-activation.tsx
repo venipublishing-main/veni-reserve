@@ -3,7 +3,8 @@ import { useWorkspaceRequest } from "./workspace-request";
 import { tenantIdPattern, workspacePath } from "../../lib/workspace-context";
 
 const instructions = {
-  owner_only:"A current business owner can manage private workspace activation.",
+  owner_only:
+    "A current business owner can manage private workspace activation.",
   draft: "Request verification of your organisation to begin.",
   verification:
     "Your organisation is awaiting independent verification. You can return here to check its progress.",
@@ -17,6 +18,8 @@ const instructions = {
     "Configure your location, services, practitioners, hours and capacity requirements. Invite two reception employees, then select them below.",
   open: "Your staff-only reception is open.",
   declined: "Your application was declined. You can request a new review.",
+  paused_setup:
+    "You withdrew before activation. Your trial has not started. Resume setup while your approval is valid.",
   closed:
     "You closed this workspace. Original booking receipts remain available to authorised staff. You can request another place while your entitlement is valid.",
   withdrawn: "You withdrew this application. Reception is closed.",
@@ -33,10 +36,47 @@ type Choice = { id: string; label: string };
 type Status = {
   phase: keyof typeof instructions;
   organisation_name: string | null;
+  business_timezone?: string | null;
   trial_expires_at?: string | null;
   accounts: Choice[];
   seats: Choice[];
 };
+export function trialDeadline(instant: string, zone: string) {
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+    timeZoneName: "longOffset",
+  });
+  // Keep PostgreSQL's exact fractional second, including microseconds.
+  const fraction = instant.match(/T\d{2}:\d{2}:\d{2}(\.\d+)[Z+-]/)?.[1] ?? "";
+  return (
+    formatter
+      .formatToParts(new Date(instant))
+      .map(({ type, value }) => (type === "second" ? value + fraction : value))
+      .join("") +
+    " (" +
+    zone +
+    ")"
+  );
+}
+
+function validZone(value: unknown) {
+  if (value == null) return true;
+  if (typeof value !== "string" || !value) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function isWorkspaceStatus(value: unknown): value is Status {
   if (!value || typeof value !== "object") return false;
   const v = value as Partial<Status>;
@@ -44,7 +84,11 @@ export function isWorkspaceStatus(value: unknown): value is Status {
     typeof v.phase === "string" &&
     Object.hasOwn(instructions, v.phase) &&
     (v.organisation_name === null || typeof v.organisation_name === "string") &&
-    (v.trial_expires_at == null || (typeof v.trial_expires_at === "string" && Number.isFinite(Date.parse(v.trial_expires_at)))) &&
+    validZone(v.business_timezone) &&
+    (v.trial_expires_at == null ||
+      (typeof v.trial_expires_at === "string" &&
+        /(?:Z|[+-]\d{2}:\d{2})$/.test(v.trial_expires_at) &&
+        Number.isFinite(Date.parse(v.trial_expires_at)))) &&
     [v.accounts, v.seats].every(
       (items) =>
         Array.isArray(items) &&
@@ -168,7 +212,7 @@ export function WorkspaceActivation({
       }
       const v = await r.json();
       if (!isWorkspaceStatus(v)) throw Error();
-      if(action==="activate" || action==="open")await refreshContext();
+      if (action === "activate" || action === "open") await refreshContext();
       if (live.current) {
         setStatus(v);
         sessionStorage.removeItem(recoveryKey);
@@ -180,7 +224,7 @@ export function WorkspaceActivation({
       if (live.current) setBusy(false);
     }
   }
-  if(status?.phase==="owner_only")return null;
+  if (status?.phase === "owner_only") return null;
   const options = (items: Choice[]) =>
     items.map((i) => (
       <option value={i.id} key={i.id}>
@@ -195,11 +239,25 @@ export function WorkspaceActivation({
         two reception employees. Public booking requires separate approval.
       </p>
       {status && <p role="status">{instructions[status.phase]}</p>}
-      {status?.trial_expires_at && <p>Trial access deadline: <time dateTime={status.trial_expires_at}>{new Date(status.trial_expires_at).toLocaleString()}</time>.</p>}
+      {status?.trial_expires_at && (
+        <p>
+          Trial expiry and cancellation deadline. To end access early, withdraw
+          before{" "}
+          <time dateTime={status.trial_expires_at}>
+            {trialDeadline(
+              status.trial_expires_at,
+              status.business_timezone ?? "UTC",
+            )}
+          </time>
+          .
+        </p>
+      )}
       {status?.organisation_name && <p>{status.organisation_name}</p>}
       <fieldset disabled={busy} className="flex flex-wrap items-center gap-3">
         {status?.phase === "draft" && (
-          <form data-collection="setup" className="flex flex-wrap items-center gap-3"
+          <form
+            data-collection="setup"
+            className="flex flex-wrap items-center gap-3"
             onSubmit={(e) => {
               e.preventDefault();
               void submit("apply");
@@ -274,18 +332,33 @@ export function WorkspaceActivation({
           <a href={workspacePath(tenant, "today")}>Open today’s agenda</a>
         )}
         {status &&
-          !["draft", "closed", "withdrawn", "revoked", "declined"].includes(
-            status.phase,
-          ) && (
+          ![
+            "draft",
+            "paused_setup",
+            "closed",
+            "withdrawn",
+            "revoked",
+            "declined",
+          ].includes(status.phase) && (
             <button onClick={() => void submit("withdraw")}>
               Withdraw application and close reception
             </button>
           )}
-        {status && ["withdrawn", "declined", "closed", "revoked"].includes(status.phase) && (
-          <button onClick={() => void submit("resubmit")}>
-            {status.phase === "closed" ? "Request a reception place" : "Request another review"}
+        {status && ["closed", "paused_setup"].includes(status.phase) && (
+          <button onClick={() => void submit("return")}>
+            {status.phase === "closed"
+              ? "Request a reception place"
+              : "Resume approved setup"}
           </button>
         )}
+        {status &&
+          ["withdrawn", "declined", "revoked"].includes(status.phase) && (
+            <button onClick={() => void submit("resubmit")}>
+              {status.phase === "revoked"
+                ? "Request replacement review"
+                : "Request another review"}
+            </button>
+          )}
         <button
           onClick={() =>
             void refresh().catch(() =>

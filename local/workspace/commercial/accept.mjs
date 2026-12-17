@@ -11,6 +11,7 @@ import {
   authorize,
   localProvider,
   newUser,
+  observeFixtureSql,
   ok,
   registerClient,
   request,
@@ -84,7 +85,22 @@ sql(
 );
 // Only the platform bootstrap uses the local cluster custodian. Its credential
 // is never passed to an applicant, reviewer, consumer or Worker.
-function platform(statement) {
+const privilegedActions = [];
+let measuring = false;
+function observeSql(statement) {
+  if (!measuring) return;
+  const read = /^select (count\(\*\)|status) from [a-z_]+\.[a-z_]+[^;]*$/i.test(
+    statement.trim(),
+  );
+  privilegedActions.push({
+    kind: read ? "inspection" : "technical",
+    digest: proof(statement),
+  });
+}
+function platform(statement, deniedProbe = false) {
+  if (measuring && deniedProbe)
+    privilegedActions.push({ kind: "denied probe", digest: proof(statement) });
+  else observeSql(statement);
   const project = localProvider.origin.endsWith(":62921")
     ? "reserve_m629_local"
     : "reserve_m32_local";
@@ -209,6 +225,7 @@ const sessions = releaseCandidate
     ).namedOfficers(localProvider.origin, connections)
   : null;
 let canonicalLifecycle;
+const canonicalCases = {};
 if (releaseCandidate) {
   const secret = randomBytes(32).toString("hex");
   platform(
@@ -218,6 +235,37 @@ if (releaseCandidate) {
       book +
       "','m630_lifecycle','manage')",
   );
+  // Independent Commercial principals let the qualification create a real
+  // overlapping grant outside Reserve's review path.
+  for (const duty of ["review", "consume"]) {
+    const principal = "m630_canonical_" + duty;
+    const password = randomBytes(32).toString("hex");
+    platform(
+      "create role " +
+        principal +
+        " login password '" +
+        password +
+        "'; grant " +
+        roles[duty] +
+        " to " +
+        principal +
+        "; insert into veni_entitlement.authority values('" +
+        book +
+        "','" +
+        principal +
+        "','" +
+        duty +
+        "')",
+    );
+    canonicalCases[duty] =
+      "postgresql://" +
+      principal +
+      ":" +
+      password +
+      "@127.0.0.1:" +
+      (Number(new URL(localProvider.origin).port) + 1) +
+      "/postgres";
+  }
   canonicalLifecycle =
     "postgresql://m630_lifecycle:" +
     secret +
@@ -269,6 +317,12 @@ async function officer(duty, action, target) {
   };
   assert.notEqual(attestation.officer, attestation.applicant);
   attestations.push(attestation);
+  const negative = sessions && ["reject", "decline"].includes(action);
+  if (negative)
+    Object.assign(attestation, {
+      reason: "Synthetic adverse decision",
+      sourceDigest: proof("case file"),
+    });
   const evidence = proof(JSON.stringify(attestation));
   const decide = (digest) =>
     sessions
@@ -279,7 +333,16 @@ async function officer(duty, action, target) {
           digest,
         })
       : review(connections[duty], action, target, key, digest);
+  if (negative) {
+    // Lose the committed reply, then reconnect through the actual CLI with
+    // the original decision bytes. A changed proof must still conflict.
+    await decide(evidence);
+    const { recoverConsole } = await import("./officer-tls.mjs");
+    await recoverConsole(connections[duty], attestation);
+  }
   const receipt = await decide(evidence);
+  if (sessions) uuid(receipt);
+  if (negative) assert.equal(receipt, key);
   assert.equal(await decide(evidence), receipt);
   await assert.rejects(decide(proof("different")));
   return receipt;
@@ -290,19 +353,81 @@ const journeyBrowser =
         await import("./browser.mjs")
       ).startJourneyBrowser(client, gateway, human)
     : null;
+async function checkReturn(target) {
+  for (const [duty, action] of [
+    ["verify", "verify"],
+    ["review", "approve"],
+    ["consume", "consume"],
+  ]) {
+    const queue = await officerOperation(sessions[duty]);
+    assert.ok(
+      !queue.some((r) => r.application === target),
+      "Return must not enter an approval queue",
+    );
+    await assert.rejects(
+      officerOperation(sessions[duty], {
+        application: target,
+        action,
+        reference: randomUUID(),
+        digest: proof("return is not review"),
+      }),
+      { code: "42501" },
+    );
+  }
+}
+async function lifecycleChange(grant, action, revision) {
+  const authority = await connectLocal({
+    connectionString: canonicalLifecycle,
+  });
+  try {
+    const { rows } = await authority.query(
+      "select veni_entitlement.change_state($1,$2,$3,$4,$5,$6,$7) revision",
+      [
+        book,
+        grant,
+        revision,
+        action,
+        randomUUID(),
+        "Synthetic withdrawal lifecycle",
+        proof(action),
+      ],
+    );
+    assert.equal(rows[0].revision, revision + 1);
+  } finally {
+    await authority.end();
+  }
+}
 async function qualify() {
   const practices = [];
   for (const [i, name] of [
     "Synthetic Meridian Optics",
     "Synthetic Fern Music School",
   ].entries()) {
+    const start = privilegedActions.length;
+    measuring = true;
+    observeFixtureSql(observeSql);
     const ui = await journeyBrowser?.signup();
+    let originalDeadline;
+    const compareZones = ui && releaseCandidate && i === 0;
     let worker;
     const practice = await configurePractice(2, {
       client,
       name,
       owner: ui?.owner,
       createOwnerDraft: ui?.createOwnerDraft,
+      inspectUtc: compareZones
+        ? async (owner, target) => {
+            const status = await ok(await setup(owner, target, "status"));
+            assert.equal(status.business_timezone, "UTC");
+            assert.equal(status.trial_expires_at, originalDeadline);
+            await journeyBrowser.checkDeadline(
+              ui.page,
+              originalDeadline,
+              "UTC",
+              "UTC",
+            );
+          }
+        : undefined,
       services: i
         ? ["Piano lesson", "Theory tutorial"]
         : ["Sight assessment", "Lens fitting"],
@@ -341,6 +466,7 @@ async function qualify() {
               "begin; update reserve.tenants set status='ACTIVE' where id='" +
                 uuid(target) +
                 "';commit",
+              true,
             ),
           );
           assert.throws(
@@ -349,6 +475,7 @@ async function qualify() {
                 "select reserve_internal.guest_issue('" +
                   uuid(target) +
                   "',repeat('a',64),'new@example.invalid','INSTANT')",
+                true,
               ),
             /public_booking_unavailable/,
           );
@@ -466,7 +593,54 @@ async function qualify() {
           (await ok(await setup(owner, target, "status"))).phase,
           "consumption",
         );
-        await officer("consume", "consume", target);
+        const grant = await officer("consume", "consume", target);
+        if (releaseCandidate) {
+          const status = async () => ok(await setup(owner, target, "status"));
+          assert.equal((await status()).phase, "eligible");
+          if (ui) {
+            await ui.page
+              .getByRole("button", { name: "Refresh setup status" })
+              .click();
+            await ui.page
+              .getByRole("button", { name: "Activate private workspace" })
+              .waitFor();
+            await ui.page
+              .getByRole("button", {
+                name: "Withdraw application and close reception",
+              })
+              .click();
+            await ui.page
+              .getByRole("button", { name: "Resume approved setup" })
+              .waitFor();
+          } else await ok(await setup(owner, target, "withdraw"));
+          assert.equal((await status()).phase, "paused_setup");
+          if (i) {
+            await lifecycleChange(grant, "suspend", 0);
+            assert.equal((await status()).phase, "suspended");
+            assert.equal((await setup(owner, target, "return")).ok, false);
+            await lifecycleChange(grant, "resume", 1);
+            assert.equal((await status()).phase, "paused_setup");
+          }
+          assert.equal((await setup(owner, target, "resubmit")).ok, false);
+          if (ui) {
+            await ui.page
+              .getByRole("button", { name: "Resume approved setup" })
+              .click();
+            await ui.page
+              .getByRole("button", { name: "Activate private workspace" })
+              .waitFor();
+          } else await ok(await setup(owner, target, "return"));
+          assert.equal((await status()).trial_expires_at, null);
+          assert.equal(
+            sql(
+              "select count(*) from reserve_internal.workspace_places where tenant='" +
+                uuid(target) +
+                "'",
+            ),
+            "0",
+          );
+          await checkReturn(target);
+        }
         assert.equal(
           (await ok(await setup(owner, target, "status"))).phase,
           "eligible",
@@ -480,11 +654,17 @@ async function qualify() {
             .click();
           await ui.page.getByLabel("First reception employee").waitFor();
         }
-        assert.equal(
-          (await ok(await setup(owner, target, ui ? "status" : "activate")))
-            .phase,
-          "configuration",
+        const activated = await ok(
+          await setup(owner, target, ui ? "status" : "activate"),
         );
+        assert.equal(activated.phase, "configuration");
+        if (releaseCandidate) {
+          originalDeadline = activated.trial_expires_at;
+          assert.ok(Date.parse(originalDeadline) > Date.now());
+          console.log(
+            "PASS withdrawal after consumption, return without a place or clock, first activation.",
+          );
+        }
       },
       registerCustomer: ui
         ? async (profile, request_key) => {
@@ -532,6 +712,22 @@ async function qualify() {
           );
         }
         const { seats } = await ok(await setup(owner, target, "status"));
+        if (compareZones) {
+          const rendered = [];
+          for (const zone of ["Africa/Johannesburg", "UTC", "America/New_York"])
+            rendered.push(
+              await journeyBrowser.checkDeadline(
+                ui.page,
+                originalDeadline,
+                "Africa/Johannesburg",
+                zone,
+              ),
+            );
+          assert.equal(new Set(rendered).size, 1);
+          console.log(
+            "PASS same stored cancellation deadline rendered in UTC and Johannesburg settings across three browser zones.",
+          );
+        }
         assert.equal(seats.length, 2);
         if (ui) {
           await ui.page
@@ -577,6 +773,8 @@ async function qualify() {
         );
       },
     });
+    practice.originalDeadline = originalDeadline;
+    practice.inspections = privilegedActions.slice(start);
     practice.worker = worker;
     practices.push(practice);
   }
@@ -703,6 +901,12 @@ async function qualify() {
       assert.deepEqual(recovered, result);
       return { args, result };
     }),
+  );
+  measuring = false;
+  observeFixtureSql(undefined);
+  assert.deepEqual(
+    privilegedActions.filter((a) => a.kind === "technical"),
+    [],
   );
   async function lifecycle(p, command, body) {
     const input = {
@@ -832,6 +1036,115 @@ async function qualify() {
         "select count(*) from reserve_internal.workspace_places where released_at is null",
       ),
       "2",
+    );
+  }
+  if (releaseCandidate) {
+    const [payer, environment] = platform(
+      "select account_id,id from veni_billing.environment where reserve_business='" +
+        uuid(a.target) +
+        "' and active",
+    )
+      .split("|")
+      .map(uuid);
+    const reviewer = await connectLocal({
+      connectionString: canonicalCases.review,
+    });
+    const consumer = await connectLocal({
+      connectionString: canonicalCases.consume,
+    });
+    try {
+      const decision = await reviewer.query(
+        "select veni_entitlement.review($1,$2,$3,$4,$5,$6) id",
+        [
+          book,
+          policy,
+          payer,
+          environment,
+          proof("overlap"),
+          "Synthetic independent overlapping grant",
+        ],
+      );
+      const competing = await consumer.query(
+        "select veni_entitlement.apply_instruction($1,$2) id",
+        [book, decision.rows[0].id],
+      );
+      assert.equal(
+        (await ok(await setup(a.owner, a.target, "status"))).phase,
+        "ineligible",
+      );
+      assert.equal(
+        (
+          await rpc(a.first.access, "creation_choices", {
+            target: a.target,
+            service: null,
+            location: null,
+            after_id: null,
+          })
+        ).ok,
+        false,
+      );
+      await lifecycleChange(competing.rows[0].id, "revoke", 0);
+      assert.equal(
+        (await ok(await setup(a.owner, a.target, "status"))).phase,
+        "open",
+      );
+      console.log(
+        "PASS independent overlapping canonical grant denied operational access until resolved.",
+      );
+    } finally {
+      await Promise.all([reviewer.end(), consumer.end()]);
+    }
+    const firstGrant = uuid(
+      sql(
+        "select grant_id from reserve_internal.workspace_places where tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+    );
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const closed = await ok(await setup(a.owner, a.target, "withdraw"));
+      assert.equal(closed.phase, "closed");
+      assert.equal((await setup(a.owner, a.target, "resubmit")).ok, false);
+      const operation = randomUUID();
+      const back = await ok(
+        await setup(a.owner, a.target, "return", { operation }),
+      );
+      assert.deepEqual(
+        await ok(await setup(a.owner, a.target, "return", { operation })),
+        back,
+      );
+      assert.equal(back.phase, "configuration");
+      assert.equal(back.trial_expires_at, a.originalDeadline);
+      await checkReturn(a.target);
+      const opened = await ok(
+        await setup(a.owner, a.target, "open", {
+          first_seat: back.seats[0].id,
+          second_seat: back.seats[1].id,
+        }),
+      );
+      assert.equal(opened.phase, "open");
+      assert.equal(opened.trial_expires_at, a.originalDeadline);
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_events where action='consume' and tenant_id='" +
+            uuid(a.target) +
+            "'",
+        ),
+        "1",
+      );
+      assert.equal(
+        sql(
+          "select grant_id from reserve_internal.workspace_places where tenant='" +
+            uuid(a.target) +
+            "' and released_at is null and grant_id=reserve_internal.release_grant(tenant)",
+        ),
+        firstGrant,
+      );
+    }
+    const afterReturn = await offer(a, 4);
+    await ok(await commit(a, afterReturn, await permit(a, afterReturn)));
+    console.log(
+      "PASS repeated capacity return, separate approval denied, original deadline, one applicable grant, one allocation and new booking.",
     );
   }
   const delayed = await offer(a, 6),
@@ -1025,7 +1338,7 @@ async function qualify() {
     assert.equal((await setup(winner.owner, winner.target, "open")).ok, false);
     await ok(await setup(waiting.owner, waiting.target, "activate"));
     assert.equal(
-      (await setup(winner.owner, winner.target, "resubmit")).status,
+      (await setup(winner.owner, winner.target, "return")).status,
       409,
     );
     const originalStart = sql(
@@ -1034,7 +1347,7 @@ async function qualify() {
         "'",
     );
     await ok(await setup(waiting.owner, waiting.target, "withdraw"));
-    await ok(await setup(winner.owner, winner.target, "resubmit"));
+    await ok(await setup(winner.owner, winner.target, "return"));
     assert.equal(
       sql(
         "select activated_at from reserve_internal.workspace_places where tenant='" +
@@ -1044,6 +1357,40 @@ async function qualify() {
       originalStart,
     );
     await ok(await setup(winner.owner, winner.target, "withdraw"));
+    const priorGrant = uuid(
+      sql(
+        "select grant_id from reserve_internal.workspace_places where tenant='" +
+          uuid(winner.target) +
+          "'",
+      ),
+    );
+    await lifecycleChange(priorGrant, "revoke", 0);
+    assert.equal(
+      (await ok(await setup(winner.owner, winner.target, "status"))).phase,
+      "revoked",
+    );
+    assert.equal(
+      (await setup(winner.owner, winner.target, "return")).ok,
+      false,
+    );
+    assert.equal(
+      (await ok(await setup(winner.owner, winner.target, "resubmit"))).phase,
+      "review",
+    );
+    await officer("review", "approve", winner.target);
+    const nextGrant = await officer("consume", "consume", winner.target);
+    assert.notEqual(nextGrant, priorGrant);
+    assert.equal(
+      sql(
+        "select count(*) from reserve_internal.workspace_places where tenant='" +
+          uuid(winner.target) +
+          "' and released_at is null",
+      ),
+      "0",
+    );
+    console.log(
+      "PASS terminal withdrawal while closed requires independently reviewed replacement.",
+    );
     const returned = await ok(await setup(a.owner, a.target, "resubmit"));
     assert.equal(returned.phase, "review");
     assert.equal((await setup(a.owner, a.target, "open")).ok, false);
@@ -1063,6 +1410,18 @@ async function qualify() {
           "'",
       ),
       "2",
+    );
+    assert.equal(
+      (await ok(await setup(a.owner, a.target, "status"))).trial_expires_at,
+      a.originalDeadline,
+    );
+    assert.equal(
+      sql(
+        "select count(distinct expires_at) from reserve_internal.workspace_places where tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+      "1",
     );
     const currentDay = await a.call(a.first, "creation_day", {
       ...a.ids,
@@ -1167,6 +1526,32 @@ async function qualify() {
     originalEnvironment,
     "Verifier recovered the existing association",
   );
+  if (releaseCandidate) {
+    await officer("review", "approve", extra);
+    const grant = await officer("consume", "consume", extra);
+    assert.equal(
+      (await ok(await setup(a.owner, extra, "withdraw"))).phase,
+      "paused_setup",
+    );
+    await lifecycleChange(grant, "revoke", 0);
+    assert.equal(
+      (await ok(await setup(a.owner, extra, "status"))).phase,
+      "revoked",
+    );
+    assert.equal((await setup(a.owner, extra, "return")).ok, false);
+    assert.equal(
+      (await ok(await setup(a.owner, extra, "resubmit"))).phase,
+      "review",
+    );
+    await officer("review", "approve", extra);
+    await officer("consume", "consume", extra);
+    const paused = await ok(await setup(a.owner, extra, "withdraw"));
+    assert.equal(paused.phase, "paused_setup");
+    assert.equal(paused.trial_expires_at, null);
+    console.log(
+      "PASS revoked pre-activation withdrawal and independent replacement without starting a trial.",
+    );
+  }
   const former = { ...b, first: b.second };
   const prepared = await offer(former, 10),
     reserved = await permit(former, prepared);
@@ -1229,6 +1614,20 @@ async function qualify() {
     while (Date.now() < until + 50)
       await delay(Math.min(10000, until + 50 - Date.now()));
     if (releaseCandidate) {
+      assert.equal(
+        (await ok(await setup(a.owner, extra, "status"))).phase,
+        "offer_unavailable",
+      );
+      assert.equal((await setup(a.owner, extra, "return")).ok, false);
+      assert.equal((await setup(a.owner, extra, "activate")).ok, false);
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where tenant='" +
+            uuid(extra) +
+            "'",
+        ),
+        "0",
+      );
       platform("select reserve_internal.reconcile_expired_places()");
       assert.equal(
         sql(
@@ -1330,6 +1729,7 @@ async function qualify() {
                 "Enable the synthetic trial offer",
                 "Configure test CA and named officer TLS",
                 "Provision independent canonical lifecycle test authority",
+                "Provision separate canonical reviewer and consumer for ambiguity qualification",
               ]
             : []),
           ...Object.keys(roles).flatMap((d) => [
@@ -1347,13 +1747,21 @@ async function qualify() {
         measured: practices.map((p) => ({
           tenant: p.target,
           owner: p.owner.id,
-          technicalProvisioning: 0,
+          technicalProvisioning: p.inspections.filter(
+            (item) => item.kind === "technical",
+          ).length,
+          privilegedActions: p.inspections,
+          applicationActions: events
+            .filter((e) => e.business === p.target)
+            .map((e) => e.action),
+          originalDeadline: p.originalDeadline,
           receipt: originals[practices.indexOf(p)].result.appointment_id,
         })),
         instrumentation: [
           "Read-only database assertions",
           ...(releaseCandidate
             ? [
+                "Issue and revoke an independent overlapping grant after the measured journeys",
                 "Post-insert latch for an admitted writer",
                 "Concurrent application for one remaining place",
                 "Expired-place reconciliation",

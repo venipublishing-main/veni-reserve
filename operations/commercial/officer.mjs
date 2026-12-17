@@ -81,7 +81,10 @@ export async function officerOperation(client, evidence) {
       evidence.digest,
     ],
   );
-  return rows[0].receipt;
+  const receipt = rows[0]?.receipt;
+  if (typeof receipt !== "string" || !identifier.test(receipt))
+    throw Error("Missing officer receipt");
+  return receipt;
 }
 
 async function main(configPath) {
@@ -172,7 +175,11 @@ async function main(configPath) {
     );
     if (confirm.trim() === "yes")
       process.stdout.write(
-        "Receipt " + (await officerOperation(client, evidence)) + "\n",
+        "Decision " +
+          evidence.reference +
+          " confirmed. Receipt " +
+          (await officerOperation(client, evidence)) +
+          "\n",
       );
   } finally {
     prompt.close();

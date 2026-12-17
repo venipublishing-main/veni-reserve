@@ -34,6 +34,16 @@ The named-officer console uses a private, CA-verified PostgreSQL connection and 
 
 The officer selects a case, records the independent evidence and confirms the decision. The console writes a private decision file before sending. Recovery uses the exact same bytes. Repeating the same authorised decision returns its receipt. Changing the evidence under an existing reference is a conflict. Withdrawn officers lose further access, including receipt lookup. Identity verification and the two Commercial duties remain three separately attributable business actions.
 
+## Withdrawal, return and replacement
+
+The owner’s **Resume approved setup** command returns a never-activated SETUP tenant to eligibility. Only successful SERIALIZABLE activation starts its trial and acquires its first place. Before reception opens, Commercial must still authorise sponsorship under READ COMMITTED.
+
+After activation the **Request a reception place** command rechecks the current grant, sponsorship and capacity. Both actions persist a distinct `return` event. A live or suspended grant blocks fresh verification, approval and consumption, including direct officer calls. Suspended and expired authority take precedence over voluntary closure. Terminal revocation requires an explicit replacement review and independent consumption. The original deadline caps every replacement. An overlapping live grant closes access until Commercial resolves it.
+
+The decision reference is the immutable evidence key. Successful verification, approval and consumption also return their existing object receipt. Rejection and decline return the decision reference itself, including on replay of a historical event with a null result. The console displays both values and refuses an empty receipt.
+
+The corrected rehearsal keeps the 70-source disposable ledger and revises only its unreleased final candidate. Preserve the [reviewed qualification](https://github.com/venipublishing-main/veni-reserve/actions/runs/49210765773) separately. Rebuild disposable stacks from the pinned sources. Website assigns canonical forward versions and owns adoption and repair.
+
 ## Transaction and capacity rules
 
 Commercial decision, management and dispatch use READ COMMITTED. The officer, open and permit paths that need the Commercial book acquire its canonical mutex before the tenant application fence. Booking remains SERIALIZABLE. A writer checks and stamps the tenant fence, consumes its permit and persists the receipt in the same transaction. A committed entitlement change advances the generation and retires stale permits. Canonical terminal revocation additionally closes the installation and releases its place. The tests call the installed Commercial lifecycle routine directly and observe PostgreSQL blocking while an admitted writer holds the fence.

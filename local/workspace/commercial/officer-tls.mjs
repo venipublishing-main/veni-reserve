@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import process from "node:process";
+import { execFileSync, spawn } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { URL } from "node:url";
@@ -157,5 +158,64 @@ export async function namedOfficers(origin, connections) {
   } catch (error) {
     await Promise.all(Object.values(sessions).map((c) => c.end()));
     throw error;
+  }
+}
+
+// Drive the production console through its prompts, on a fresh personal TLS
+// connection. Only the synthetic login is passed to the child process.
+export async function recoverConsole(dsn, attestation) {
+  const url = new URL(dsn);
+  const dir = mkdtempSync(join(tmpdir(), "m630-recovery-"));
+  const profile = join(dir, "profile.json");
+  const file = join(dir, "decision.json");
+  try {
+    writeFileSync(
+      profile,
+      JSON.stringify({
+        host: "localhost",
+        port: Number(url.port),
+        user: url.username,
+        caFile: ".tmp/m630-officer-ca.pem",
+        receiptsDir: dir,
+      }),
+    );
+    writeFileSync(file, JSON.stringify(attestation), { mode: 0o600 });
+    const child = spawn(
+      process.execPath,
+      ["operations/commercial/officer.mjs", profile],
+      {
+        env: { ...process.env, PGPASSWORD: url.password },
+        timeout: 15000,
+        windowsHide: true,
+      },
+    );
+    let output = "";
+    const prompts = [
+      ["Enter to exit: ", "R"],
+      ["Saved decision file: ", file],
+      ["[yes/no]: ", "yes"],
+    ];
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (text) => {
+      output += text;
+      if (prompts.length && output.endsWith(prompts[0][0]))
+        child.stdin.write(prompts.shift()[1] + "\n");
+    });
+    const code = await new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+    assert.equal(code, 0, "Officer console could not recover the decision");
+    assert.ok(
+      output.includes(
+        "Decision " +
+          attestation.reference +
+          " confirmed. Receipt " +
+          attestation.reference,
+      ),
+    );
+  } finally {
+    for (const path of [profile, file]) rmSync(path, { force: true });
+    rmdirSync(dir);
   }
 }

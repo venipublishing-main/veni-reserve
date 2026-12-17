@@ -153,6 +153,18 @@ create trigger named_officer before insert on reserve_internal.workspace_events 
  when(new.action in ('verify','reject','approve','decline','consume','suspend','resume','revoke'))
  execute function reserve_internal.attribute_officer();
 
+-- A withdrawn or suspended grant still belongs to its original application.
+-- Only terminal revocation permits independent replacement review.
+create function reserve_internal.workspace_can_review(t uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select not exists (
+   select from veni_entitlement.entitlement_grant g
+   join reserve_internal.workspace_release r on g.policy=r.policy
+   where (g.scope).reserve_business=t and g.instruction is not null
+     and not exists(select from veni_entitlement.lifecycle l where l.grant_id=g.id and l.action='revoke'))
+$$;
+revoke all on function reserve_internal.workspace_can_review(uuid) from public,anon,authenticated,service_role;
+
 do $officers$
 declare f regprocedure; original text; marker text;
 begin
@@ -161,11 +173,26 @@ begin
  original:=pg_get_functiondef(f);
  if array_length(string_to_array(original,marker),1)<>2 then raise exception 'Unrecognised review contract'; end if;
  original:=replace(original,'VR-M629-SYNTH-001 independent','Reserve workspace independent');
- execute replace(original,marker,'appointee:=reserve_internal.current_officer();');
+ original:=replace(original,marker,'appointee:=reserve_internal.current_officer();');
+ -- Keep existing successful object receipts. Negative decisions have their
+ -- own immutable evidence key, including historic decisions with a null result.
+ original:=replace(original,'return prior.result;', 'return coalesce(prior.result,prior.evidence);');
+ original:=replace(original,'insert into reserve_internal.workspace_events(',
+  'if step in (''reject'',''decline'') then outcome:=reference; end if;
+   if outcome is null then raise exception ''Missing decision receipt''; end if;
+   insert into reserve_internal.workspace_events(');
+ original:=replace(original,'select action into last_step',
+  'if step in (''verify'',''reject'',''approve'',''decline'',''consume'')
+     and not reserve_internal.workspace_can_review(target) then raise insufficient_privilege; end if;
+   select action into last_step');
+ execute replace(original,'''withdraw'',''resubmit''','''withdraw'',''resubmit'',''return''');
  f:='reserve_internal.workspace_review_queue()'::regprocedure;
  marker:='join reserve_internal.workspace_reviewers r on r.principal=session_user';
  original:=pg_get_functiondef(f);
  if array_length(string_to_array(original,marker),1)<>2 then raise exception 'Unrecognised queue contract'; end if;
+ original:=replace(original,'and case r.duty',
+   'and (last.action not in (''apply'',''resubmit'',''verify'',''approve'') or reserve_internal.workspace_can_review(a.tenant_id))
+    and case r.duty');
  execute replace(replace(original,' STABLE',' VOLATILE'),marker,
    'join reserve_internal.current_officer() r on r.principal=session_user');
 end $officers$;
@@ -222,16 +249,17 @@ revoke all on function reserve_internal.reconcile_expired_places() from public,a
 
 -- pilot_until authenticates the canonical grant and its entire current scope.
 -- Attribute that positive decision to a specific grant only when exactly one
--- unrevoked, unsuspended consumed candidate matches the configured policy.
+-- live candidate matches the configured policy. Count before joining the
+-- Reserve receipt so a second canonical grant cannot be hidden by that join.
 create function reserve_internal.release_grant(t uuid) returns uuid language sql stable security definer set search_path='' as $$
  select g from (
   select eg.id as g,count(*) over() as candidates
   from veni_entitlement.entitlement_grant eg join reserve_internal.workspace_release r on eg.policy=r.policy
   join veni_account_entitlements.reserve_businesses ab on ab.business_id=t and ab.organization_id=(eg.scope).organisation
   where (eg.scope).reserve_business=t and eg.instruction is not null and eg.purchase is null
-    and exists(select from reserve_internal.workspace_events e where e.tenant_id=t and e.action='consume' and e.result=eg.id)
     and coalesce((select action from veni_entitlement.lifecycle where grant_id=eg.id order by revision desc limit 1),'resume')='resume'
  ) eligible where candidates=1 and reserve_internal.pilot_until(t) is not null
+ and exists(select from reserve_internal.workspace_events e where e.tenant_id=t and e.action='consume' and e.result=eligible.g)
 $$;
 revoke all on function reserve_internal.release_grant(uuid) from public,anon,authenticated,service_role;
 
@@ -261,8 +289,9 @@ begin
  if previous.grant_id is not null then
    update reserve_internal.workspace_places set released_at=null,reason=null where grant_id=g;
  else
-   select least(started,(select min(at) from reserve_internal.workspace_events where tenant_id=t and action='activate'),
-     (select min(activated_at) from reserve_internal.workspace_places where tenant=t))+interval '336 hours' into trial_end;
+   select least((select min(expires_at) from reserve_internal.workspace_places where tenant=t),
+     least(started,(select min(at) from reserve_internal.workspace_events where tenant_id=t and action='activate'),
+     (select min(activated_at) from reserve_internal.workspace_places where tenant=t))+interval '336 hours') into trial_end;
    if trial_end<=started then raise insufficient_privilege using message='trial_expired'; end if;
    insert into reserve_internal.workspace_places(grant_id,tenant,organisation,activated_at,expires_at)
    values(g,t,org,started,least(deadline,trial_end));
@@ -316,6 +345,59 @@ begin
 end $$;
 revoke all on function reserve_internal.lock_workspace_book() from public,anon,authenticated,service_role;
 
+create or replace function reserve_internal.workspace_status(t uuid) returns jsonb language plpgsql security definer set search_path='' as $$
+declare actor uuid:=reserve_internal.authenticated_session_user(); a reserve_internal.workspace_applications; e text;
+ current_grant uuid; canonical_state text; withdrawn boolean; deadline timestamptz;
+ approved boolean; seats jsonb; orgs jsonb; opened boolean; tenant_state text;
+begin
+ if reserve_internal.onboarding_owner(t) is not true then raise insufficient_privilege; end if;
+ select * into a from reserve_internal.workspace_applications where tenant_id=t;
+ select status into strict tenant_state from reserve.tenants where id=t;
+ select action into e from reserve_internal.workspace_events where tenant_id=t order by sequence desc limit 1;
+ select result into current_grant from reserve_internal.workspace_events
+   where tenant_id=t and action='consume' order by sequence desc limit 1;
+ select action into canonical_state from veni_entitlement.lifecycle
+   where grant_id=current_grant order by revision desc limit 1;
+ select action='withdraw' into withdrawn from reserve_internal.workspace_events
+   where tenant_id=t and action in ('withdraw','resubmit','return') order by sequence desc limit 1;
+ select min(expires_at) into deadline from reserve_internal.workspace_places where tenant=t;
+ approved:=reserve_internal.release_grant(t) is not null;
+ select coalesce(jsonb_agg(jsonb_build_object('id',b.id,'label',coalesce(b.billing_reference,'Verified organisation '||left(c.organisation_id::text,8))) order by b.id),'[]') into orgs
+ from veni_billing.account b join veni_billing.party c on c.id=b.customer_id join veni_billing.party o on o.id=b.owner_id
+ where o.login_id=actor and b.kind='organisation' and exists(select from reserve_internal.workspace_release rel
+ join veni_entitlement.policy p on p.id=rel.policy join veni_finance.book bk on bk.id=p.book where bk.supplier=b.supplier_id);
+ select coalesce(jsonb_agg(jsonb_build_object('id',m.id,'label',u.email) order by m.id),'[]') into seats
+ from reserve.memberships m join auth.users u on u.id=m.user_id join reserve.membership_roles mr on mr.membership_id=m.id
+ join reserve.roles r on r.id=mr.role_id where m.tenant_id=t and m.status='ACTIVE' and r.kind='SYSTEM' and r.code='reception'
+ and u.deleted_at is null;
+ select i.accepting and exists(select from reserve_internal.named_desk_envelopes n where n.tenant_id=i.tenant
+   and (select count(*) from jsonb_array_elements(seats) seat where (seat->>'id')::uuid in(n.first_membership,n.second_membership))=2)
+ into opened from reserve_internal.desk_installations i where i.tenant=t;
+ return jsonb_build_object('organisation_name',a.organisation_name,'accounts',orgs,'seats',seats,
+ 'trial_expires_at',deadline,
+ 'business_timezone',(select timezone from reserve_internal.tenant_business_settings where tenant_id=t),
+ 'phase',case
+   when a.tenant_id is null then 'draft'
+   when deadline<=clock_timestamp() or not exists(select from reserve_internal.workspace_release rel
+     join veni_entitlement.policy p on p.id=rel.policy and p.validity @> clock_timestamp()) then 'offer_unavailable'
+   when canonical_state='suspend' then 'suspended'
+   when canonical_state='revoke' and (withdrawn or e not in ('resubmit','verify','approve','reject','decline')) then 'revoked'
+   when withdrawn and current_grant is null then 'withdrawn'
+   when withdrawn and not approved then 'ineligible'
+   when withdrawn and tenant_state='SETUP' then 'paused_setup'
+   when withdrawn then 'closed'
+   when e in ('reject','decline') then 'declined'
+   when not exists(select from veni_billing.environment env join reserve_internal.workspace_events v
+     on v.result=env.id and v.binding_verification=env.verification
+     where env.reserve_business=t and env.active and v.tenant_id=t and v.action='verify') then 'verification'
+   when e='approve' then 'consumption'
+   when canonical_state='revoke' then 'review'
+   when not approved and current_grant is not null then 'ineligible'
+   when not approved then 'review'
+   when tenant_state='SETUP' then 'eligible'
+   when opened then 'open' else 'configuration' end);
+end $$;
+
 do $admission$
 declare f regprocedure; def text; previous text; replacement text;
 begin
@@ -323,7 +405,7 @@ begin
  ('reserve_internal.workspace_review(uuid,text,uuid,text)'::regprocedure,'select * into a from reserve_internal.workspace_applications',
   'perform reserve_internal.lock_workspace_book(); select * into a from reserve_internal.workspace_applications'),
  ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'perform pg_advisory_xact_lock(',
-  'if action in (''open'',''resubmit'') then perform reserve_internal.lock_workspace_book(); end if; perform pg_advisory_xact_lock('),
+  'if action in (''open'',''resubmit'',''return'') then perform reserve_internal.lock_workspace_book(); end if; perform pg_advisory_xact_lock('),
  ('reserve_internal.workspace_permit()'::regprocedure,'select a.generation into new.commercial_generation',
   'if not reserve_internal.legacy_workspace(new.tenant) then perform reserve_internal.lock_workspace_book(); end if; select a.generation into new.commercial_generation'),
  ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,'update reserve.tenants set status=',
@@ -334,22 +416,17 @@ begin
  ('reserve_internal.workspace_write_guard(uuid,uuid,text)'::regprocedure,'reserve_internal.pilot_until(t)','reserve_internal.place_until(t)'),
  ('reserve_internal.operational_workspace(uuid)'::regprocedure,'reserve_internal.pilot_until(t)','reserve_internal.place_until(t)'),
  ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,
+  'action not in (''apply'',''activate'',''open'',''withdraw'',''resubmit'')',
+  'action not in (''apply'',''activate'',''open'',''withdraw'',''resubmit'',''return'')'),
+ ('reserve_internal.workspace_setup(uuid,text,text,uuid,uuid,uuid,uuid)'::regprocedure,
   'elsif phase not in (''declined'',''withdrawn'') or exists(select from reserve_internal.workspace_events ev where ev.tenant_id=target and ev.action=''revoke'')',
-  'elsif phase=''closed'' then
-     if reserve_internal.commercial_decision(target) is not true then raise insufficient_privilege; end if;
-     perform reserve_internal.reserve_place(target);
-   elsif phase not in (''declined'',''withdrawn'',''revoked'')'),
- ('reserve_internal.workspace_status(uuid)'::regprocedure,'approved boolean;','canonical_state text; approved boolean;'),
- ('reserve_internal.workspace_status(uuid)'::regprocedure,'approved:=reserve_internal.pilot_until(t) is not null;',
-  'select l.action into canonical_state from veni_entitlement.lifecycle l where l.grant_id=(select result from reserve_internal.workspace_events where tenant_id=t and action=''consume'' order by sequence desc limit 1) order by l.revision desc limit 1; approved:=reserve_internal.pilot_until(t) is not null;'),
- ('reserve_internal.workspace_status(uuid)'::regprocedure,'when e=''revoke'' then ''revoked'' when e=''suspend'' then ''suspended''',
-  'when e=''approve'' then ''consumption''
-   when e in (''resubmit'',''verify'') and canonical_state=''revoke'' then ''review''
-   when canonical_state=''revoke'' then ''revoked'' when canonical_state=''suspend'' and exists(select from reserve_internal.workspace_places where tenant=t and released_at is null and expires_at>clock_timestamp()) then ''suspended'''),
- ('reserve_internal.workspace_status(uuid)'::regprocedure,'''organisation_name'',a.organisation_name',
-  '''trial_expires_at'',(select expires_at from reserve_internal.workspace_places where tenant=t order by activated_at desc limit 1),''organisation_name'',a.organisation_name'),
- ('reserve_internal.workspace_status(uuid)'::regprocedure,'when not exists(select from reserve_internal.workspace_release',
-  'when exists(select from reserve_internal.workspace_places where tenant=t and expires_at<=clock_timestamp() and grant_id=(select result from reserve_internal.workspace_events where tenant_id=t and action=''consume'' order by sequence desc limit 1)) then ''offer_unavailable'' when not exists(select from reserve_internal.workspace_release')
+  'elsif action=''return'' then
+     if phase=''closed'' then
+       if reserve_internal.commercial_decision(target) is not true then raise insufficient_privilege; end if;
+       perform reserve_internal.reserve_place(target);
+     elsif phase<>''paused_setup'' then raise insufficient_privilege;
+     end if;
+   elsif phase not in (''declined'',''withdrawn'',''revoked'') or not reserve_internal.workspace_can_review(target)')
  ) as changes(f,previous,replacement) loop
    def:=pg_get_functiondef(f);
    if array_length(string_to_array(def,previous),1)<>2 then raise exception 'Unexpected release contract %',f; end if;
