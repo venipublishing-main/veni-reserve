@@ -54,7 +54,8 @@ export async function configurePractice(roster = 2, options = {}) {
     staff_member_plural: "Practitioners",
   };
   if (options.inspectUtc) {
-    await manage("save_tenant_business_settings", { ...settings, timezone: "UTC", expected_revision: 0 });
+    if (options.saveUtc) await options.saveUtc(target, settings.display_name);
+    else await manage("save_tenant_business_settings", { ...settings, timezone: "UTC", expected_revision: 0 });
     await options.inspectUtc(owner, target);
   }
   await manage("save_tenant_business_settings", { ...settings, expected_revision: options.inspectUtc ? 1 : 0 });

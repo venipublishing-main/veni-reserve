@@ -195,8 +195,10 @@ for (const [duty, group] of Object.entries(roles)) {
       duty +
       "')",
   );
-  if(releaseCandidate && duty==="review")
-    sql("grant execute on function reserve_internal.workspace_management_queue(),reserve_internal.manage_workspace(uuid,uuid,integer,text,uuid,text) to m629_review");
+  if (releaseCandidate && duty === "review")
+    sql(
+      "grant execute on function reserve_internal.workspace_management_queue(),reserve_internal.manage_workspace(uuid,uuid,integer,text,uuid,text) to m629_review",
+    );
   const duties =
     duty === "review"
       ? ["review", "manage"]
@@ -418,6 +420,29 @@ async function qualify() {
       name,
       owner: ui?.owner,
       createOwnerDraft: ui?.createOwnerDraft,
+      saveUtc: compareZones
+        ? async (target, name) => {
+            const page = ui.page;
+            const overview = new URL(
+              "/app/tenants/" + target + "/overview",
+              page.url(),
+            );
+            await page.goto(new URL("settings", overview).href);
+            await page.getByLabel("display name", { exact: true }).fill(name);
+            await page.getByLabel("timezone", { exact: true }).fill("UTC");
+            await page
+              .getByRole("button", {
+                name: "Save business settings",
+                exact: true,
+              })
+              .click();
+            await page
+              .getByText("Saved revision 1.", { exact: true })
+              .waitFor();
+            await page.screenshot({ path: ".tmp/m629-reception-settings.png" });
+            await page.goto(overview.href);
+          }
+        : undefined,
       inspectUtc: compareZones
         ? async (owner, target) => {
             const status = await ok(await setup(owner, target, "status"));
@@ -619,11 +644,11 @@ async function qualify() {
           } else await ok(await setup(owner, target, "withdraw"));
           assert.equal((await status()).phase, "paused_setup");
           if (i) {
-            const { manageConsole }=await import("./officer-tls.mjs");
-            await manageConsole(connections.review,target,grant,"suspend");
+            const { manageConsole } = await import("./officer-tls.mjs");
+            await manageConsole(connections.review, target, grant, "suspend");
             assert.equal((await status()).phase, "suspended");
             assert.equal((await setup(owner, target, "return")).ok, false);
-            await manageConsole(connections.review,target,grant,"resume");
+            await manageConsole(connections.review, target, grant, "resume");
             assert.equal((await status()).phase, "paused_setup");
           }
           assert.equal((await setup(owner, target, "resubmit")).ok, false);
@@ -1010,16 +1035,36 @@ async function qualify() {
       });
     }),
   );
-  if(a.worker) {
-    const {seriesBrowser}=await import("./series-browser.mjs");
+  if (a.worker) {
+    const { seriesBrowser } = await import("./series-browser.mjs");
     await seriesBrowser(a);
   }
   let pendingSeries, interrupted;
-  if(releaseCandidate){
-    const {qualifySeries}=await import("./series.mjs");
-    interrupted=await qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedRollback});
-    pendingSeries=interrupted.pending;
-    await ok(await post(a,"desk_dispatch",{target:a.target,command_name:"commit_creation",operation_key:pendingSeries.request_key,deadline_ms:Date.now()+4500,recovery:true},{"X-Reserve-Installation":gateway}));
+  if (releaseCandidate) {
+    const { qualifySeries } = await import("./series.mjs");
+    interrupted = await qualifySeries({
+      a,
+      b,
+      permit,
+      commit,
+      lifecycle,
+      retryConfirmedRollback,
+    });
+    pendingSeries = interrupted.pending;
+    await ok(
+      await post(
+        a,
+        "desk_dispatch",
+        {
+          target: a.target,
+          command_name: "commit_creation",
+          operation_key: pendingSeries.request_key,
+          deadline_ms: Date.now() + 4500,
+          recovery: true,
+        },
+        { "X-Reserve-Installation": gateway },
+      ),
+    );
   }
   let applicants = [];
   if (releaseCandidate) {
@@ -1382,8 +1427,13 @@ async function qualify() {
           "'",
       ),
     );
-    const { manageConsole }=await import("./officer-tls.mjs");
-    await manageConsole(connections.review,winner.target,priorGrant,"revoke");
+    const { manageConsole } = await import("./officer-tls.mjs");
+    await manageConsole(
+      connections.review,
+      winner.target,
+      priorGrant,
+      "revoke",
+    );
     assert.equal(
       (await ok(await setup(winner.owner, winner.target, "status"))).phase,
       "revoked",

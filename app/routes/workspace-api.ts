@@ -274,7 +274,11 @@ async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: 
       const result=await workspaceRpc(env,session.token,"series_plan",{
         target:parts[2],operation_key:body.action==="tags"?null:body.key,action:body.action,input:body.input??{}
       });
-      if(result.ok)return Response.json(await result.json(),{headers:privateHeaders});
+      if(result.ok){
+        const plan=await result.json();
+        if(!plan || typeof plan!=="object") return error("access_denied",403);
+        return Response.json(plan,{headers:privateHeaders});
+      }
       if(result.status===403||result.status===401)return error("access_denied",403);
       const failure=await result.json<{message?:string}>();
       const code=failure.message;

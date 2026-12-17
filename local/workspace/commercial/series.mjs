@@ -1,128 +1,331 @@
 import assert from "node:assert/strict";
-import {randomUUID} from "node:crypto";
+import { randomUUID } from "node:crypto";
 import console from "node:console";
-import {performance} from "node:perf_hooks";
-import {ok,rpc,sql,uuid} from "../../practitioner-schedules/fixture.mjs";
+import { performance } from "node:perf_hooks";
+import { ok, rpc, sql, uuid } from "../../practitioner-schedules/fixture.mjs";
 
-export async function qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedRollback}) {
- const target=a.target;
- const day=n=>new Date(Date.parse(a.date)+n*86400000).toISOString().slice(0,10);
- const weekday=n=>new Date(day(n)).getUTCDay()||7;
- const base={kind:"create",customer:a.ids.customer,service:a.services[1],location:a.location,practitioner:a.practitioner,
-   first:day(2),last:day(9),time:"13:15",weeks:1,weekdays:[1,2,3,4,5,6,7],timezone:"Africa/Johannesburg"};
- const call=(operation_key,action,input={},actor=a.first)=>rpc(actor.access,"series_plan",{target,operation_key,action,input});
- const plan=async(input)=>ok(await call(randomUUID(),"preview",input));
- const accept=async preview=>ok(await call(preview.key,"accept",{acknowledge:true}));
- const recover=async preview=>ok(await call(preview.key,"recover"));
- const createArgs=step=>{
-   const decision={...step.decision};
-   delete decision.minutes;
-   return {...decision,target,request_key:step.key,receipt_only:false};
- };
- const create=async step=>{
-   const args=createArgs(step);
-   return retryConfirmedRollback(a,"commit_creation",args,await permit(a,args));
- };
- const mutate=async (step,kind)=>{
-   const body={...step.decision,request_key:step.key};
-   delete body.minutes;
-   delete body.original_ms;
-   const command=kind==="move"?"move_scheduled_appointment":"cancel_scheduled_appointment";
-   const args={...body,target,receipt_only:false};
-   return retryConfirmedRollback(a,command,args,await permit(a,args,command));
- };
- assert.equal(sql("select reserve_internal.series_instant('2027-03-14 02:30','America/New_York') is null and reserve_internal.series_instant('2027-11-07 01:30','America/New_York') is null and reserve_internal.series_instant('2027-03-15 13:00','America/New_York')-reserve_internal.series_instant('2027-03-08 13:00','America/New_York')=601200000"),"t");
- assert.equal((await call(randomUUID(),"preview",{...base,last:day(10)})).status,409);
- const fortnight=await plan({...base,last:day(30),weeks:2,weekdays:[weekday(2)]});
- assert.deepEqual(fortnight.items.map(s=>s.day),[day(2),day(16),day(30)]);
- for(const n of [13,14]) await a.manage("save_dated_exception",{entry:randomUUID(),practitioner:n===13?a.practitioner:null,location:n===14?a.location:null,on_date:day(n),opens:null,closes:null,expected:0,cancel:false});
- const partial=await plan({...base,first:day(12),last:day(14)});
- assert.deepEqual(partial.items.map(s=>!!s.conflict),[false,true,true]);
- assert.equal((await call(partial.key,"accept",{acknowledge:false})).status,409);
- const selected=await accept(partial);
- await create(selected.items[0]);
- assert.equal((await recover(partial)).items.filter(s=>s.appointment).length,1);
- const t=performance.now();
- const preview=await plan(base);
- const previewMs=performance.now()-t;
- assert.equal(preview.items.length,8);
- assert.ok(preview.items.every(s=>!s.key&&s.decision?.minutes===120),JSON.stringify(preview.items.map(s=>s.conflict)));
- assert.equal((await call(preview.key,"recover",{},b.first)).ok,false);
- assert.equal((await call(preview.key,"preview",{...base,time:"09:00"})).status,409);
- const confirmed=await accept(preview);
- assert.deepEqual(await accept(preview),confirmed);
- const times=[];
- for(const step of confirmed.items){
-  const started=performance.now();
-  const receipt=await create(step);
-  times.push(Math.round(performance.now()-started));
-  assert.ok(receipt.appointment_id);
- }
- const saved=await recover(confirmed);
- const ids=saved.items.map(s=>uuid(s.appointment));
- assert.equal(new Set(ids).size,8);
- const replay=await a.call(a.first,"commit_creation",{...createArgs(confirmed.items[0]),receipt_only:true});
- assert.equal(replay.appointment_id,ids[0]);
- assert.equal((await create(confirmed.items[0])).appointment_id,ids[0]);
- const overlap=await plan({...base,service:a.service,time:"15:15"});
- assert.ok(overlap.items.every(item=>item.conflict));
- console.log("PASS eight two-hour occurrences, original-key recovery, weekly and fortnightly boundaries, DST, closures, absences and buffers",JSON.stringify({preview_ms:Math.round(previewMs),serial_ms:times,total_ms:times.reduce((n,v)=>n+v,0)}));
- let rev=1;
- for(const command of ["confirm_pending_appointment","check_in_appointment","start_service_appointment","complete_service_appointment"]){
-  rev=(await lifecycle(a,command,{booking:ids[0],expected:rev})).revision;
- }
- await lifecycle(a,"cancel_scheduled_appointment",{booking:ids[1],expected:1,reason:"OTHER"});
- const singleMove=await a.call(a.first,"named_move_day",{target,booking:ids[2],expected:1,on_date:day(4),destination:a.practitioner});
- await lifecycle(a,"move_scheduled_appointment",{booking:ids[2],expected:1,service:base.service,location:base.location,practitioner:base.practitioner,start_ms:singleMove.starts[0],review:singleMove.review});
- const change={kind:"move",scope:"future",booking:ids[5],shift:0,time:"09:00",timezone:base.timezone};
- const move=await accept(await plan(change));
- assert.equal(move.items.length,3);
- for(const step of move.items) await mutate(step,"move");
- assert.ok((await recover(move)).items.every(s=>s.appointment));
- const tags=await ok(await call(null,"tags",ids));
- assert.equal(tags[ids[1]].exception,true);
- assert.equal(tags[ids[5]].exception,true);
- assert.equal(tags[ids[2]].exception,true);
- assert.equal(tags[ids[3]].exception,false);
- for(const scope of ["future","remaining"]){
-  const batch=await accept(await plan({kind:"cancel",scope,booking:ids[6],timezone:base.timezone}));
-  const eligible=batch.items.filter(s=>!s.conflict);
-  assert.equal(eligible.length,scope==="future"?2:4);
-  for(const step of eligible) await mutate(step,"cancel");
- }
- assert.equal(sql("select status from reserve_internal.appointments where id='"+ids[0]+"'"),"COMPLETED");
- assert.equal(sql("select count(*) from reserve_internal.appointments where id=any('{"+ids.join(",")+"}'::uuid[]) and status='CANCELLED'"),"7");
- console.log("PASS series changes, individual exception, preserved completion, remaining and future cancellation.");
- async function interrupt(p){
-  const operation_key=randomUUID();
-  const input={...base,...p.ids,first:day(36),last:day(37)};
-  const invoke=(action,input)=>rpc(p.first.access,"series_plan",{target:p.target,operation_key,action,input});
-  await ok(await invoke("preview",input));
-  const pair=await ok(await invoke("accept",{acknowledge:true}));
-  const [first,second]=pair.items.map(step=>({...createArgs(step),target:p.target}));
-  const booked=await retryConfirmedRollback(p,"commit_creation",first,await permit(p,first));
-  return async reason=>{
-    await assert.rejects(permit(p,second));
-    assert.equal(sql("select count(*) from reserve_internal.operator_booking_requests where tenant_id='"+uuid(p.target)+"' and request_key in ('"+uuid(first.request_key)+"','"+uuid(second.request_key)+"')"),"1");
-    assert.equal(sql("select status from reserve_internal.appointments where id='"+uuid(booked.appointment_id)+"'"),"SCHEDULED");
-    console.log("PASS interrupted creation, first visit preserved and second dispatch denied during "+reason);
+export async function qualifySeries({
+  a,
+  b,
+  permit,
+  commit,
+  lifecycle,
+  retryConfirmedRollback,
+}) {
+  const target = a.target;
+  const day = (n) =>
+    new Date(Date.parse(a.date) + n * 86400000).toISOString().slice(0, 10);
+  const weekday = (n) => new Date(day(n)).getUTCDay() || 7;
+  const base = {
+    kind: "create",
+    customer: a.ids.customer,
+    service: a.services[1],
+    location: a.location,
+    practitioner: a.practitioner,
+    first: day(2),
+    last: day(9),
+    time: "13:15",
+    weeks: 1,
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    timezone: "Africa/Johannesburg",
   };
- }
- const suspended=await interrupt(a),expired=await interrupt(b);
- const raceInput={...base,first:day(19),last:day(20)};
- const race=await accept(await plan(raceInput));
- const competing=await accept(await plan(raceInput));
- const one=createArgs(race.items[0]), other=createArgs(competing.items[0]);
- const single={...other,request_key:randomUUID()};
- const results=await Promise.allSettled([one,other,single].map(async args=>ok(await commit(a,args,await permit(a,args)))));
- assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
- assert.equal(sql("select count(*) from reserve_internal.appointments where tenant_id='"+uuid(target)+"' and start_ms="+one.start_ms),"1");
- const wrong={...createArgs(race.items[1]),customer:a.customers[1]};
- const {review}=await a.call(a.first,"creation_review",{...a.ids,customer:wrong.customer,service:wrong.service,start_ms:wrong.start_ms});
- wrong.review=review;
- const rejected=await commit(a,wrong,await permit(a,wrong));
- assert.equal(rejected.ok,false);
- assert.equal(sql("select count(*) from reserve_internal.operator_booking_requests where request_key='"+uuid(wrong.request_key)+"'"),"0");
- console.log("PASS competing series and independent booking, altered child rolled back.");
- return {pending:createArgs(race.items[1]),suspended,expired};
+  const call = (operation_key, action, input = {}, actor = a.first) =>
+    rpc(actor.access, "series_plan", { target, operation_key, action, input });
+  const plan = async (input) => ok(await call(randomUUID(), "preview", input));
+  const accept = async (preview) =>
+    ok(await call(preview.key, "accept", { acknowledge: true }));
+  const recover = async (preview) => ok(await call(preview.key, "recover"));
+  const createArgs = (step) => {
+    const decision = { ...step.decision };
+    delete decision.minutes;
+    return { ...decision, target, request_key: step.key, receipt_only: false };
+  };
+  const create = async (step) => {
+    const args = createArgs(step);
+    return retryConfirmedRollback(
+      a,
+      "commit_creation",
+      args,
+      await permit(a, args),
+    );
+  };
+  const mutate = async (step, kind) => {
+    const body = { ...step.decision, request_key: step.key };
+    delete body.minutes;
+    delete body.original_ms;
+    const command =
+      kind === "move"
+        ? "move_scheduled_appointment"
+        : "cancel_scheduled_appointment";
+    const args = { ...body, target, receipt_only: false };
+    return retryConfirmedRollback(
+      a,
+      command,
+      args,
+      await permit(a, args, command),
+    );
+  };
+  assert.equal(
+    sql(
+      "select reserve_internal.series_instant('2027-03-14 02:30','America/New_York') is null and reserve_internal.series_instant('2027-11-07 01:30','America/New_York') is null and reserve_internal.series_instant('2027-03-15 13:00','America/New_York')-reserve_internal.series_instant('2027-03-08 13:00','America/New_York')=601200000",
+    ),
+    "t",
+  );
+  assert.equal(
+    (await call(randomUUID(), "preview", { ...base, last: day(10) })).status,
+    409,
+  );
+  const fortnight = await plan({
+    ...base,
+    last: day(30),
+    weeks: 2,
+    weekdays: [weekday(2)],
+  });
+  assert.deepEqual(
+    fortnight.items.map((s) => s.day),
+    [day(2), day(16), day(30)],
+  );
+  for (const n of [13, 14])
+    await a.manage("save_dated_exception", {
+      entry: randomUUID(),
+      practitioner: n === 13 ? a.practitioner : null,
+      location: n === 14 ? a.location : null,
+      on_date: day(n),
+      opens: null,
+      closes: null,
+      expected: 0,
+      cancel: false,
+    });
+  const partial = await plan({ ...base, first: day(12), last: day(14) });
+  assert.deepEqual(
+    partial.items.map((s) => !!s.conflict),
+    [false, true, true],
+  );
+  assert.equal(
+    (await call(partial.key, "accept", { acknowledge: false })).status,
+    409,
+  );
+  const selected = await accept(partial);
+  await create(selected.items[0]);
+  assert.equal(
+    (await recover(partial)).items.filter((s) => s.appointment).length,
+    1,
+  );
+  const t = performance.now();
+  const preview = await plan(base);
+  const previewMs = performance.now() - t;
+  assert.equal(preview.items.length, 8);
+  assert.ok(
+    preview.items.every((s) => !s.key && s.decision?.minutes === 120),
+    JSON.stringify(preview.items.map((s) => s.conflict)),
+  );
+  assert.equal((await call(preview.key, "recover", {}, b.first)).ok, false);
+  assert.equal(
+    (await call(preview.key, "preview", { ...base, time: "09:00" })).status,
+    409,
+  );
+  const confirmed = await accept(preview);
+  assert.deepEqual(await accept(preview), confirmed);
+  const times = [];
+  for (const step of confirmed.items) {
+    const started = performance.now();
+    const receipt = await create(step);
+    times.push(Math.round(performance.now() - started));
+    assert.ok(receipt.appointment_id);
+  }
+  const saved = await recover(confirmed);
+  const ids = saved.items.map((s) => uuid(s.appointment));
+  assert.equal(new Set(ids).size, 8);
+  const replay = await a.call(a.first, "commit_creation", {
+    ...createArgs(confirmed.items[0]),
+    receipt_only: true,
+  });
+  assert.equal(replay.appointment_id, ids[0]);
+  assert.equal((await create(confirmed.items[0])).appointment_id, ids[0]);
+  const overlap = await plan({ ...base, service: a.service, time: "15:15" });
+  assert.ok(overlap.items.every((item) => item.conflict));
+  console.log(
+    "PASS eight two-hour occurrences, original-key recovery, weekly and fortnightly boundaries, DST, closures, absences and buffers",
+    JSON.stringify({
+      preview_ms: Math.round(previewMs),
+      serial_ms: times,
+      total_ms: times.reduce((n, v) => n + v, 0),
+    }),
+  );
+  let rev = 1;
+  for (const command of [
+    "confirm_pending_appointment",
+    "check_in_appointment",
+    "start_service_appointment",
+    "complete_service_appointment",
+  ]) {
+    rev = (await lifecycle(a, command, { booking: ids[0], expected: rev }))
+      .revision;
+  }
+  await lifecycle(a, "cancel_scheduled_appointment", {
+    booking: ids[1],
+    expected: 1,
+    reason: "OTHER",
+  });
+  const singleMove = await a.call(a.first, "named_move_day", {
+    target,
+    booking: ids[2],
+    expected: 1,
+    on_date: day(4),
+    destination: a.practitioner,
+  });
+  await lifecycle(a, "move_scheduled_appointment", {
+    booking: ids[2],
+    expected: 1,
+    service: base.service,
+    location: base.location,
+    practitioner: base.practitioner,
+    start_ms: singleMove.starts[0],
+    review: singleMove.review,
+  });
+  const change = {
+    kind: "move",
+    scope: "future",
+    booking: ids[5],
+    shift: 0,
+    time: "09:00",
+    timezone: base.timezone,
+  };
+  const move = await accept(await plan(change));
+  assert.equal(move.items.length, 3);
+  for (const step of move.items) await mutate(step, "move");
+  assert.ok((await recover(move)).items.every((s) => s.appointment));
+  const tags = await ok(await call(null, "tags", ids));
+  assert.equal(tags[ids[1]].exception, true);
+  assert.equal(tags[ids[5]].exception, true);
+  assert.equal(tags[ids[2]].exception, true);
+  assert.equal(tags[ids[3]].exception, false);
+  for (const scope of ["future", "remaining"]) {
+    const batch = await accept(
+      await plan({
+        kind: "cancel",
+        scope,
+        booking: ids[6],
+        timezone: base.timezone,
+      }),
+    );
+    const eligible = batch.items.filter((s) => !s.conflict);
+    assert.equal(eligible.length, scope === "future" ? 2 : 4);
+    for (const step of eligible) await mutate(step, "cancel");
+  }
+  assert.equal(
+    sql(
+      "select status from reserve_internal.appointments where id='" +
+        ids[0] +
+        "'",
+    ),
+    "COMPLETED",
+  );
+  assert.equal(
+    sql(
+      "select count(*) from reserve_internal.appointments where id=any('{" +
+        ids.join(",") +
+        "}'::uuid[]) and status='CANCELLED'",
+    ),
+    "7",
+  );
+  console.log(
+    "PASS series changes, individual exception, preserved completion, remaining and future cancellation.",
+  );
+  async function interrupt(p) {
+    const operation_key = randomUUID();
+    const { service, location, practitioner, customer } = p.ids;
+    const input = { ...base, service, location, practitioner, customer, first: day(36), last: day(37) };
+    const invoke = (action, input) =>
+      rpc(p.first.access, "series_plan", {
+        target: p.target,
+        operation_key,
+        action,
+        input,
+      });
+    await ok(await invoke("preview", input));
+    const pair = await ok(await invoke("accept", { acknowledge: true }));
+    const [first, second] = pair.items.map((step) => ({
+      ...createArgs(step),
+      target: p.target,
+    }));
+    const booked = await retryConfirmedRollback(
+      p,
+      "commit_creation",
+      first,
+      await permit(p, first),
+    );
+    return async (reason) => {
+      await assert.rejects(permit(p, second));
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.operator_booking_requests where tenant_id='" +
+            uuid(p.target) +
+            "' and request_key in ('" +
+            uuid(first.request_key) +
+            "','" +
+            uuid(second.request_key) +
+            "')",
+        ),
+        "1",
+      );
+      assert.equal(
+        sql(
+          "select status from reserve_internal.appointments where id='" +
+            uuid(booked.appointment_id) +
+            "'",
+        ),
+        "SCHEDULED",
+      );
+      console.log(
+        "PASS interrupted creation, first visit preserved and second dispatch denied during " +
+          reason,
+      );
+    };
+  }
+  const suspended = await interrupt(a),
+    expired = await interrupt(b);
+  const raceInput = { ...base, first: day(19), last: day(20) };
+  const race = await accept(await plan(raceInput));
+  const competing = await accept(await plan(raceInput));
+  const one = createArgs(race.items[0]),
+    other = createArgs(competing.items[0]);
+  const single = { ...other, request_key: randomUUID() };
+  const results = await Promise.allSettled(
+    [one, other, single].map(async (args) =>
+      ok(await commit(a, args, await permit(a, args))),
+    ),
+  );
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(
+    sql(
+      "select count(*) from reserve_internal.appointments where tenant_id='" +
+        uuid(target) +
+        "' and start_ms=" +
+        one.start_ms,
+    ),
+    "1",
+  );
+  const wrong = { ...createArgs(race.items[1]), customer: a.customers[1] };
+  const { review } = await a.call(a.first, "creation_review", {
+    ...a.ids,
+    customer: wrong.customer,
+    service: wrong.service,
+    start_ms: wrong.start_ms,
+  });
+  wrong.review = review;
+  const rejected = await commit(a, wrong, await permit(a, wrong));
+  assert.equal(rejected.ok, false);
+  assert.equal(
+    sql(
+      "select count(*) from reserve_internal.operator_booking_requests where request_key='" +
+        uuid(wrong.request_key) +
+        "'",
+    ),
+    "0",
+  );
+  console.log(
+    "PASS competing series and independent booking, altered child rolled back.",
+  );
+  return { pending: createArgs(race.items[1]), suspended, expired };
 }
