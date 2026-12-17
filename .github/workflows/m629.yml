@@ -1,7 +1,7 @@
 name: Commercial activation qualification
 on:
   pull_request:
-    branches: [codex/m6-28-deployment-preflight, codex/m6-29-commercial-activation]
+    branches: [codex/m6-28-deployment-preflight, codex/m6-29-commercial-activation, codex/m6-30-commercial-release]
 
 permissions:
   contents: read
@@ -16,11 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         lane: [clean, upgrade]
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false && (github.head_ref == 'codex/m6-29-commercial-activation' || github.head_ref == 'codex/m6-30-commercial-release')
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false && (github.head_ref == 'codex/m6-29-commercial-activation' || github.head_ref == 'codex/m6-30-commercial-release' || github.head_ref == 'codex/m6-31-recurring-appointments')
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      RELEASE: ${{ github.head_ref == 'codex/m6-30-commercial-release' && '--release-candidate' || '' }}
+      RELEASE: ${{ (github.head_ref == 'codex/m6-30-commercial-release' || github.head_ref == 'codex/m6-31-recurring-appointments') && '--release-candidate' || '' }}
       SUPABASE_EXPERIMENTAL_STACK: "0"
       WRANGLER_SEND_METRICS: "false"
       RESERVE_ACCOUNT_CHECKOUT: ${{ github.workspace }}/.tmp/website

@@ -164,7 +164,7 @@ export async function configurePractice(roster = 2, options = {}) {
         name,
         description: null,
         category: null,
-        duration_minutes: i ? 15 : 30,
+        duration_minutes: i ? (options.longService ? 120 : 15) : 30,
         price_minor_units: 25000,
         currency_override: null,
         price_display: "AMOUNT",

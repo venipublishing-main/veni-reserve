@@ -29,12 +29,13 @@ const human = process.argv.includes("--human-walkthrough");
 assert.ok(!human || releaseCandidate);
 assert.equal(
   sql("select count(*) from supabase_migrations.schema_migrations"),
-  releaseCandidate ? "70" : "69",
+  releaseCandidate ? "71" : "69",
 );
 if (releaseCandidate) {
   const inventory = JSON.parse(
     readFileSync("docs/engineering/m6-30/rpc-inventory.json", "utf8"),
   );
+  Object.values(inventory)[0].push("series_plan");
   const reviewed = new Set(Object.values(inventory).flat());
   const exposed = JSON.parse(
     sql(
@@ -194,6 +195,8 @@ for (const [duty, group] of Object.entries(roles)) {
       duty +
       "')",
   );
+  if(releaseCandidate && duty==="review")
+    sql("grant execute on function reserve_internal.workspace_management_queue(),reserve_internal.manage_workspace(uuid,uuid,integer,text,uuid,text) to m629_review");
   const duties =
     duty === "review"
       ? ["review", "manage"]
@@ -428,6 +431,7 @@ async function qualify() {
             );
           }
         : undefined,
+      longService: releaseCandidate,
       services: i
         ? ["Piano lesson", "Theory tutorial"]
         : ["Sight assessment", "Lens fitting"],
@@ -615,10 +619,11 @@ async function qualify() {
           } else await ok(await setup(owner, target, "withdraw"));
           assert.equal((await status()).phase, "paused_setup");
           if (i) {
-            await lifecycleChange(grant, "suspend", 0);
+            const { manageConsole }=await import("./officer-tls.mjs");
+            await manageConsole(connections.review,target,grant,"suspend");
             assert.equal((await status()).phase, "suspended");
             assert.equal((await setup(owner, target, "return")).ok, false);
-            await lifecycleChange(grant, "resume", 1);
+            await manageConsole(connections.review,target,grant,"resume");
             assert.equal((await status()).phase, "paused_setup");
           }
           assert.equal((await setup(owner, target, "resubmit")).ok, false);
@@ -1005,6 +1010,12 @@ async function qualify() {
       });
     }),
   );
+  let pendingSeries;
+  if(releaseCandidate){
+    const {qualifySeries}=await import("./series.mjs");
+    pendingSeries=(await qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedRollback})).pending;
+    await ok(await post(a,"desk_dispatch",{target:a.target,command_name:"commit_creation",operation_key:pendingSeries.request_key,deadline_ms:Date.now()+4500,recovery:true},{"X-Reserve-Installation":gateway}));
+  }
   let applicants = [];
   if (releaseCandidate) {
     if (!measureExpiry)
@@ -1187,6 +1198,7 @@ async function qualify() {
       },
     );
     assert.equal((await competing).ok, false);
+    if(pendingSeries)await assert.rejects(permit(a,pendingSeries));
     if (releaseCandidate) {
       assert.equal(
         sql(
@@ -1302,6 +1314,7 @@ async function qualify() {
       await probe.end();
     }
   } else await officer("review", "revoke", a.target);
+  if(pendingSeries)await assert.rejects(permit(a,pendingSeries));
   if (releaseCandidate)
     assert.equal(
       sql(
@@ -1364,7 +1377,8 @@ async function qualify() {
           "'",
       ),
     );
-    await lifecycleChange(priorGrant, "revoke", 0);
+    const { manageConsole }=await import("./officer-tls.mjs");
+    await manageConsole(connections.review,winner.target,priorGrant,"revoke");
     assert.equal(
       (await ok(await setup(winner.owner, winner.target, "status"))).phase,
       "revoked",

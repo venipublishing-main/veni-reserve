@@ -56,4 +56,7 @@ if (process.argv.includes("--release-candidate")) {
   const release = "20261214034222_reserve_release_boundary.sql";
   stage(release, readFileSync(join("integration/veni-publishing/supabase/migrations",release),"utf8").replaceAll("\r\n","\n"));
   assert.equal(readdirSync(migrations).filter(f => f.endsWith(".sql")).length,70);
+  const recurring = "20261217060200_reserve_recurring_appointments.sql";
+  stage(recurring, readFileSync(join("integration/veni-publishing/supabase/migrations",recurring),"utf8").replaceAll("\r\n","\n"));
+  assert.equal(readdirSync(migrations).filter(f => f.endsWith(".sql")).length,71);
 }
