@@ -85,6 +85,8 @@
 #ws-navigation a,
 #ws-navigation span {
   display: flex;
+  flex-wrap: wrap;
+  column-gap: .35rem;
   justify-content: space-between;
   align-items: center;
   min-height: 44px;

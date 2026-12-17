@@ -4,7 +4,7 @@
 
 ## Start a fresh preview
 
-Use PowerShell 7.4+, Git for Windows with OpenSSL, Node 24 with Corepack, Microsoft Edge and a responsive local Docker Desktop Linux engine on a private machine. Use an isolated checkout with full Reserve history and no secrets or existing `.dev.vars`. Allow local ports 59420–59422 and 59431–59432. Internet access is needed for the pinned public Git sources, packages and Docker images. Use no hosted Supabase credentials. From the repository root run the following in individual shells.
+Use PowerShell 7.4+, Git for Windows with OpenSSL, Python 3 on PATH as python, Node 24 with Corepack, Microsoft Edge and a responsive local Docker Desktop Linux engine on a private machine. Use an isolated checkout with full Reserve history and no secrets or existing `.dev.vars`. Allow local ports 59420–59422 and 59431–59432. Internet access is needed for the pinned public Git sources, packages and Docker images. Use no hosted Supabase credentials. From the repository root run the following in individual shells.
 
 ```powershell
 pwsh -NoProfile -File local/workspace/commercial/preview.ps1 Preflight

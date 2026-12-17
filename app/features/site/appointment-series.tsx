@@ -363,6 +363,7 @@ export function SeriesEditor({
         />
       ) : (
         <form
+          data-series-preview=""
           onSubmit={async (e) => {
             e.preventDefault();
             const data = new FormData(e.currentTarget);

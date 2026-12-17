@@ -34,7 +34,8 @@ if ($Mode -in 'Verify','Review','Consume') {
     try {node operations/commercial/officer.mjs $profile} finally {Remove-Item Env:PGPASSWORD}
     exit
 }
-foreach ($cmd in 'git','docker','node','corepack','npm') {Get-Command $cmd | Out-Null}
+foreach ($cmd in 'git','docker','node','python','corepack','npm') {Get-Command $cmd | Out-Null}
+python -c "import sys; assert sys.version_info.major == 3, 'Use Python 3'"
 if ((node -p 'process.versions.node.split(".")[0]') -ne '24') {throw 'Use Node 24'}
 $endpoint=docker context inspect --format '{{.Endpoints.docker.Host}}'
 if ($env:DOCKER_HOST -or $endpoint -notmatch '^npipe:/+[.]/pipe/(docker_engine|dockerDesktopLinuxEngine)$') {throw 'Use local Docker Desktop with its named pipe'}

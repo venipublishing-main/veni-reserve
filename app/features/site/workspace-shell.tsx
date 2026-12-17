@@ -246,7 +246,7 @@ export function WorkspaceShell({
               onChangeCapture={(e) => {
                 const el = e.target as HTMLInputElement;
                 const form = el.closest("form");
-                if (form && page !== "booking" && page !== "clients" && page !== "requests") {
+                if (form && !form.hasAttribute("data-series-preview") && page !== "booking" && page !== "clients" && page !== "requests") {
                   form.dataset.resource =
                     "/api/workspace/tenants/" +
                     tenant?.id +

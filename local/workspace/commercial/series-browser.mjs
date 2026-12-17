@@ -67,6 +67,9 @@ export async function seriesBrowser(practice) {
   assert.equal(await links.count(), 2);
   const first = await links.first().getAttribute("href");
   await button("Close review").click();
+  await page.goto(root+"calendar?view=Day&day="+day(26));
+  await page.getByText("Weekly series · Visit 1", { exact:true }).first().waitFor();
+  await shot("calendar");
   await page.goto(workerOrigin + first);
   await page
     .getByText(/Booking reference ·/)
@@ -83,7 +86,10 @@ export async function seriesBrowser(practice) {
   await page.getByText("All selected changes saved.").waitFor();
   await button("Close review").click();
   await page.getByText(/Weekly series · Visit 1 · Exception/).waitFor();
+  assert.equal(await page.getByText("Unsaved changes",{exact:true}).count(),0);
   await shot("detail");
+  await button("Return to Today").click();
+  await page.waitForURL("**/today");
   console.log(
     "PASS rendered registration, weekly preview, interrupted first commit, reload recovery, remaining cancellation and detail exception.",
   );
