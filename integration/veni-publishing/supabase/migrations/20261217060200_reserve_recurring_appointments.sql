@@ -32,7 +32,8 @@ returns uuid language plpgsql security definer set search_path='' as $$
 declare prior reserve_internal.workspace_events;
 begin
  if step is null or step not in ('suspend','resume','revoke') or grant_key is null or expected is null then raise invalid_parameter_value; end if;
- perform reserve_internal.current_officer();
+ -- Run the live management-duty check on replays too, including terminal decisions.
+ perform 1 from reserve_internal.workspace_management_queue() limit 1;
  perform reserve_internal.lock_workspace_book();
  perform 1 from reserve_internal.workspace_applications where tenant_id=target for update;
  select * into prior from reserve_internal.workspace_events where tenant_id=target and evidence=reference;
@@ -172,12 +173,20 @@ begin
  then raise insufficient_privilege; end if;
  if plan.tenant is null then
    select timezone into strict zone_name from reserve_internal.tenant_business_settings where tenant_id=target;
+   if input - (case kind
+     when 'create' then array['kind','timezone','first','last','time','weeks','weekdays','service','location','practitioner','customer']
+     when 'move' then array['kind','timezone','booking','shift','time','scope']
+     else array['kind','timezone','booking','scope'] end) <> '{}'::jsonb then raise invalid_parameter_value; end if;
    if input->>'timezone' is distinct from zone_name then raise exception using errcode='PT409',message='timezone_changed'; end if;
    if kind<>'cancel' then
      if coalesce(input->>'time','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then raise invalid_parameter_value; end if;
      wall_time:=(input->>'time')::time;
    end if;
    if kind='create' then
+     if coalesce(input->>'first','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or
+        coalesce(input->>'last','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or
+        num_nonnulls(input->>'service',input->>'customer',input->>'practitioner',input->>'location')<>4
+     then raise invalid_parameter_value; end if;
      first_day:=(input->>'first')::date; last_day:=(input->>'last')::date; every_n:=(input->>'weeks')::int;
      select array_agg(distinct d::int) into days from jsonb_array_elements_text(input->'weekdays') d;
      if num_nonnulls(first_day,last_day,every_n,days)<>4 or first_day not between date '1900-01-01' and date '2100-12-31'

@@ -67,7 +67,11 @@ export async function seriesBrowser(practice) {
   assert.equal(await links.count(), 2);
   const first = await links.first().getAttribute("href");
   await button("Close review").click();
+  page.on("response",r=>{
+    if(r.url().endsWith("/series")||r.url().includes("/appointments/")) console.log("Rendered detail",r.status(),r.url().endsWith("/series")?"series":"appointment");
+  });
   await page.goto(workerOrigin + first);
+  await page.getByText(/Booking reference ·/).first().waitFor();
   await page.getByText("Weekly series · Visit 1", { exact: true }).waitFor();
   await page.getByText("Change recurring visits", { exact: true }).click();
   await page.getByLabel("Series action").selectOption("remaining");

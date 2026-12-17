@@ -72,6 +72,8 @@ export async function qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedR
   rev=(await lifecycle(a,command,{booking:ids[0],expected:rev})).revision;
  }
  await lifecycle(a,"cancel_scheduled_appointment",{booking:ids[1],expected:1,reason:"OTHER"});
+ const singleMove=await a.call(a.first,"named_move_day",{target,booking:ids[2],expected:1,on_date:day(4),destination:a.practitioner});
+ await lifecycle(a,"move_scheduled_appointment",{booking:ids[2],expected:1,service:base.service,location:base.location,practitioner:base.practitioner,start_ms:singleMove.starts[0],review:singleMove.review});
  const change={kind:"move",scope:"future",booking:ids[5],shift:0,time:"09:00",timezone:base.timezone};
  const move=await accept(await plan(change));
  assert.equal(move.items.length,3);
@@ -80,7 +82,8 @@ export async function qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedR
  const tags=await ok(await call(null,"tags",ids));
  assert.equal(tags[ids[1]].exception,true);
  assert.equal(tags[ids[5]].exception,true);
- assert.equal(tags[ids[2]].exception,false);
+ assert.equal(tags[ids[2]].exception,true);
+ assert.equal(tags[ids[3]].exception,false);
  for(const scope of ["future","remaining"]){
   const batch=await accept(await plan({kind:"cancel",scope,booking:ids[6],timezone:base.timezone}));
   const eligible=batch.items.filter(s=>!s.conflict);
@@ -90,6 +93,22 @@ export async function qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedR
  assert.equal(sql("select status from reserve_internal.appointments where id='"+ids[0]+"'"),"COMPLETED");
  assert.equal(sql("select count(*) from reserve_internal.appointments where id=any('{"+ids.join(",")+"}'::uuid[]) and status='CANCELLED'"),"7");
  console.log("PASS series changes, individual exception, preserved completion, remaining and future cancellation.");
+ async function interrupt(p){
+  const operation_key=randomUUID();
+  const input={...base,...p.ids,first:day(36),last:day(37)};
+  const invoke=(action,input)=>rpc(p.first.access,"series_plan",{target:p.target,operation_key,action,input});
+  await ok(await invoke("preview",input));
+  const pair=await ok(await invoke("accept",{acknowledge:true}));
+  const [first,second]=pair.items.map(step=>({...createArgs(step),target:p.target}));
+  const booked=await retryConfirmedRollback(p,"commit_creation",first,await permit(p,first));
+  return async reason=>{
+    await assert.rejects(permit(p,second));
+    assert.equal(sql("select count(*) from reserve_internal.operator_booking_requests where tenant_id='"+uuid(p.target)+"' and request_key in ('"+uuid(first.request_key)+"','"+uuid(second.request_key)+"')"),"1");
+    assert.equal(sql("select status from reserve_internal.appointments where id='"+uuid(booked.appointment_id)+"'"),"SCHEDULED");
+    console.log("PASS interrupted creation, first visit preserved and second dispatch denied during "+reason);
+  };
+ }
+ const suspended=await interrupt(a),expired=await interrupt(b);
  const raceInput={...base,first:day(19),last:day(20)};
  const race=await accept(await plan(raceInput));
  const competing=await accept(await plan(raceInput));
@@ -105,5 +124,5 @@ export async function qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedR
  assert.equal(rejected.ok,false);
  assert.equal(sql("select count(*) from reserve_internal.operator_booking_requests where request_key='"+uuid(wrong.request_key)+"'"),"0");
  console.log("PASS competing series and independent booking, altered child rolled back.");
- return {pending:createArgs(race.items[1]),base};
+ return {pending:createArgs(race.items[1]),suspended,expired};
 }

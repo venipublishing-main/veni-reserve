@@ -1014,10 +1014,11 @@ async function qualify() {
     const {seriesBrowser}=await import("./series-browser.mjs");
     await seriesBrowser(a);
   }
-  let pendingSeries;
+  let pendingSeries, interrupted;
   if(releaseCandidate){
     const {qualifySeries}=await import("./series.mjs");
-    pendingSeries=(await qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedRollback})).pending;
+    interrupted=await qualifySeries({a,b,permit,commit,lifecycle,retryConfirmedRollback});
+    pendingSeries=interrupted.pending;
     await ok(await post(a,"desk_dispatch",{target:a.target,command_name:"commit_creation",operation_key:pendingSeries.request_key,deadline_ms:Date.now()+4500,recovery:true},{"X-Reserve-Installation":gateway}));
   }
   let applicants = [];
@@ -1202,7 +1203,7 @@ async function qualify() {
       },
     );
     assert.equal((await competing).ok, false);
-    if(pendingSeries)await assert.rejects(permit(a,pendingSeries));
+    await interrupted?.suspended("suspension");
     if (releaseCandidate) {
       assert.equal(
         sql(
@@ -1318,7 +1319,7 @@ async function qualify() {
       await probe.end();
     }
   } else await officer("review", "revoke", a.target);
-  if(pendingSeries)await assert.rejects(permit(a,pendingSeries));
+  await interrupted?.suspended("revocation");
   if (releaseCandidate)
     assert.equal(
       sql(
@@ -1662,6 +1663,7 @@ async function qualify() {
     }
     const expired = (await ok(await setup(b.owner, b.target, "status"))).phase;
     assert.equal(expired, "offer_unavailable");
+    await interrupted?.expired("expiry");
     await assert.rejects(
       review(
         connections.review,
