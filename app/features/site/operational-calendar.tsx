@@ -1,3 +1,4 @@
+import { SeriesLabels,SeriesLabel } from "./appointment-series";
 import { AppointmentImpacts } from "./appointment-impacts";
 import {
   calendarReturn,
@@ -44,6 +45,7 @@ function Visit({
         {item.staff} · {item.location}
       </span>
       {item.customer && <span>Customer · {item.customer}</span>}
+      <SeriesLabel id={item.id}/>
       <span className="cal-lifecycle" data-state={item.status}>
         {states[item.status]}
       </span>
@@ -538,7 +540,7 @@ export function OperationalCalendar({
           <p className="cal-context">
             Times show scheduled service. Availability is checked separately.
           </p>
-          <VisitPath.Provider
+          <SeriesLabels tenant={tenant.id} items={page.items}><VisitPath.Provider
             value={(id) =>
               detailPath(
                 tenant.id,
@@ -552,7 +554,7 @@ export function OperationalCalendar({
             }
           >
             <CalendarDays page={page} view={view} locale={locale} />
-          </VisitPath.Provider>
+          </VisitPath.Provider></SeriesLabels>
           {(history.length > 0 || page.more) && (
             <div className="agenda-pages">
               <button

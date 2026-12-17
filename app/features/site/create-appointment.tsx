@@ -1,3 +1,4 @@
+import {SeriesEditor,SeriesRecovery} from "./appointment-series";
 import { BookingRequirements, CaptureSummary } from "./booking-requirements";
 import {
   assistedProof,
@@ -350,6 +351,7 @@ export function CreateAppointment({
   return (
     <section className="ws-create" aria-label="Operator booking">
       {message && <p role="alert">{message}</p>}
+      {ready && canSelect && step==="customer" && <SeriesRecovery tenant={tenant.id} subject={subject}/>}
       {receipt && (
         <section role="status">
           <h2>Appointment booked</h2>
@@ -511,6 +513,7 @@ export function CreateAppointment({
           )}
           {step === "time" && (
             <>
+              <SeriesEditor tenant={tenant} subject={subject} selection={selected}/>
               <h2>Choose an available time</h2>
               <label>
                 Practitioner’s local date

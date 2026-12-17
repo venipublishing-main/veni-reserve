@@ -143,6 +143,14 @@ export async function startJourneyBrowser(client, gateway, human = false) {
         .getByRole("link", { name: /Explore Veni Reserve preview/ })
         .click();
       await page
+        .getByRole("link", { name: "Try Playground" })
+        .first()
+        .waitFor();
+      const home = page.url();
+      await page.getByRole("link", { name: "Try Playground" }).first().click();
+      await page.waitForURL("**/playground**");
+      await page.goto(home);
+      await page
         .getByRole("link", { name: "Create my business", exact: true })
         .first()
         .click();
@@ -199,7 +207,7 @@ export async function startJourneyBrowser(client, gateway, human = false) {
       await bindAccount(ctx, website, localProvider, client.client_id, app);
       const page = await ctx.newPage();
       await interactiveLogin(page, account, app, localProvider);
-      return async (path, body, loseResponse = false) => {
+      const invoke = async (path, body, loseResponse = false) => {
         const url = app + "/api/workspace/tenants/" + tenant + "/" + path;
         if (loseResponse)
           await page.route(
@@ -244,6 +252,7 @@ export async function startJourneyBrowser(client, gateway, human = false) {
         );
         return result.data;
       };
+      return Object.assign(invoke, { page });
     }
     async function checkDeadline(page, instant, zone, browserZone) {
       const session = await page.context().newCDPSession(page);

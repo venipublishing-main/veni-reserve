@@ -1010,6 +1010,10 @@ async function qualify() {
       });
     }),
   );
+  if(a.worker) {
+    const {seriesBrowser}=await import("./series-browser.mjs");
+    await seriesBrowser(a);
+  }
   let pendingSeries;
   if(releaseCandidate){
     const {qualifySeries}=await import("./series.mjs");
