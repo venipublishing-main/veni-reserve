@@ -29,7 +29,7 @@ for (const [i, row] of plan.commercial.entries()) {
       "-C",
       repo,
       "show",
-      "13e5a90790a6997bb33ba5e95ac99b63d2582876:" + row.file,
+      (process.argv.includes("--release-candidate") ? "6c90adc88537e7a93ea7a4ed787f272e1ca34604" : "13e5a90790a6997bb33ba5e95ac99b63d2582876") + ":" + row.file,
     ],
     { encoding: "utf8" },
   ).replaceAll("\r\n", "\n");
@@ -51,3 +51,9 @@ assert.equal(
   readdirSync(migrations).filter((f) => f.endsWith(".sql")).length,
   69,
 );
+
+if (process.argv.includes("--release-candidate")) {
+  const release = "20261214034222_reserve_release_boundary.sql";
+  stage(release, readFileSync(join("integration/veni-publishing/supabase/migrations",release),"utf8").replaceAll("\r\n","\n"));
+  assert.equal(readdirSync(migrations).filter(f => f.endsWith(".sql")).length,70);
+}

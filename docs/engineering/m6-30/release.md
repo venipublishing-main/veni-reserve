@@ -1,0 +1,73 @@
+# M6.30 commercial release candidate
+
+The accepted base is Reserve PR #86 at `3919482c989563c1040ab3f61a07b20ab2921b81`. The accepted two-business engineering result and original receipt identifiers are preserved in the [evidence archive](evidence/README.md). The synthetic engineering exercise was authorised under VR-M629-SYNTH-001. Ian’s initial commercial direction and disposable capacity qualification use proposed decision VR-M630-OFFER-001. Commercial has yet to approve production terms.
+
+## Adoption and repair
+
+| Source | Rehearsal revision | Release decision |
+| --- | --- | --- |
+| Account admission | Website #45 `6678951395e3fec86b5eaf8103df342cbd1ee57d` | The canonical registry and 300-second session policy continue to govern operator sessions. |
+| Commercial foundations | Website #55 `13e5a90790a6997bb33ba5e95ac99b63d2582876`, compared with #56 `6c90adc88537e7a93ea7a4ed787f272e1ca34604` | The one commit since the M6.29 #56 pin changed the private provider launcher, transport and its test. The eight adopted SQL checksums match. |
+| Reserve | PR #86 plus the forward candidate `20261214034222_reserve_release_boundary.sql` | Website must assign canonical versions and approve cross-schema ownership. |
+| Performance | Owner-supplied M9 engineering reference `8d673f35728817775500b93886a0c94eb79979d3` | Performance must supply the release SHA. Independent restore records for M9R and M9A are engineering evidence only. |
+
+The disposable sequence contains 60 accepted sources, eight Commercial sources, the accepted commercial activation candidate and one release-boundary candidate. Production identifiers, release SHA and forward-repair SHA belong to Website. Preserve the previously approved foundation order and all eight hashes. At cutover, inspect the exact list of ACTIVE businesses without commercial applications under the tenant lock. This snapshot is the immutable legacy cohort. Review every row with Website, including the reserved Performance organisation, before authorising execution. Existing SETUP drafts can continue commercial onboarding. An already-operating M6.29 pilot requires a separately reconciled grant, first activation time and allocation before traffic resumes. The candidate deliberately defaults closed for those records.
+
+The [RPC inventory](rpc-inventory.json) classifies the callable Reserve functions. Qualification checks the installed catalogue for unreviewed names and verifies that each operational read and review still calls its guard.
+
+The populated rehearsal compares the accepted identity, membership, appointment and receipt evidence, the financial clone, an immutable canonical access decision, Performance organisation rows and cluster role memberships with grantors and options. The release-boundary DDL makes no standing staff appointment or book-authority grant. The private lifecycle trigger observes canonical Commercial decisions. The migration-owner helpers have an empty search path. Canonical adoption must validate effective role memberships and routine privileges against the actual Website installation. Nothing in this candidate writes to Performance organisation records.
+
+**Repair proposal.** Keep ingress closed, stop new dispatch, allow admitted transactions to finish, then reconcile outstanding operation keys and preserve appointments, journals, lifecycle decisions and evidence. Website prepares a forward repair from its selected release SHA, rehearses it on a populated clone and supplies both immutable SHAs. Re-enable one synthetic desk only after Account, Commercial, sibling probes, recovery and release owners verify their gates. Avoid reverting the ledger or deleting historical records. The combined rehearsal at owner-approved release pins remains pending those pins.
+
+## Operating authority
+
+| Boundary | Enforcement |
+| --- | --- |
+| SETUP and registration | The owner can save, verify and resume. An ACTIVE transition outside the grandfathered cohort requires a live pilot and an activation event from that transaction. |
+| Operational staff reads and new writes | New businesses require the commercial application, open installation, current approved grant, current allocation and the existing role/capability. Availability, booking review and follow-up surfaces also check operational access. Appointment writers retain the deferred transaction stamp. |
+| Guest and publication | The rehearsal offer is staff-only. New public admission modes, guest challenges, intake operations and requests fail closed for commercial businesses. Historical public fixtures retain their prior path. Production discovery keeps its existing destination. |
+| Configuration | Organisation drafts, business settings, catalogue, eligibility, team invitations and schedules retain their existing tenant permissions. They can be completed before reception opens. |
+| Recovery | Receipt endpoints still check the original actor, key, fingerprint and current capability. A committed receipt survives closure. General access to historical customer data and export requires a separate approved policy. |
+| Officers | Each named login must map to one live Account person and exactly one duty. The approval queue and decisions recheck the appointment. The database locks the appointment during the decision and writes the Account person, duty, named login and evidence reference into immutable history. The applicant or an owner of the business cannot approve it. Commercial rechecks book authority for review and consumption. |
+
+The named-officer console uses a private, CA-verified PostgreSQL connection and the officer’s own login. Grant direct USAGE on `reserve_internal` and EXECUTE on only `workspace_review_queue()` and `workspace_review(uuid,text,uuid,text)`. Give that login its one canonical duty membership with **INHERIT FALSE, SET FALSE and no ADMIN OPTION**. Preserve the existing individual authority row for the relevant Commercial book. Check effective privileges, inherited memberships, PUBLIC grants and the absence of database, role, replication and RLS-bypass administration. Choose a private endpoint that preserves `session_user` across the whole request. The hosted custody owner must independently manage issuance, revocation, private transport and endpoint trust. [Officer operation and acceptance](walkthrough.md)
+
+The officer selects a case, records the independent evidence and confirms the decision. The console writes a private decision file before sending. Recovery uses the exact same bytes. Repeating the same authorised decision returns its receipt. Changing the evidence under an existing reference is a conflict. Withdrawn officers lose further access, including receipt lookup. Identity verification and the two Commercial duties remain three separately attributable business actions.
+
+## Withdrawal, return and replacement
+
+The owner’s **Resume approved setup** command returns a never-activated SETUP tenant to eligibility. Only successful SERIALIZABLE activation starts its trial and acquires its first place. Before reception opens, Commercial must still authorise sponsorship under READ COMMITTED.
+
+After activation the **Request a reception place** command rechecks the current grant, sponsorship and capacity. Both actions persist a distinct `return` event. A live or suspended grant blocks fresh verification, approval and consumption, including direct officer calls. Suspended and expired authority take precedence over voluntary closure. Terminal revocation requires an explicit replacement review and independent consumption. The original deadline caps every replacement. An overlapping live grant closes access until Commercial resolves it.
+
+The decision reference is the immutable evidence key. Successful verification, approval and consumption also return their existing object receipt. Rejection and decline return the decision reference itself, including on replay of a historical event with a null result. The console displays both values and refuses an empty receipt.
+
+The corrected rehearsal keeps the 70-source disposable ledger and revises only its unreleased final candidate. Preserve the [reviewed qualification](https://github.com/venipublishing-main/veni-reserve/actions/runs/49210765773) separately. Rebuild disposable stacks from the pinned sources. Website assigns canonical forward versions and owns adoption and repair.
+
+## Transaction and capacity rules
+
+Commercial decision, management and dispatch use READ COMMITTED. The officer, open and permit paths that need the Commercial book acquire its canonical mutex before the tenant application fence. Booking remains SERIALIZABLE. A writer checks and stamps the tenant fence, consumes its permit and persists the receipt in the same transaction. A committed entitlement change advances the generation and retires stale permits. Canonical terminal revocation additionally closes the installation and releases its place. The tests call the installed Commercial lifecycle routine directly and observe PostgreSQL blocking while an admitted writer holds the fence.
+
+A serialization conflict (40001), deadlock victim (40P01) or lock timeout (55P03) rolls back the affected transaction. Existing dispatch deadlines, seat locks and receipt reconciliation bound operational retries. The officer console limits connection, lock and statement time; an unknown outcome requires the same decision file. The original receipt and key determine whether a retry can create work. Multi-tenant expiry cleanup processes tenants in a stable order. Preserve these operating bounds when reviewing any provider connection changes.
+
+Drafts and approvals reserve zero places. The proposed trial begins at first operational activation, for 336 elapsed hours capped by earlier canonical entitlement expiry. An allocation is bound to a specific grant, organisation and business. The simultaneous-organisation ceiling and the accepted shared-desk operating envelope both apply. Allocation updates serialize on the configured release offer. Temporary suspension denies work and retains a still-valid place. Revocation and voluntary withdrawal close the desk immediately. Expiry denies work at the deadline. A private sweep closes and reconciles expired installations under the tenant fence, including before assigning the next place. Keeping records past expiry cannot prevent another eligible applicant taking the place. Safe release leaves appointments, grants, events, receipts and financial history intact. A returning business competes under the current ceiling. Resuming its original trial preserves its original deadline. A terminally revoked grant cannot resume. A replacement grant requires independent Commercial approval. No price, collection instruction or paid grant is created by this policy.
+
+## Decisions for Ian
+
+| Decision | Current direction | Confirmation needed |
+| --- | --- | --- |
+| Offer and admission | Preview before registration. Limit initial participation to approved applicants. VVB would onboard through the ordinary product. | Commercial and Ian approve admission criteria, invitation/application handling, evidence and named review authorities. |
+| Trial and charges | Proposed 14 days from first operational activation. Cancelling before expiry incurs no subscription charge. Continuing past expiry would make the full first month payable, including the first 14 days. | Set price, disclosure, affirmative continuation, billing, renewal, failed-payment, tax and cancellation rules. No automated charge is authorised. |
+| Capacity | Suspension retains a valid place. Expiry, terminal revocation and withdrawal release it after safe closure. Returning organisations compete for capacity. | Commercial approves the lifecycle. Infrastructure and Ian set the numerical ceiling from verified R0 headroom. |
+| Feedback and expansion | Obtain at least two weeks of actual VVB operational feedback before considering general registration. | Ian separately decides public business registration after reviewing reliability, capacity, feedback and commercial readiness. Public appointment booking has its own approval. |
+| Data and service | Business controls staff access and the customer information entered. | Name the support/escalation contacts, privacy roles, retention, export, historical-access process, closure contact and service commitments. |
+| Account and Performance | Keep the 300-second policy. Performance has supplied engineering references. | Account signs the reception session policy. Performance signs an exact release pin. [Account decision request](https://github.com/venipublishing-main/venipublishing-website/pull/45#issuecomment-7608065278) |
+| Recovery and final authority | Reuse the accepted restoration evidence. Database RPO 4 hours, RTO 8 hours. Durable asset RPO/RTO 24 hours. | Ian names the database custodian, deputy, Worker-secret custodian, rollback lead and return-to-operation approver. Record backup cadence and custody attestation. [Recovery evidence](../m6-24/transition-and-recovery.md) |
+
+## Restricted hosted proposal
+
+**Hosted decision B.** Obtain Website release and forward-repair SHAs, the Performance release pin, Account session approval, approved Commercial terms and officer appointments, an independently validated human walkthrough, protected R0 provider capacity and ingress, recovery custody, and Ian’s execution authorisation. Provider sandbox progress stays on the paid Commercial track. A separately approved no-charge pilot can be considered independently.
+
+Use the existing 120-minute window, one protected shared deployment and two fresh synthetic businesses run sequentially. Start closed. Verify Account and sibling-product probes, test a withdrawn officer, and obtain independent verification, review and consumption through the approved private officer interface. Each owner configures its practice, opens reception and settles an interrupted operation by its original key. Exercise safe closure and continue the second desk. Reconcile both desks, recheck siblings, and finish default-closed. Public appointment intake stays suspended.
+
+The combined budget is 20 bookings, 50 transitions, 70 receipts, 40 searches/reviews, six contact edits, six manager edits, 1,500 Worker requests, 12,000 upstream calls, 25 MB egress and 5 MB database growth. Count onboarding, officer decisions, retries and recovery in those totals. The established latency, pool, CPU, storage and sibling stop conditions also apply. Shared headroom, Worker entitlement, ingress and spending controls require infrastructure-owner evidence. The proposed window has not been executed. [Governing window and capacity evidence](../m6-28/release-gates.md)

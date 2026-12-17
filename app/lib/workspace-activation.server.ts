@@ -1,6 +1,6 @@
 import { privateHeaders } from "./product-access.server";
 import { tenantIdPattern } from "./workspace-context";
-const commands = new Set(["apply", "activate", "open", "withdraw", "resubmit"]);
+const commands = new Set(["apply", "activate", "open", "withdraw", "return", "resubmit"]);
 const displayErrors = new Set([
   "release_capacity",
   "operating_limits",

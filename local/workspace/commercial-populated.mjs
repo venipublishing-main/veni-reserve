@@ -383,6 +383,17 @@ try {
       (select md5(string_agg(to_jsonb(x)::text,'' order by purchase,position)) from veni_orders.order_line x),
       (select md5(string_agg(to_jsonb(x)::text,'' order by id)) from veni_finance.document x),
       (select md5(string_agg(to_jsonb(x)::text,'' order by document,position)) from veni_finance.document_line x))`);
+    const releaseCandidate=process.argv.includes("--release-candidate");
+    if (releaseCandidate) {
+      db("insert into veni_orders.product values('reserve') on conflict do nothing; insert into veni_orders.capability values('reserve','workspace') on conflict do nothing");
+      const decision=JSON.parse(db("set role veni_entitlement_adapter;select veni_entitlement.decide('reserve','workspace',gen_random_uuid())"));
+      assert.equal(decision.status,"DENIED");
+      uuid(decision.decision);
+    }
+    const preservedAuthority = () => db(`select jsonb_build_array(
+      (select md5(jsonb_agg(to_jsonb(d) order by id)::text) from veni_entitlement.access_decision d),
+      (select md5(jsonb_agg(to_jsonb(o) order by id)::text) from performance.organizations o))`);
+    const authorityBefore=releaseCandidate ? preservedAuthority() : null;
     const baseline = facts();
     const roleMemberships=()=>db("select coalesce(jsonb_agg(to_jsonb(m) order by roleid,member,grantor),'[]') from pg_auth_members m");
     const originalMemberships=activation ? roleMemberships() : null;
@@ -401,7 +412,7 @@ try {
         )
       : null;
     grantChecks?.();
-    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql"] : preflight
+    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql", ...(process.argv.includes("--release-candidate") ? ["20261214034222_reserve_release_boundary.sql"] : [])] : preflight
       ? ["20261211102752_reserve_staff_dispatch.sql"]
       : [
           "20261206031848_reserve_scoped_projection.sql",
@@ -416,6 +427,7 @@ try {
         file,
       );
       assert.equal(facts(), baseline);
+      if(releaseCandidate) assert.equal(preservedAuthority(),authorityBefore,"Preserve existing immutable decisions and Performance organisations");
       if(activation)assert.equal(roleMemberships(),originalMemberships,"Preserve cluster role membership and grantors");
     }
     verify();

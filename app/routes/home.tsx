@@ -16,7 +16,7 @@ export default function Home() {
     <section aria-labelledby="product-entry-title" className="space-y-3"><h2 id="product-entry-title" className="text-2xl font-semibold">Business and booking entry</h2>
       <p>In the disposable preview, an owner can use Veni Account to request a synthetic pilot. An independent verifier checks the organisation mandate. Commercial reviews and issues workspace access. The preview accepts fictional business and customer details.</p>
       <p>Staff-only scheduling supports one location, up to five practitioners and two reception employees. Reception can register customers and book a named practitioner. Public booking and paid plans await separate approval.</p>
-      <p>Check pilot status or withdraw in the business overview. The business manages employee access and the customer details it records. Support arrangements, retention and commercial terms await owner approval.</p>
+      <p>Check access, the trial deadline or withdrawal in Business overview. The business manages its employees and the customer details it enters. This preview uses synthetic data. Support contacts, privacy terms, retention and the historical-record export process await approval.</p>
       <div className="flex flex-wrap gap-4"><Link className={linkClass} to="/app">Open my private workspace</Link><Link className={linkClass} to="/app/onboarding">Business setup</Link><Link className={linkClass} to="/book/unpublished">Public booking entry — not launched</Link></div>
     </section>
     <p>Already exploring? You can choose Create my business at any time. Fictional Playground people, bookings and logos are never imported automatically.</p>

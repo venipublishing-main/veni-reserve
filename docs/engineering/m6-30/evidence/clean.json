@@ -1,0 +1,361 @@
+{
+  "decision": "VR-M629-SYNTH-001",
+  "pilot": "1cf87ec1-a673-4391-b3c9-0504b7be6907",
+  "book": "9363aedd-fc9f-4a48-934c-8e4499784240",
+  "supplier": "fe4b3085-1a95-417f-973c-29c6ea150cd1",
+  "platform": [
+    "Register one local OAuth client",
+    "Approve the client",
+    "Create synthetic supplier",
+    "Open synthetic finance book",
+    "Register one shared gateway verifier",
+    "Register Reserve workspace capability",
+    "Approve finite synthetic policy",
+    "Configure two platform places",
+    "Register synthetic verify Account",
+    "Provision individual verify login",
+    "Appoint verify duty",
+    "Register synthetic review Account",
+    "Provision individual review login",
+    "Appoint review duty",
+    "Register synthetic consume Account",
+    "Provision individual consume login",
+    "Appoint consume duty",
+    "Grant book review, management and consumption to separate principals"
+  ],
+  "officers": {
+    "verify": "8db07210-3fd7-4bb5-8264-b2490f665e49",
+    "review": "722a5891-a574-4c2a-9d08-6d79a091d857",
+    "consume": "c235e82f-5a58-4a90-8acf-bfe5cafe8859"
+  },
+  "attestations": [
+    {
+      "reference": "2940d1bc-8683-4eb8-87e9-4904c2a545a3",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "8db07210-3fd7-4bb5-8264-b2490f665e49",
+      "duty": "verify",
+      "action": "reject",
+      "application": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic Meridian Optics",
+      "payer": null
+    },
+    {
+      "reference": "819c78d8-bbe1-4541-91c6-6958535954eb",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "8db07210-3fd7-4bb5-8264-b2490f665e49",
+      "duty": "verify",
+      "action": "verify",
+      "application": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic Meridian Optics",
+      "payer": null
+    },
+    {
+      "reference": "b9993f3c-8fb6-4c75-bd98-52abbd0146b6",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "722a5891-a574-4c2a-9d08-6d79a091d857",
+      "duty": "review",
+      "action": "approve",
+      "application": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic Meridian Optics",
+      "payer": null
+    },
+    {
+      "reference": "3349eaf2-5f9d-4dea-87ac-f99a201a0384",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "c235e82f-5a58-4a90-8acf-bfe5cafe8859",
+      "duty": "consume",
+      "action": "consume",
+      "application": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic Meridian Optics",
+      "payer": null
+    },
+    {
+      "reference": "82750674-a695-4629-ae21-af77052d4bc3",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "8db07210-3fd7-4bb5-8264-b2490f665e49",
+      "duty": "verify",
+      "action": "verify",
+      "application": "98f36369-6522-469f-85fe-a9fe28fd6770",
+      "applicant": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "organisation": "Synthetic Fern Music School",
+      "payer": null
+    },
+    {
+      "reference": "a99fefcf-2102-4b76-a4ef-14fef02d399d",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "722a5891-a574-4c2a-9d08-6d79a091d857",
+      "duty": "review",
+      "action": "approve",
+      "application": "98f36369-6522-469f-85fe-a9fe28fd6770",
+      "applicant": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "organisation": "Synthetic Fern Music School",
+      "payer": null
+    },
+    {
+      "reference": "2fd95ebf-5142-4848-93ed-8087b28c6948",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "c235e82f-5a58-4a90-8acf-bfe5cafe8859",
+      "duty": "consume",
+      "action": "consume",
+      "application": "98f36369-6522-469f-85fe-a9fe28fd6770",
+      "applicant": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "organisation": "Synthetic Fern Music School",
+      "payer": null
+    },
+    {
+      "reference": "40b02f8a-c647-4912-9db4-52383b370949",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "722a5891-a574-4c2a-9d08-6d79a091d857",
+      "duty": "review",
+      "action": "resume",
+      "application": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic Meridian Optics",
+      "payer": null
+    },
+    {
+      "reference": "74ec78ab-53e0-4b75-a7fe-5c2803021a9e",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "722a5891-a574-4c2a-9d08-6d79a091d857",
+      "duty": "review",
+      "action": "revoke",
+      "application": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic Meridian Optics",
+      "payer": null
+    },
+    {
+      "reference": "32ed43ee-1069-40ab-a05f-ac7ec8c5465a",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "8db07210-3fd7-4bb5-8264-b2490f665e49",
+      "duty": "verify",
+      "action": "verify",
+      "application": "375ef9d3-a11d-4940-8a1b-19c3763de4ed",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic second business",
+      "payer": "77aa6dcd-f0c6-4847-8aab-7969bd3fd662"
+    },
+    {
+      "reference": "aca9a9ae-2005-446d-b0a5-4d43c88337c0",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "722a5891-a574-4c2a-9d08-6d79a091d857",
+      "duty": "review",
+      "action": "decline",
+      "application": "375ef9d3-a11d-4940-8a1b-19c3763de4ed",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic second business",
+      "payer": "77aa6dcd-f0c6-4847-8aab-7969bd3fd662"
+    },
+    {
+      "reference": "8202cc1f-5bae-4289-8e92-5d38a28d232f",
+      "decision": "VR-M629-SYNTH-001",
+      "officer": "8db07210-3fd7-4bb5-8264-b2490f665e49",
+      "duty": "verify",
+      "action": "verify",
+      "application": "375ef9d3-a11d-4940-8a1b-19c3763de4ed",
+      "applicant": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "organisation": "Synthetic second business",
+      "payer": "77aa6dcd-f0c6-4847-8aab-7969bd3fd662"
+    }
+  ],
+  "events": [
+    {
+      "key": "0d3f35cd-f56d-402d-a32d-3fbd3bc25224",
+      "actor": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "proof": "e91162899267f99679bd025663a1954d",
+      "action": "apply",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "2940d1bc-8683-4eb8-87e9-4904c2a545a3",
+      "actor": "m629_verify",
+      "proof": "048897bf97116bcf21307ba8ba6487a14889ce88e29e37dbc815a127cc9a7553",
+      "action": "reject",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "5f7b9c68-a2ac-4482-9dc8-a896fd382ff8",
+      "actor": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "proof": "d661213ea838ae28e8b47fb09dadc11f",
+      "action": "resubmit",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "819c78d8-bbe1-4541-91c6-6958535954eb",
+      "actor": "m629_verify",
+      "proof": "57875aba33155088ac79a6ef7c6e0c63e4919ffb25bee48ebeab5fc335f869cb",
+      "action": "verify",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "b9993f3c-8fb6-4c75-bd98-52abbd0146b6",
+      "actor": "m629_review",
+      "proof": "5c6de0188047ee6ad1db0eef9f3bb1d4bbd5d76d7ea3b074f28eec29b311f18b",
+      "action": "approve",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "3349eaf2-5f9d-4dea-87ac-f99a201a0384",
+      "actor": "m629_consume",
+      "proof": "dd670a2b1f348c69c8a3d19cea0169e082550bc7fb2368893f0bcff6467d9c00",
+      "action": "consume",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "2fc40500-b534-40fd-984d-763802d7eb18",
+      "actor": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "proof": "d661213ea838ae28e8b47fb09dadc11f",
+      "action": "activate",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "55a0c437-ca6d-4042-9a0d-259e09c971ee",
+      "actor": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "proof": "f2267b21214e4e725888d23dc100b0ad",
+      "action": "open",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "3ab5bea8-6443-43cf-a423-d0527d884337",
+      "actor": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "proof": "1102ca4fe9cd35ac7b5f3aa4296ebbfd",
+      "action": "apply",
+      "business": "98f36369-6522-469f-85fe-a9fe28fd6770"
+    },
+    {
+      "key": "fb8ddd37-efbc-42b5-9ba0-da364278203e",
+      "actor": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "proof": "d661213ea838ae28e8b47fb09dadc11f",
+      "action": "withdraw",
+      "business": "98f36369-6522-469f-85fe-a9fe28fd6770"
+    },
+    {
+      "key": "2a5822a1-8f20-4b62-b6b6-2395e5f62a31",
+      "actor": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "proof": "d661213ea838ae28e8b47fb09dadc11f",
+      "action": "resubmit",
+      "business": "98f36369-6522-469f-85fe-a9fe28fd6770"
+    },
+    {
+      "key": "82750674-a695-4629-ae21-af77052d4bc3",
+      "actor": "m629_verify",
+      "proof": "7a4c420ec8a956ea341f0c20e71606119abb75eb8e740182dfc1485402fb3822",
+      "action": "verify",
+      "business": "98f36369-6522-469f-85fe-a9fe28fd6770"
+    },
+    {
+      "key": "a99fefcf-2102-4b76-a4ef-14fef02d399d",
+      "actor": "m629_review",
+      "proof": "f3bf6d096cbeb98cbbfc3c60288e31330fa4590fefc83d7f9d7a9cb88294db77",
+      "action": "approve",
+      "business": "98f36369-6522-469f-85fe-a9fe28fd6770"
+    },
+    {
+      "key": "2fd95ebf-5142-4848-93ed-8087b28c6948",
+      "actor": "m629_consume",
+      "proof": "8e5b16809c87497e28e2a6db9518ca97fc7517ef122dbd195e2f1b1bce0ad9b5",
+      "action": "consume",
+      "business": "98f36369-6522-469f-85fe-a9fe28fd6770"
+    },
+    {
+      "key": "9b0ad903-9121-4727-bc44-83880a3373b0",
+      "actor": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "proof": "d661213ea838ae28e8b47fb09dadc11f",
+      "action": "activate",
+      "business": "98f36369-6522-469f-85fe-a9fe28fd6770"
+    },
+    {
+      "key": "66366f02-3502-4227-8739-6df428789f22",
+      "actor": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "proof": "607b78cc70e86230255a96dffb25a66e",
+      "action": "open",
+      "business": "98f36369-6522-469f-85fe-a9fe28fd6770"
+    },
+    {
+      "key": "c1e85f8c-dbfd-4ad3-aa0a-a9edf306ce59",
+      "actor": "m629_review",
+      "proof": "8a6b226e4e412ac1c1aa160eca1224c8c5750ae3330787ef44146ae7e772dff8",
+      "action": "suspend",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "40b02f8a-c647-4912-9db4-52383b370949",
+      "actor": "m629_review",
+      "proof": "655e9e4d5a8357b7cb9f7154a52f1a8a4c5a7868db71c7d0f2ecda1270e3d591",
+      "action": "resume",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "74ec78ab-53e0-4b75-a7fe-5c2803021a9e",
+      "actor": "m629_review",
+      "proof": "0c730b5dabcde5e50cda17eff8636e846daa36ee915300df45eff8c80b729de8",
+      "action": "revoke",
+      "business": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2"
+    },
+    {
+      "key": "ee1df96e-b8eb-49a1-935f-f1ff75fbbe50",
+      "actor": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "proof": "886a94c6a75c1f8a01c844de6c0ad7b0",
+      "action": "apply",
+      "business": "375ef9d3-a11d-4940-8a1b-19c3763de4ed"
+    },
+    {
+      "key": "32ed43ee-1069-40ab-a05f-ac7ec8c5465a",
+      "actor": "m629_verify",
+      "proof": "ce057026900f2e0d7126b62249066646fd1412073f62ec2fa9e3b7f08851f91b",
+      "action": "verify",
+      "business": "375ef9d3-a11d-4940-8a1b-19c3763de4ed"
+    },
+    {
+      "key": "aca9a9ae-2005-446d-b0a5-4d43c88337c0",
+      "actor": "m629_review",
+      "proof": "96537e96d8ed3fc34f8934dd7398aea66a0eb7f9e9ecbbaac36b2ac07448ecb9",
+      "action": "decline",
+      "business": "375ef9d3-a11d-4940-8a1b-19c3763de4ed"
+    },
+    {
+      "key": "bb9f7231-2c18-49f7-b4db-de2cab190059",
+      "actor": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "proof": "d661213ea838ae28e8b47fb09dadc11f",
+      "action": "resubmit",
+      "business": "375ef9d3-a11d-4940-8a1b-19c3763de4ed"
+    },
+    {
+      "key": "8202cc1f-5bae-4289-8e92-5d38a28d232f",
+      "actor": "m629_verify",
+      "proof": "f765d43f7044cb3fd542f54fe085b18e8481cfa0ba1b5245b051a803e3197b0a",
+      "action": "verify",
+      "business": "375ef9d3-a11d-4940-8a1b-19c3763de4ed"
+    },
+    {
+      "key": "11036714-87d1-4f34-ba5a-1e63a8ba7eea",
+      "actor": "8db07210-3fd7-4bb5-8264-b2490f665e49",
+      "proof": "f0328356dea123fb975e91c9d8b554e5",
+      "action": "apply",
+      "business": "edfddb51-aa7c-4869-acf6-ffac7e14acee"
+    }
+  ],
+  "measured": [
+    {
+      "tenant": "53430752-533a-4ed6-a2b2-0ef9a1c04ff2",
+      "owner": "ee72b4db-9aca-462c-98b9-132087c7ab19",
+      "technicalProvisioning": 0,
+      "receipt": "9a522482-b5cb-4fae-b784-a7269ee9d22e"
+    },
+    {
+      "tenant": "98f36369-6522-469f-85fe-a9fe28fd6770",
+      "owner": "6926b7ef-6d52-4b83-8d25-a4dda53322bf",
+      "technicalProvisioning": 0,
+      "receipt": "a61af7ed-794a-4cc0-ac8d-b91e5d051c80"
+    }
+  ],
+  "instrumentation": [
+    "Read-only database assertions",
+    "Hold and release the Commercial book mutex",
+    "Observe a writer waiting on uncommitted suspension"
+  ]
+}

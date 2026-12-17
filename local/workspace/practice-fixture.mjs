@@ -45,15 +45,19 @@ export async function configurePractice(roster = 2, options = {}) {
   const target = await bootstrap(owner),
     other = await bootstrap(foreign);
   const manage = (n, args) => call(owner, n, { target, ...args });
-  await manage("save_tenant_business_settings", {
-    expected_revision: 0,
+  const settings = {
     display_name: options.name ?? "Daylight Optometry",
     timezone: "Africa/Johannesburg",
     default_locale: "en-ZA",
     default_currency: "ZAR",
     staff_member_singular: "Practitioner",
     staff_member_plural: "Practitioners",
-  });
+  };
+  if (options.inspectUtc) {
+    await manage("save_tenant_business_settings", { ...settings, timezone: "UTC", expected_revision: 0 });
+    await options.inspectUtc(owner, target);
+  }
+  await manage("save_tenant_business_settings", { ...settings, expected_revision: options.inspectUtc ? 1 : 0 });
   const team = (action, extra = {}) => ({
     target,
     action,
@@ -293,6 +297,7 @@ export async function configurePractice(roster = 2, options = {}) {
   });
   await manage("establish_staff_link", { ...pair, creation_key });
   const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  if(options.openReception) await options.openReception({owner,target,first,second,directory});
   const projection = await manage("read_service_day", {
     service,
     practitioner,
@@ -301,7 +306,6 @@ export async function configurePractice(roster = 2, options = {}) {
     mode: "NAMED",
   });
   assert.equal(projection.eligible, false);
-  if(options.openReception) await options.openReception({owner,target,first,second,directory});
   const choices = await call(first, "creation_choices", {
     target,
     service: null,

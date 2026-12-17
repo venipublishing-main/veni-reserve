@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import console from "node:console";
 import process from "node:process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { URL } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -11,6 +11,7 @@ import {
   authorize,
   localProvider,
   newUser,
+  observeFixtureSql,
   ok,
   registerClient,
   request,
@@ -20,12 +21,47 @@ import {
   uuid,
 } from "../../practitioner-schedules/fixture.mjs";
 import { configurePractice } from "../practice-fixture.mjs";
+import { officerOperation } from "../../../operations/commercial/officer.mjs";
 import { connectLocal, review } from "./authority.mjs";
 
+const releaseCandidate = process.argv.includes("--release-candidate");
+const human = process.argv.includes("--human-walkthrough");
+assert.ok(!human || releaseCandidate);
 assert.equal(
   sql("select count(*) from supabase_migrations.schema_migrations"),
-  "69",
+  releaseCandidate ? "70" : "69",
 );
+if (releaseCandidate) {
+  const inventory = JSON.parse(
+    readFileSync("docs/engineering/m6-30/rpc-inventory.json", "utf8"),
+  );
+  const reviewed = new Set(Object.values(inventory).flat());
+  const exposed = JSON.parse(
+    sql(
+      "select json_agg(distinct p.proname) from pg_proc p where p.pronamespace='public'::regnamespace and left(p.proname,8)='reserve_' and has_function_privilege('authenticated',p.oid,'execute')",
+    ),
+  );
+  assert.deepEqual(
+    exposed.filter((name) => !reviewed.has(name.slice(8))),
+    [],
+    "Every exposed Reserve RPC requires a reviewed release classification",
+  );
+  for (const name of Object.values(inventory)[0]) {
+    assert.equal(
+      sql(
+        "select bool_and(prosrc ~ 'reserve_internal[.](operational_workspace|release_operational_write)') from pg_proc where pronamespace='public'::regnamespace and proname='reserve_" +
+          name +
+          "'",
+      ),
+      "t",
+    );
+  }
+  console.log(
+    "PASS release inventory",
+    exposed.length,
+    "authenticated Reserve RPC names",
+  );
+}
 const proof = (v) => createHash("sha256").update(v).digest("hex");
 const client = await registerClient();
 approveClient(client);
@@ -49,7 +85,22 @@ sql(
 );
 // Only the platform bootstrap uses the local cluster custodian. Its credential
 // is never passed to an applicant, reviewer, consumer or Worker.
-function platform(statement) {
+const privilegedActions = [];
+let measuring = false;
+function observeSql(statement) {
+  if (!measuring) return;
+  const read = /^select (count\(\*\)|status) from [a-z_]+\.[a-z_]+[^;]*$/i.test(
+    statement.trim(),
+  );
+  privilegedActions.push({
+    kind: read ? "inspection" : "technical",
+    digest: proof(statement),
+  });
+}
+function platform(statement, deniedProbe = false) {
+  if (measuring && deniedProbe)
+    privilegedActions.push({ kind: "denied probe", digest: proof(statement) });
+  else observeSql(statement);
   const project = localProvider.origin.endsWith(":62921")
     ? "reserve_m629_local"
     : "reserve_m32_local";
@@ -72,7 +123,11 @@ function platform(statement) {
   ).trim();
 }
 const measureExpiry = process.argv.includes("--expiry");
-const window = measureExpiry ? "5 minutes" : "1 hour";
+const window = measureExpiry
+  ? "5 minutes"
+  : releaseCandidate
+    ? "40 days"
+    : "1 hour";
 const policy = uuid(
   platform(
     "insert into veni_entitlement.policy(book,product,capability,version,basis,validity,proof,rule) values('" +
@@ -89,6 +144,12 @@ sql(
     policy +
     "',2)",
 );
+if (releaseCandidate)
+  platform(
+    "insert into reserve_internal.workspace_trial_offer(policy,decision) values('" +
+      policy +
+      "','VR-M630-OFFER-001')",
+  );
 const roles = {
   verify: "veni_mandate_verifier",
   review: "veni_entitlement_reviewer",
@@ -99,8 +160,16 @@ const connections = {},
   attestations = [];
 for (const [duty, group] of Object.entries(roles)) {
   const person = await newUser(),
-    password = randomBytes(32).toString("hex"),
+    password = human
+      ? process.env["M630_SYNTH_" + duty.toUpperCase() + "_PASSWORD"]
+      : randomBytes(32).toString("hex"),
     principal = "m629_" + duty;
+  assert.match(password ?? "", /^[0-9a-f]{64}$/);
+  assert.ok(
+    !Object.values(connections).some(
+      (dsn) => new URL(dsn).password === password,
+    ),
+  );
   appointed[duty] = person;
   sql(
     "create role " +
@@ -111,6 +180,12 @@ for (const [duty, group] of Object.entries(roles)) {
       group +
       " to " +
       principal +
+      (releaseCandidate
+        ? " with inherit false, set false; grant usage on schema reserve_internal to " +
+          principal +
+          "; grant execute on function reserve_internal.workspace_review_queue(),reserve_internal.workspace_review(uuid,text,uuid,text) to " +
+          principal
+        : "") +
       ";insert into reserve_internal.workspace_reviewers values('" +
       principal +
       "','" +
@@ -144,6 +219,60 @@ for (const [duty, group] of Object.entries(roles)) {
     (Number(new URL(localProvider.origin).port) + 1) +
     "/postgres";
 }
+const sessions = releaseCandidate
+  ? await (
+      await import("./officer-tls.mjs")
+    ).namedOfficers(localProvider.origin, connections)
+  : null;
+let canonicalLifecycle;
+const canonicalCases = {};
+if (releaseCandidate) {
+  const secret = randomBytes(32).toString("hex");
+  platform(
+    "create role m630_lifecycle login password '" +
+      secret +
+      "'; grant veni_entitlement_reviewer to m630_lifecycle; insert into veni_entitlement.authority values('" +
+      book +
+      "','m630_lifecycle','manage')",
+  );
+  // Independent Commercial principals let the qualification create a real
+  // overlapping grant outside Reserve's review path.
+  for (const duty of ["review", "consume"]) {
+    const principal = "m630_canonical_" + duty;
+    const password = randomBytes(32).toString("hex");
+    platform(
+      "create role " +
+        principal +
+        " login password '" +
+        password +
+        "'; grant " +
+        roles[duty] +
+        " to " +
+        principal +
+        "; insert into veni_entitlement.authority values('" +
+        book +
+        "','" +
+        principal +
+        "','" +
+        duty +
+        "')",
+    );
+    canonicalCases[duty] =
+      "postgresql://" +
+      principal +
+      ":" +
+      password +
+      "@127.0.0.1:" +
+      (Number(new URL(localProvider.origin).port) + 1) +
+      "/postgres";
+  }
+  canonicalLifecycle =
+    "postgresql://m630_lifecycle:" +
+    secret +
+    "@127.0.0.1:" +
+    (Number(new URL(localProvider.origin).port) + 1) +
+    "/postgres";
+}
 console.log(
   "Platform bootstrap complete before customer signup: one gateway, client, supplier, book, finite pilot policy, two places and three independent officers.",
 );
@@ -169,9 +298,11 @@ const setup = (u, t, action, fields2 = {}) =>
       });
 async function officer(duty, action, target) {
   const key = randomUUID();
-  const queued = (await review(connections[duty], "list")).find(
-    (item) => item.application === target,
-  );
+  const queued = (
+    sessions
+      ? await officerOperation(sessions[duty])
+      : await review(connections[duty], "list")
+  ).find((item) => item.application === target);
   assert.ok(queued, "Independent officer can identify the submitted business");
   const attestation = {
     reference: key,
@@ -186,58 +317,210 @@ async function officer(duty, action, target) {
   };
   assert.notEqual(attestation.officer, attestation.applicant);
   attestations.push(attestation);
+  const negative = sessions && ["reject", "decline"].includes(action);
+  if (negative)
+    Object.assign(attestation, {
+      reason: "Synthetic adverse decision",
+      sourceDigest: proof("case file"),
+    });
   const evidence = proof(JSON.stringify(attestation));
-  const receipt = await review(
-    connections[duty],
-    action,
-    target,
-    key,
-    evidence,
-  );
-  assert.equal(
-    await review(connections[duty], action, target, key, evidence),
-    receipt,
-  );
-  await assert.rejects(
-    review(connections[duty], action, target, key, proof("different")),
-  );
+  const decide = (digest) =>
+    sessions
+      ? officerOperation(sessions[duty], {
+          application: target,
+          action,
+          reference: key,
+          digest,
+        })
+      : review(connections[duty], action, target, key, digest);
+  if (negative) {
+    // Lose the committed reply, then reconnect through the actual CLI with
+    // the original decision bytes. A changed proof must still conflict.
+    await decide(evidence);
+    const { recoverConsole } = await import("./officer-tls.mjs");
+    await recoverConsole(connections[duty], attestation);
+  }
+  const receipt = await decide(evidence);
+  if (sessions) uuid(receipt);
+  if (negative) assert.equal(receipt, key);
+  assert.equal(await decide(evidence), receipt);
+  await assert.rejects(decide(proof("different")));
   return receipt;
 }
-const journeyBrowser = process.argv.includes("--browser")
-  ? await (await import("./browser.mjs")).startJourneyBrowser(client, gateway)
-  : null;
-try {
+const journeyBrowser =
+  human || process.argv.includes("--browser")
+    ? await (
+        await import("./browser.mjs")
+      ).startJourneyBrowser(client, gateway, human)
+    : null;
+async function checkReturn(target) {
+  for (const [duty, action] of [
+    ["verify", "verify"],
+    ["review", "approve"],
+    ["consume", "consume"],
+  ]) {
+    const queue = await officerOperation(sessions[duty]);
+    assert.ok(
+      !queue.some((r) => r.application === target),
+      "Return must not enter an approval queue",
+    );
+    await assert.rejects(
+      officerOperation(sessions[duty], {
+        application: target,
+        action,
+        reference: randomUUID(),
+        digest: proof("return is not review"),
+      }),
+      { code: "42501" },
+    );
+  }
+}
+async function lifecycleChange(grant, action, revision) {
+  const authority = await connectLocal({
+    connectionString: canonicalLifecycle,
+  });
+  try {
+    const { rows } = await authority.query(
+      "select veni_entitlement.change_state($1,$2,$3,$4,$5,$6,$7) revision",
+      [
+        book,
+        grant,
+        revision,
+        action,
+        randomUUID(),
+        "Synthetic withdrawal lifecycle",
+        proof(action),
+      ],
+    );
+    assert.equal(rows[0].revision, revision + 1);
+  } finally {
+    await authority.end();
+  }
+}
+async function qualify() {
   const practices = [];
   for (const [i, name] of [
     "Synthetic Meridian Optics",
     "Synthetic Fern Music School",
   ].entries()) {
+    const start = privilegedActions.length;
+    measuring = true;
+    observeFixtureSql(observeSql);
     const ui = await journeyBrowser?.signup();
+    let originalDeadline;
+    const compareZones = ui && releaseCandidate && i === 0;
     let worker;
     const practice = await configurePractice(2, {
       client,
       name,
       owner: ui?.owner,
       createOwnerDraft: ui?.createOwnerDraft,
+      inspectUtc: compareZones
+        ? async (owner, target) => {
+            const status = await ok(await setup(owner, target, "status"));
+            assert.equal(status.business_timezone, "UTC");
+            assert.equal(status.trial_expires_at, originalDeadline);
+            await journeyBrowser.checkDeadline(
+              ui.page,
+              originalDeadline,
+              "UTC",
+              "UTC",
+            );
+          }
+        : undefined,
       services: i
         ? ["Piano lesson", "Theory tutorial"]
         : ["Sight assessment", "Lens fitting"],
       async activateOwner(owner, target) {
         const initial = await ok(await setup(owner, target, "status"));
         assert.equal(initial.phase, "draft");
+        if (releaseCandidate) {
+          assert.equal(
+            sql(
+              "select count(*) from reserve_internal.workspace_places where tenant='" +
+                uuid(target) +
+                "'",
+            ),
+            "0",
+          );
+          assert.equal(
+            (
+              await rpc(owner.access, "creation_choices", {
+                target,
+                service: null,
+                location: null,
+                after_id: null,
+              })
+            ).status,
+            403,
+          );
+          const legacy = await rpc(
+            owner.access,
+            "activate_business_onboarding",
+            { target, review_key: "unconfirmed" },
+          );
+          const legacyResult = await legacy.json();
+          assert.ok(!legacy.ok || legacyResult?.status !== "ACTIVE");
+          assert.throws(() =>
+            platform(
+              "begin; update reserve.tenants set status='ACTIVE' where id='" +
+                uuid(target) +
+                "';commit",
+              true,
+            ),
+          );
+          assert.throws(
+            () =>
+              platform(
+                "select reserve_internal.guest_issue('" +
+                  uuid(target) +
+                  "',repeat('a',64),'new@example.invalid','INSTANT')",
+                true,
+              ),
+            /public_booking_unavailable/,
+          );
+          assert.equal(
+            sql(
+              "select count(*) from reserve_internal.guest_challenges where tenant_id='" +
+                uuid(target) +
+                "'",
+            ),
+            "0",
+          );
+          assert.equal(
+            sql(
+              "select status from reserve.tenants where id='" +
+                uuid(target) +
+                "'",
+            ),
+            "SETUP",
+          );
+        }
         assert.deepEqual(initial.accounts, []);
         if (ui) {
           await ui.page.getByLabel("Organisation name").fill(name);
-          if(!i)await ui.page.route("**/api/workspace/tenants/"+target+"/setup",async route=>{
-            const persisted=await route.fetch();assert.ok(persisted.ok());
-            await route.abort("failed");
-          },{times:1});
+          if (!i)
+            await ui.page.route(
+              "**/api/workspace/tenants/" + target + "/setup",
+              async (route) => {
+                const persisted = await route.fetch();
+                assert.ok(persisted.ok());
+                await route.abort("failed");
+              },
+              { times: 1 },
+            );
           await ui.page
             .getByRole("button", { name: "Request organisation verification" })
             .click();
-          if(!i){
-            await ui.page.getByText("Check the saved status before retrying.",{exact:true}).waitFor();
-            await ui.page.getByRole("button",{name:"Refresh setup status"}).click();
+          if (!i) {
+            await ui.page
+              .getByText("Check the saved status before retrying.", {
+                exact: true,
+              })
+              .waitFor();
+            await ui.page
+              .getByRole("button", { name: "Refresh setup status" })
+              .click();
           }
           await ui.page
             .getByText(/awaiting independent verification/)
@@ -310,7 +593,54 @@ try {
           (await ok(await setup(owner, target, "status"))).phase,
           "consumption",
         );
-        await officer("consume", "consume", target);
+        const grant = await officer("consume", "consume", target);
+        if (releaseCandidate) {
+          const status = async () => ok(await setup(owner, target, "status"));
+          assert.equal((await status()).phase, "eligible");
+          if (ui) {
+            await ui.page
+              .getByRole("button", { name: "Refresh setup status" })
+              .click();
+            await ui.page
+              .getByRole("button", { name: "Activate private workspace" })
+              .waitFor();
+            await ui.page
+              .getByRole("button", {
+                name: "Withdraw application and close reception",
+              })
+              .click();
+            await ui.page
+              .getByRole("button", { name: "Resume approved setup" })
+              .waitFor();
+          } else await ok(await setup(owner, target, "withdraw"));
+          assert.equal((await status()).phase, "paused_setup");
+          if (i) {
+            await lifecycleChange(grant, "suspend", 0);
+            assert.equal((await status()).phase, "suspended");
+            assert.equal((await setup(owner, target, "return")).ok, false);
+            await lifecycleChange(grant, "resume", 1);
+            assert.equal((await status()).phase, "paused_setup");
+          }
+          assert.equal((await setup(owner, target, "resubmit")).ok, false);
+          if (ui) {
+            await ui.page
+              .getByRole("button", { name: "Resume approved setup" })
+              .click();
+            await ui.page
+              .getByRole("button", { name: "Activate private workspace" })
+              .waitFor();
+          } else await ok(await setup(owner, target, "return"));
+          assert.equal((await status()).trial_expires_at, null);
+          assert.equal(
+            sql(
+              "select count(*) from reserve_internal.workspace_places where tenant='" +
+                uuid(target) +
+                "'",
+            ),
+            "0",
+          );
+          await checkReturn(target);
+        }
         assert.equal(
           (await ok(await setup(owner, target, "status"))).phase,
           "eligible",
@@ -324,11 +654,17 @@ try {
             .click();
           await ui.page.getByLabel("First reception employee").waitFor();
         }
-        assert.equal(
-          (await ok(await setup(owner, target, ui ? "status" : "activate")))
-            .phase,
-          "configuration",
+        const activated = await ok(
+          await setup(owner, target, ui ? "status" : "activate"),
         );
+        assert.equal(activated.phase, "configuration");
+        if (releaseCandidate) {
+          originalDeadline = activated.trial_expires_at;
+          assert.ok(Date.parse(originalDeadline) > Date.now());
+          console.log(
+            "PASS withdrawal after consumption, return without a place or clock, first activation.",
+          );
+        }
       },
       registerCustomer: ui
         ? async (profile, request_key) => {
@@ -354,7 +690,44 @@ try {
           }
         : undefined,
       async openReception({ owner, target, first }) {
+        if (releaseCandidate) {
+          assert.equal(
+            sql(
+              "select count(*) from reserve_internal.desk_installations where tenant='" +
+                uuid(target) +
+                "'",
+            ),
+            "0",
+          );
+          assert.equal(
+            (
+              await rpc(owner.access, "creation_choices", {
+                target,
+                service: null,
+                location: null,
+                after_id: null,
+              })
+            ).status,
+            403,
+          );
+        }
         const { seats } = await ok(await setup(owner, target, "status"));
+        if (compareZones) {
+          const rendered = [];
+          for (const zone of ["Africa/Johannesburg", "UTC", "America/New_York"])
+            rendered.push(
+              await journeyBrowser.checkDeadline(
+                ui.page,
+                originalDeadline,
+                "Africa/Johannesburg",
+                zone,
+              ),
+            );
+          assert.equal(new Set(rendered).size, 1);
+          console.log(
+            "PASS same stored cancellation deadline rendered in UTC and Johannesburg settings across three browser zones.",
+          );
+        }
         assert.equal(seats.length, 2);
         if (ui) {
           await ui.page
@@ -372,8 +745,14 @@ try {
           await ui.page
             .getByText("Your staff-only reception is open.")
             .waitFor();
-          await ui.page.locator(".ws-context").filter({ hasText: "ACTIVE · Africa/Johannesburg" }).waitFor();
-          assert.equal((await ui.page.locator(".ws-business").innerText()).trim(), name);
+          await ui.page
+            .locator(".ws-context")
+            .filter({ hasText: "ACTIVE · Africa/Johannesburg" })
+            .waitFor();
+          assert.equal(
+            (await ui.page.locator(".ws-business").innerText()).trim(),
+            name,
+          );
           worker = await journeyBrowser.operator(first, target);
           await ui.page.screenshot({
             path: ".tmp/m629-reception-" + i + ".png",
@@ -394,10 +773,20 @@ try {
         );
       },
     });
+    practice.originalDeadline = originalDeadline;
+    practice.inspections = privilegedActions.slice(start);
     practice.worker = worker;
     practices.push(practice);
   }
   const [a, b] = practices;
+  if (releaseCandidate) {
+    assert.equal(
+      sql(
+        "select count(*) from reserve_internal.workspace_places where released_at is null and expires_at-activated_at<=interval '336 hours'",
+      ),
+      "2",
+    );
+  }
   assert.equal((await setup(b.owner, a.target, "status")).ok, false);
   async function offer(p, index) {
     const args = { ...p.ids, start_ms: p.day.starts[index] };
@@ -513,6 +902,12 @@ try {
       return { args, result };
     }),
   );
+  measuring = false;
+  observeFixtureSql(undefined);
+  assert.deepEqual(
+    privilegedActions.filter((a) => a.kind === "technical"),
+    [],
+  );
   async function lifecycle(p, command, body) {
     const input = {
       target: p.target,
@@ -610,6 +1005,148 @@ try {
       });
     }),
   );
+  let applicants = [];
+  if (releaseCandidate) {
+    if (!measureExpiry)
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where expires_at-activated_at=interval '336 hours'",
+        ),
+        "2",
+      );
+    applicants = [a, b].map((p) => ({ owner: p.foreign, target: p.other }));
+    for (const [i, p] of applicants.entries()) {
+      await ok(
+        await setup(p.owner, p.target, "apply", {
+          label: "Synthetic capacity applicant " + i,
+        }),
+      );
+      for (const [duty, action] of [
+        ["verify", "verify"],
+        ["review", "approve"],
+        ["consume", "consume"],
+      ])
+        await officer(duty, action, p.target);
+      const denied = await setup(p.owner, p.target, "activate");
+      assert.equal(denied.status, 409);
+      assert.equal((await denied.json()).message, "release_capacity");
+    }
+    assert.equal(
+      sql(
+        "select count(*) from reserve_internal.workspace_places where released_at is null",
+      ),
+      "2",
+    );
+  }
+  if (releaseCandidate) {
+    const [payer, environment] = platform(
+      "select account_id,id from veni_billing.environment where reserve_business='" +
+        uuid(a.target) +
+        "' and active",
+    )
+      .split("|")
+      .map(uuid);
+    const reviewer = await connectLocal({
+      connectionString: canonicalCases.review,
+    });
+    const consumer = await connectLocal({
+      connectionString: canonicalCases.consume,
+    });
+    try {
+      const decision = await reviewer.query(
+        "select veni_entitlement.review($1,$2,$3,$4,$5,$6) id",
+        [
+          book,
+          policy,
+          payer,
+          environment,
+          proof("overlap"),
+          "Synthetic independent overlapping grant",
+        ],
+      );
+      const competing = await consumer.query(
+        "select veni_entitlement.apply_instruction($1,$2) id",
+        [book, decision.rows[0].id],
+      );
+      assert.equal(
+        (await ok(await setup(a.owner, a.target, "status"))).phase,
+        "ineligible",
+      );
+      assert.equal(
+        (
+          await rpc(a.first.access, "creation_choices", {
+            target: a.target,
+            service: null,
+            location: null,
+            after_id: null,
+          })
+        ).ok,
+        false,
+      );
+      await lifecycleChange(competing.rows[0].id, "revoke", 0);
+      assert.equal(
+        (await ok(await setup(a.owner, a.target, "status"))).phase,
+        "open",
+      );
+      console.log(
+        "PASS independent overlapping canonical grant denied operational access until resolved.",
+      );
+    } finally {
+      await Promise.all([reviewer.end(), consumer.end()]);
+    }
+    const firstGrant = uuid(
+      sql(
+        "select grant_id from reserve_internal.workspace_places where tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+    );
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const closed = await ok(await setup(a.owner, a.target, "withdraw"));
+      assert.equal(closed.phase, "closed");
+      assert.equal((await setup(a.owner, a.target, "resubmit")).ok, false);
+      const operation = randomUUID();
+      const back = await ok(
+        await setup(a.owner, a.target, "return", { operation }),
+      );
+      assert.deepEqual(
+        await ok(await setup(a.owner, a.target, "return", { operation })),
+        back,
+      );
+      assert.equal(back.phase, "configuration");
+      assert.equal(back.trial_expires_at, a.originalDeadline);
+      await checkReturn(a.target);
+      const opened = await ok(
+        await setup(a.owner, a.target, "open", {
+          first_seat: back.seats[0].id,
+          second_seat: back.seats[1].id,
+        }),
+      );
+      assert.equal(opened.phase, "open");
+      assert.equal(opened.trial_expires_at, a.originalDeadline);
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_events where action='consume' and tenant_id='" +
+            uuid(a.target) +
+            "'",
+        ),
+        "1",
+      );
+      assert.equal(
+        sql(
+          "select grant_id from reserve_internal.workspace_places where tenant='" +
+            uuid(a.target) +
+            "' and released_at is null and grant_id=reserve_internal.release_grant(tenant)",
+        ),
+        firstGrant,
+      );
+    }
+    const afterReturn = await offer(a, 4);
+    await ok(await commit(a, afterReturn, await permit(a, afterReturn)));
+    console.log(
+      "PASS repeated capacity return, separate approval denied, original deadline, one applicable grant, one allocation and new booking.",
+    );
+  }
   const delayed = await offer(a, 6),
     token = await permit(a, delayed);
   // Observe the real database lock before letting the officer commit. This is
@@ -650,6 +1187,19 @@ try {
       },
     );
     assert.equal((await competing).ok, false);
+    if (releaseCandidate) {
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where released_at is null",
+        ),
+        "2",
+      );
+      assert.equal(
+        (await setup(applicants[0].owner, applicants[0].target, "activate"))
+          .status,
+        409,
+      );
+    }
     // Fault injection: hold the real Commercial book mutex past a dispatch's
     // deadline. Recovery of an existing receipt remains independent of the book.
     await probe.query("begin");
@@ -724,11 +1274,217 @@ try {
   );
   const restored = await offer(a, 9);
   await ok(await commit(a, restored, await permit(a, restored)));
-  await officer("review", "revoke", a.target);
+  if (releaseCandidate) {
+    const probe = await connectLocal({
+      host: "127.0.0.1",
+      port: Number(new URL(localProvider.origin).port) + 1,
+      database: "postgres",
+      user: "postgres",
+      password: "postgres",
+    });
+    try {
+      const { qualificationOrder } = await import("./release-ordering.mjs");
+      const pass = await qualificationOrder({
+        probe,
+        canonical: canonicalLifecycle,
+        book,
+        business: a,
+        offer,
+        permit,
+        commit,
+        ok,
+        rpc,
+        proof,
+        original: originals[0],
+      });
+      console.log("PASS", pass);
+    } finally {
+      await probe.end();
+    }
+  } else await officer("review", "revoke", a.target);
+  if (releaseCandidate)
+    assert.equal(
+      sql(
+        "select reason from reserve_internal.workspace_places where tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+      "revoke",
+    );
   assert.equal(
     (await ok(await setup(a.owner, a.target, "status"))).phase,
     "revoked",
   );
+  if (releaseCandidate) {
+    const results = await Promise.all(
+      applicants.map((p) => setup(p.owner, p.target, "activate")),
+    );
+    assert.equal(results.filter((r) => r.ok).length, 1);
+    const winner = applicants[results.findIndex((r) => r.ok)],
+      waiting = applicants[results.findIndex((r) => !r.ok)];
+    assert.equal(
+      (await setup(waiting.owner, waiting.target, "activate")).status,
+      409,
+    );
+    await ok(await setup(winner.owner, winner.target, "withdraw"));
+    assert.equal(
+      sql(
+        "select reason from reserve_internal.workspace_places where tenant='" +
+          uuid(winner.target) +
+          "'",
+      ),
+      "withdraw",
+    );
+    assert.equal((await setup(winner.owner, winner.target, "open")).ok, false);
+    await ok(await setup(waiting.owner, waiting.target, "activate"));
+    assert.equal(
+      (await setup(winner.owner, winner.target, "return")).status,
+      409,
+    );
+    const originalStart = sql(
+      "select activated_at from reserve_internal.workspace_places where tenant='" +
+        uuid(winner.target) +
+        "'",
+    );
+    await ok(await setup(waiting.owner, waiting.target, "withdraw"));
+    await ok(await setup(winner.owner, winner.target, "return"));
+    assert.equal(
+      sql(
+        "select activated_at from reserve_internal.workspace_places where tenant='" +
+          uuid(winner.target) +
+          "'",
+      ),
+      originalStart,
+    );
+    await ok(await setup(winner.owner, winner.target, "withdraw"));
+    const priorGrant = uuid(
+      sql(
+        "select grant_id from reserve_internal.workspace_places where tenant='" +
+          uuid(winner.target) +
+          "'",
+      ),
+    );
+    await lifecycleChange(priorGrant, "revoke", 0);
+    assert.equal(
+      (await ok(await setup(winner.owner, winner.target, "status"))).phase,
+      "revoked",
+    );
+    assert.equal(
+      (await setup(winner.owner, winner.target, "return")).ok,
+      false,
+    );
+    assert.equal(
+      (await ok(await setup(winner.owner, winner.target, "resubmit"))).phase,
+      "review",
+    );
+    await officer("review", "approve", winner.target);
+    const nextGrant = await officer("consume", "consume", winner.target);
+    assert.notEqual(nextGrant, priorGrant);
+    assert.equal(
+      sql(
+        "select count(*) from reserve_internal.workspace_places where tenant='" +
+          uuid(winner.target) +
+          "' and released_at is null",
+      ),
+      "0",
+    );
+    console.log(
+      "PASS terminal withdrawal while closed requires independently reviewed replacement.",
+    );
+    const returned = await ok(await setup(a.owner, a.target, "resubmit"));
+    assert.equal(returned.phase, "review");
+    assert.equal((await setup(a.owner, a.target, "open")).ok, false);
+    await officer("review", "approve", a.target);
+    await officer("consume", "consume", a.target);
+    const { seats } = await ok(await setup(a.owner, a.target, "status"));
+    await ok(
+      await setup(a.owner, a.target, "open", {
+        first_seat: seats[0].id,
+        second_seat: seats[1].id,
+      }),
+    );
+    assert.equal(
+      sql(
+        "select count(distinct grant_id) from reserve_internal.workspace_places where tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+      "2",
+    );
+    assert.equal(
+      (await ok(await setup(a.owner, a.target, "status"))).trial_expires_at,
+      a.originalDeadline,
+    );
+    assert.equal(
+      sql(
+        "select count(distinct expires_at) from reserve_internal.workspace_places where tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+      "1",
+    );
+    const currentDay = await a.call(a.first, "creation_day", {
+      ...a.ids,
+      on_date: a.date,
+    });
+    const staleIntent = await offer(
+      { ...a, day: currentDay },
+      currentDay.starts.length - 1,
+    );
+    const stalePermit = await permit(a, staleIntent);
+    const replacement = uuid(
+      platform(
+        "select grant_id from reserve_internal.workspace_places where released_at is null and tenant='" +
+          uuid(a.target) +
+          "'",
+      ),
+    );
+    const management = await connectLocal({
+      connectionString: canonicalLifecycle,
+    });
+    try {
+      const change = await management.query(
+        "select veni_entitlement.change_state($1,$2,0,'revoke',$3,$4,$5) revision",
+        [
+          book,
+          replacement,
+          randomUUID(),
+          "Synthetic terminal withdrawal before dispatch commitment",
+          proof("terminal first"),
+        ],
+      );
+      assert.equal(change.rows[0].revision, 1);
+      assert.equal((await commit(a, staleIntent, stalePermit)).ok, false);
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.operator_booking_requests where tenant_id='" +
+            uuid(a.target) +
+            "' and request_key='" +
+            uuid(staleIntent.request_key) +
+            "'",
+        ),
+        "0",
+      );
+      assert.deepEqual(
+        await a.call(a.first, "commit_creation", {
+          ...originals[0].args,
+          receipt_only: true,
+        }),
+        originals[0].result,
+      );
+    } finally {
+      await management.end();
+    }
+    console.log(
+      "PASS canonical terminal withdrawal committed first, invalidated the outstanding permit and preserved the original receipt.",
+    );
+    console.log(
+      "PASS terminally revoked grant stays closed; independently approved replacement competes with the original trial clock.",
+    );
+    console.log(
+      "PASS suspension retains a place, terminal closure releases it, concurrent last-place activation admits one, withdrawal permits the waiting business.",
+    );
+  }
   // A second setup tenant owned by the same person cannot borrow the first grant.
   const { tenant_id: extra } = await a.call(a.owner, "bootstrap_setup_tenant", {
     request_key: randomUUID(),
@@ -770,6 +1526,32 @@ try {
     originalEnvironment,
     "Verifier recovered the existing association",
   );
+  if (releaseCandidate) {
+    await officer("review", "approve", extra);
+    const grant = await officer("consume", "consume", extra);
+    assert.equal(
+      (await ok(await setup(a.owner, extra, "withdraw"))).phase,
+      "paused_setup",
+    );
+    await lifecycleChange(grant, "revoke", 0);
+    assert.equal(
+      (await ok(await setup(a.owner, extra, "status"))).phase,
+      "revoked",
+    );
+    assert.equal((await setup(a.owner, extra, "return")).ok, false);
+    assert.equal(
+      (await ok(await setup(a.owner, extra, "resubmit"))).phase,
+      "review",
+    );
+    await officer("review", "approve", extra);
+    await officer("consume", "consume", extra);
+    const paused = await ok(await setup(a.owner, extra, "withdraw"));
+    assert.equal(paused.phase, "paused_setup");
+    assert.equal(paused.trial_expires_at, null);
+    console.log(
+      "PASS revoked pre-activation withdrawal and independent replacement without starting a trial.",
+    );
+  }
   const former = { ...b, first: b.second };
   const prepared = await offer(former, 10),
     reserved = await permit(former, prepared);
@@ -797,6 +1579,30 @@ try {
   console.log(
     "PASS withdrawal of a reception membership fences its issued permit and prevents operational reads.",
   );
+  if (releaseCandidate) {
+    assert.equal(
+      platform(
+        "select count(*) from reserve_internal.workspace_events e where e.action in ('verify','reject','approve','decline','consume','suspend','resume','revoke') and (e.officer_person is null or e.officer_duty is null)",
+      ),
+      "0",
+    );
+    platform(
+      "delete from reserve_internal.workspace_reviewers where principal='m629_consume'",
+    );
+    const previous = attestations.find((at) => at.action === "consume");
+    await assert.rejects(
+      officerOperation(sessions.consume, {
+        application: previous.application,
+        action: "consume",
+        reference: previous.reference,
+        digest: proof(JSON.stringify(previous)),
+      }),
+      { code: "42501" },
+    );
+    console.log(
+      "PASS named TLS officers, restricted SQL, independent approvals, original evidence recovery and live appointment withdrawal.",
+    );
+  }
   if (measureExpiry) {
     const until = Number(
       platform(
@@ -807,6 +1613,35 @@ try {
     );
     while (Date.now() < until + 50)
       await delay(Math.min(10000, until + 50 - Date.now()));
+    if (releaseCandidate) {
+      assert.equal(
+        (await ok(await setup(a.owner, extra, "status"))).phase,
+        "offer_unavailable",
+      );
+      assert.equal((await setup(a.owner, extra, "return")).ok, false);
+      assert.equal((await setup(a.owner, extra, "activate")).ok, false);
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where tenant='" +
+            uuid(extra) +
+            "'",
+        ),
+        "0",
+      );
+      platform("select reserve_internal.reconcile_expired_places()");
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where released_at is null",
+        ),
+        "0",
+      );
+      assert.equal(
+        sql(
+          "select count(*) from reserve_internal.workspace_places where reason='expiry'",
+        ),
+        "1",
+      );
+    }
     const expired = (await ok(await setup(b.owner, b.target, "status"))).phase;
     assert.equal(expired, "offer_unavailable");
     await assert.rejects(
@@ -871,6 +1706,12 @@ try {
     JSON.stringify(
       {
         decision: "VR-M629-SYNTH-001",
+        ...(releaseCandidate
+          ? {
+              proposedOffer: "VR-M630-OFFER-001",
+              humanAcceptance: "unperformed",
+            }
+          : {}),
         pilot: policy,
         book,
         supplier,
@@ -883,6 +1724,14 @@ try {
           "Register Reserve workspace capability",
           "Approve finite synthetic policy",
           "Configure two platform places",
+          ...(releaseCandidate
+            ? [
+                "Enable the synthetic trial offer",
+                "Configure test CA and named officer TLS",
+                "Provision independent canonical lifecycle test authority",
+                "Provision separate canonical reviewer and consumer for ambiguity qualification",
+              ]
+            : []),
           ...Object.keys(roles).flatMap((d) => [
             "Register synthetic " + d + " Account",
             "Provision individual " + d + " login",
@@ -898,11 +1747,27 @@ try {
         measured: practices.map((p) => ({
           tenant: p.target,
           owner: p.owner.id,
-          technicalProvisioning: 0,
+          technicalProvisioning: p.inspections.filter(
+            (item) => item.kind === "technical",
+          ).length,
+          privilegedActions: p.inspections,
+          applicationActions: events
+            .filter((e) => e.business === p.target)
+            .map((e) => e.action),
+          originalDeadline: p.originalDeadline,
           receipt: originals[practices.indexOf(p)].result.appointment_id,
         })),
         instrumentation: [
           "Read-only database assertions",
+          ...(releaseCandidate
+            ? [
+                "Issue and revoke an independent overlapping grant after the measured journeys",
+                "Post-insert latch for an admitted writer",
+                "Concurrent application for one remaining place",
+                "Expired-place reconciliation",
+                "Withdraw the synthetic consumer appointment",
+              ]
+            : []),
           "Hold and release the Commercial book mutex",
           "Observe a writer waiting on uncommitted suspension",
         ],
@@ -916,6 +1781,15 @@ try {
   console.log(
     "PASS two independently verified organisations, durable drafts, customer registration, new bookings, recovery, independent review, rejection, withdrawal, scoped suspension and revocation. No payments or finance entries.",
   );
+}
+try {
+  if (human) {
+    const { walkThrough } = await import("./walkthrough.mjs");
+    await walkThrough(journeyBrowser);
+  } else {
+    await qualify();
+  }
 } finally {
+  if (sessions) await Promise.all(Object.values(sessions).map((c) => c.end()));
   await journeyBrowser?.close();
 }

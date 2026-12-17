@@ -22,7 +22,13 @@ export const localProvider = {origin: advertisedOrigin, transportOrigin: origin,
 export const workerOrigin = 'http://127.0.0.1:' + ports[project][1];
 const callback = workerOrigin + '/auth/veni/callback';
 
+// Optional observation of direct fixture SQL during disposable qualification.
+let observeFixture;
+export function observeFixtureSql(observer) {
+  observeFixture = observer;
+}
 export function sql(input) {
+  if (observeFixture) observeFixture(input);
   return execFileSync('docker',['exec','-i','supabase_db_'+project,'psql','-XAtq','-v','ON_ERROR_STOP=1','-U','postgres'],
     {input,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
 }

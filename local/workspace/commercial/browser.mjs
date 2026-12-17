@@ -28,7 +28,7 @@ import {
   uuid,
 } from "../../practitioner-schedules/fixture.mjs";
 
-export async function startJourneyBrowser(client, gateway) {
+export async function startJourneyBrowser(client, gateway, human = false) {
   const website = process.env.RESERVE_ACCOUNT_CHECKOUT,
     app = workerOrigin,
     site = new URL(app);
@@ -124,9 +124,10 @@ export async function startJourneyBrowser(client, gateway) {
       "playwright-core",
     );
     browser = await chromium.launch({
+      headless: !human,
       channel: process.platform === "win32" ? "msedge" : "chromium",
     });
-    async function signup() {
+    async function discoveryPage() {
       const ctx = await browser.newContext();
       await bindAccount(ctx, website, localProvider, client.client_id, app);
       await ctx.route(site.origin + "/platforms/", (r) =>
@@ -134,6 +135,10 @@ export async function startJourneyBrowser(client, gateway) {
       );
       const page = await ctx.newPage();
       await page.goto(site.origin + "/platforms/");
+      return page;
+    }
+    async function signup() {
+      const page = await discoveryPage();
       await page
         .getByRole("link", { name: /Explore Veni Reserve preview/ })
         .click();
@@ -165,9 +170,11 @@ export async function startJourneyBrowser(client, gateway) {
       // The Account page navigates after signup. Verify the new identity with
       // a fresh authenticated read after that document releases its response.
       const token = await signIn({ credentials });
-      const current = await ok(await request("/auth/v1/user", {
-        headers: { Authorization: "Bearer " + token },
-      }));
+      const current = await ok(
+        await request("/auth/v1/user", {
+          headers: { Authorization: "Bearer " + token },
+        }),
+      );
       const owner = {
         id: uuid(current.id),
         token,
@@ -238,7 +245,52 @@ export async function startJourneyBrowser(client, gateway) {
         return result.data;
       };
     }
-    return { signup, operator, close };
+    async function checkDeadline(page, instant, zone, browserZone) {
+      const session = await page.context().newCDPSession(page);
+      try {
+        await session.send("Emulation.setTimezoneOverride", {
+          timezoneId: browserZone,
+        });
+        await page.reload();
+        const section = page.getByRole("region", {
+          name: "Private workspace activation",
+        });
+        const deadline = section.locator("time");
+        await deadline.waitFor();
+        assert.equal(
+          await page.evaluate(
+            () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+          ),
+          browserZone,
+        );
+        assert.equal(await deadline.getAttribute("datetime"), instant);
+        const shown = await deadline.innerText();
+        const offset = zone === "UTC" ? 0 : 7200000;
+        const local = new Date(Date.parse(instant) + offset);
+        const date = local.toLocaleDateString("en-GB", {
+          timeZone: "UTC",
+          day: "2-digit",
+          month: "long",
+          year: "numeric",
+        });
+        assert.ok(shown.includes(date), shown);
+        assert.ok(shown.includes(local.toISOString().slice(11, 19)), shown);
+        assert.ok(shown.endsWith("(" + zone + ")"), shown);
+        assert.match(await section.innerText(), /withdraw before/i);
+        await section.screenshot({
+          path:
+            ".tmp/m629-reception-deadline-" +
+            (zone === "UTC" ? "UTC" : "Johannesburg") +
+            "-" +
+            browserZone.replace("/", "-") +
+            ".png",
+        });
+        return shown;
+      } finally {
+        await session.detach();
+      }
+    }
+    return { signup, operator, discoveryPage, checkDeadline, close };
   } catch (error) {
     await close();
     throw error;
