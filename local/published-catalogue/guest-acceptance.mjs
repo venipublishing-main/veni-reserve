@@ -480,7 +480,7 @@ try {
     "PASS current admission and publication withdrawal, preserved request-scoped answers and consent, protected Appointment evidence",
   );
   const { guestBoundaries } = await import("./guest-boundaries.mjs");
-  await guestBoundaries({
+  const context = {
     stack,
     t,
     site,
@@ -501,7 +501,31 @@ try {
     mailbox,
     deliver,
     reader,
-  });
+  };
+  await guestBoundaries(context);
+  if (process.argv.includes("--browser")) {
+    // Four concurrent burst calls can leave all four role slots idle in
+    // two pools. Browser startup is not a reliable idle-eviction timer.
+    const sessions = () => Number(sql(
+      "select count(*) from pg_stat_activity where usename='reserve_sample_commit_transport'",
+    ));
+    const held = sessions();
+    const closing = [writer, second];
+    writer = second = undefined;
+    await Promise.all(closing.map(worker => worker.close()));
+    assert.equal(sessions(), 0, "Burst workers released the commit role before browser admission");
+    console.log("PASS guest burst handoff, commit sessions before/after close", held, 0);
+    const { guestBrowser } = await import("./guest-browser.mjs");
+    await guestBrowser(context);
+    if (!process.argv.includes("--quick")) {
+      writer = bookingTransport(stack, deliver);
+      second = bookingTransport(stack, deliver);
+    }
+  }
+  if (!process.argv.includes("--quick")) {
+    const { guestMeasurements } = await import("./guest-measurements.mjs");
+    await guestMeasurements({ ...context, writer, second });
+  }
 } finally {
   await reader.close();
   await writer?.close();
