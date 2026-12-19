@@ -194,6 +194,10 @@ export async function seriesBrowser(practice) {
   await button("Apply 2 visits").waitFor();
   assert.equal(await page.getByText(/Original ·/).count(), 2);
   assert.equal(await page.getByText(/Proposed ·/).count(), 2);
+  assert.deepEqual(await reviews.locator("li strong").allTextContents(), [
+    "Visit 1 · Tara",
+    "Visit 2 · Tara",
+  ]);
   await shot("future");
   await page.getByLabel(/Apply only the available visits/).check();
   await button("Apply 2 visits").click();
@@ -204,6 +208,10 @@ export async function seriesBrowser(practice) {
   await page.getByLabel("Series action").selectOption("remaining");
   await button("Preview visits").click();
   await button("Apply 2 visits").waitFor();
+  assert.deepEqual(await reviews.locator("li strong").allTextContents(), [
+    "Visit 1 · Tara",
+    "Visit 2 · Tara",
+  ]);
   await shot("cancel");
   await page.getByLabel(/Apply only the available visits/).check();
   await button("Apply 2 visits").click();

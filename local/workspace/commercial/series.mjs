@@ -489,20 +489,24 @@ export async function qualifySeries({
     values ('${restricted}','CUSTOM','${uuid(target)}','series_test','Synthetic mutation recovery');
     insert into reserve.role_permissions select '${restricted}',permission_code
       from reserve.role_permissions where role_id=(select id from reserve.roles where code='reception')
-      and permission_code not in ('appointments.create','appointments.cancel_all');
+      and permission_code not in ('appointments.create','appointments.cancel_all','customers.read_all');
     with previous as (delete from reserve.membership_roles where membership_id='${member}' and
       role_id=(select id from reserve.roles where code='reception') returning membership_id,assigned_at)
     insert into reserve.membership_roles(membership_id,role_id,assigned_at)
       select membership_id,'${restricted}',assigned_at from previous; commit;`);
   try {
     assert.equal((await call(group.key, "recover")).ok, false);
-    assert.equal((await recover(futureMove)).kind, "move");
+    const limitedMove = await recover(futureMove);
+    assert.equal(limitedMove.kind, "move");
+    assert.ok(limitedMove.items.every((step) => step.customer === null));
     assert.equal((await call(futureCancel.key, "recover")).ok, false);
     sql(`begin isolation level serializable;
       delete from reserve.role_permissions where role_id='${restricted}' and permission_code='appointments.update_all';
       insert into reserve.role_permissions values('${restricted}','appointments.cancel_all'); commit;`);
     assert.equal((await call(futureMove.key, "recover")).ok, false);
-    assert.equal((await recover(futureCancel)).kind, "cancel");
+    const limitedCancel = await recover(futureCancel);
+    assert.equal(limitedCancel.kind, "cancel");
+    assert.ok(limitedCancel.items.every((step) => step.customer === null));
     console.log(
       "PASS move and cancellation recovery require their respective live capabilities without creation.",
     );

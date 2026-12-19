@@ -341,8 +341,8 @@ begin
  into result from reserve_internal.series_steps s
  left join reserve_internal.series_results z using(tenant,actor,child_key)
  left join reserve_internal.appointments a on a.tenant_id=s.tenant and a.id=s.booking_id
- left join reserve_internal.booking_people_context people on people.tenant_id=s.tenant and people.appointment_id=a.id
- left join reserve_internal.customer_profiles cp on cp.tenant_id=s.tenant and cp.customer_id=coalesce(people.primary_customer_id,(plan.proposal->>'customer')::uuid)
+ left join reserve_internal.booking_participants people on people.tenant_id=s.tenant and people.appointment_id=a.id
+ left join reserve_internal.customer_profiles cp on cp.tenant_id=s.tenant and cp.customer_id=coalesce(people.customer_id,(plan.proposal->>'customer')::uuid)
  left join reserve_internal.services sv on sv.tenant_id=s.tenant and sv.id=coalesce(a.service_id,(plan.proposal->>'service')::uuid)
  left join reserve_internal.locations loc on loc.tenant_id=s.tenant and loc.id=coalesce(a.location_id,(plan.proposal->>'location')::uuid)
  left join reserve_internal.staff_members st on st.tenant_id=s.tenant and st.id=coalesce(a.staff_id,(plan.proposal->>'practitioner')::uuid)
