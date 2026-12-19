@@ -81,7 +81,7 @@ export function useWorkspaceDocument(
       state = life.current,
       operation = path.slice(prefix.length),
       practice = path.startsWith(prefix) && operation.startsWith("practice/"),
-      reviewedResource = path.startsWith(prefix) && /^(?:contacts|creation|capture-policies|admission|requests|practice)\//.test(operation),
+      reviewedResource = path.startsWith(prefix) && (operation === "series" || /^(?:contacts|creation|capture-policies|admission|requests|practice)\//.test(operation)),
       command = practice && typeof init.body === "string" ? JSON.parse(init.body) : null,
       practiceWrite = practice && (["practice/followup","practice/save-week","practice/save-defaults","practice/save-grace","practice/exception","practice/extra"].includes(operation) ||
         (operation === "practice/team" && command?.action !== "list") ||

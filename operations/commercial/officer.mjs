@@ -72,15 +72,18 @@ export async function officerOperation(client, evidence) {
         "select * from reserve_internal.workspace_review_queue()",
       )
     ).rows;
-  const { rows } = await client.query(
-    "select reserve_internal.workspace_review($1,$2,$3,$4) receipt",
-    [
-      evidence.application,
-      evidence.action,
-      evidence.reference,
-      evidence.digest,
-    ],
-  );
+  const lifecycle=["suspend","resume","revoke"].includes(evidence.action);
+  if(lifecycle && ("grant" in evidence || "revision" in evidence) &&
+    (!identifier.test(evidence.grant)|| !Number.isInteger(evidence.revision)||evidence.revision<0))
+    throw Error("Incomplete grant selection");
+  // Unbound historical files can only retrieve a matching receipt in SQL.
+  if(!lifecycle && evidence.grant) throw Error("Wrong queue");
+  const decision=[evidence.action,evidence.reference,evidence.digest];
+  const {rows}=evidence.grant
+    ? await client.query("select reserve_internal.manage_workspace($1,$2,$3,$4,$5,$6) receipt",
+       [evidence.application,evidence.grant,evidence.revision,...decision])
+    : await client.query("select reserve_internal.workspace_review($1,$2,$3,$4) receipt",
+       [evidence.application,...decision]);
   const receipt = rows[0]?.receipt;
   if (typeof receipt !== "string" || !identifier.test(receipt))
     throw Error("Missing officer receipt");
@@ -104,7 +107,7 @@ async function main(configPath) {
     ).rows[0];
     if (!role || role.login !== config.user || role.privileged)
       throw Error("Use an appointed personal login");
-    const rows = await officerOperation(client);
+    const rows = (await officerOperation(client)).filter(row=>["apply","resubmit","verify","approve"].includes(row.last_action));
     for (const [index, row] of rows.entries()) {
       process.stdout.write(
         index +
@@ -122,7 +125,7 @@ async function main(configPath) {
     }
     const choice = (
       await prompt.question(
-        "Application number, R to recover a previous decision, or Enter to exit: ",
+        "Application number, M to manage a grant, R to recover a previous decision, or Enter to exit: ",
       )
     ).trim();
     if (!choice) return;
@@ -131,13 +134,21 @@ async function main(configPath) {
       const path = await prompt.question("Saved decision file: ");
       evidence = evidenceRecord(await readFile(path));
     } else {
-      const selected = rows[Number(choice) - 1];
+      const managing=choice.toLowerCase()==="m";
+      let selected=rows[Number(choice)-1];
+      if(managing){
+        const grants=(await client.query("select * from reserve_internal.workspace_management_queue()")).rows;
+        grants.forEach((g,i)=>process.stdout.write((i+1)+". "+JSON.stringify(g.organisation)+"  "+g.state+"  Business "+g.application+"  Grant "+g.grant_id+"\n"));
+        const number=await prompt.question("Grant number: ");
+        selected=grants[Number(number)-1];
+      }
       if (!selected) throw Error("Unknown application");
       const action = (
         await prompt.question(
-          "Decision (verify, reject, approve, decline, consume, suspend, resume, revoke): ",
+          managing ? "Manage (suspend, resume, revoke): " : "Decision (verify, reject, approve, decline, consume): ",
         )
       ).trim();
+      if (managing !== ["suspend","resume","revoke"].includes(action)) throw Error("Wrong queue");
       const reason = (
         await prompt.question("Reason or independent case reference: ")
       ).trim();
@@ -153,6 +164,7 @@ async function main(configPath) {
         JSON.stringify({
           reference,
           application: selected.application,
+          ...(managing ? {grant:selected.grant_id,revision:selected.revision}:{}),
           action,
           reason,
           sourceDigest,
@@ -169,6 +181,8 @@ async function main(configPath) {
         evidence.action +
         " for " +
         evidence.application +
+        (evidence.grant?" grant "+evidence.grant+" revision "+evidence.revision:
+          ["suspend","resume","revoke"].includes(evidence.action)?" (legacy receipt lookup only)":"") +
         " with evidence " +
         evidence.reference +
         " [yes/no]: ",
@@ -195,6 +209,8 @@ if (
     const code = /^[A-Z0-9]{5}$/.test(error.code)
       ? " (" + error.code + ")"
       : "";
+    if(error.message==="fresh_grant_selection_required")
+      process.stderr.write("No matching historical decision. Choose M and review the current grant before a new decision.\n");
     process.stderr.write(
       "Decision unconfirmed" +
         code +

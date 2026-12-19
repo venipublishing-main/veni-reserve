@@ -267,6 +267,23 @@ async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: 
         body: buffer.subarray(0, length),
       });
     }
+    if (scoped && parts.length===4 && parts[3]==="series" && request.method==="POST") {
+      const body=await request.json().catch(()=>null) as {key?:string;action?:string;input?:unknown}|null;
+      if(!body?.action || !["preview","accept","recover","stop","tags"].includes(body.action) ||
+        (body.action!=="tags" && !tenantIdPattern.test(body.key??""))) return error("invalid_input",400);
+      const result=await workspaceRpc(env,session.token,"series_plan",{
+        target:parts[2],operation_key:body.action==="tags"?null:body.key,action:body.action,input:body.input??{}
+      });
+      if(result.ok){
+        const plan=await result.json();
+        if(!plan || typeof plan!=="object") return error("access_denied",403);
+        return Response.json(plan,{headers:privateHeaders});
+      }
+      if(result.status===403||result.status===401)return error("access_denied",403);
+      const failure=await result.json<{message?:string}>();
+      const code=failure.message;
+      return error(code&&["unfinished_creation","series_settled","series_limit","empty_series","timezone_changed","idempotency_conflict","acknowledgement_required","no_eligible_occurrences"].includes(code)?code:"invalid_input",result.status>=500?503:409);
+    }
     if (path === "/join-practice" && request.method === "POST") {
       const body = await request.json() as {code?:unknown};
       if (typeof body?.code !== "string" || !/^[a-f0-9]{64}$/.test(body.code)) return error("invalid_code",422);

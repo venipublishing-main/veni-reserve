@@ -1,3 +1,4 @@
+import {SeriesLabel,SeriesLabels} from "./appointment-series";
 import { detailPath } from "../../lib/appointment-detail";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -189,7 +190,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
             </p>
           )}
           <ol className="agenda-list">
-            {page.items.map((a) => (
+            <SeriesLabels tenant={tenant.id} items={page.items}>{page.items.map((a) => (
               <li key={a.id}>
                 <div className="agenda-time">
                   <time dateTime={new Date(a.start).toISOString()}>
@@ -210,6 +211,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
                   <p>
                     {a.staff} · {a.location}
                   </p>
+                  <SeriesLabel id={a.id}/>
                   {a.customer && <p>Customer · {a.customer}</p>}
                 </div>
                 <div className="agenda-state">
@@ -218,7 +220,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
                   <small>Confirmation · {confirmations[a.confirmation]}</small>
                 </div>
               </li>
-            ))}
+            ))}</SeriesLabels>
           </ol>
           {(history.length > 0 || page.more) && (
             <div className="agenda-pages" aria-label="Agenda pages">

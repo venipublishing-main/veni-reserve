@@ -1,3 +1,4 @@
+import {SeriesLabels,SeriesLabel} from "./appointment-series";
 import { useEffect, useRef, useState } from "react";
 import { AppointmentDecisions } from "./appointment-decisions";
 import { useLocation } from "react-router";
@@ -140,6 +141,9 @@ export function AppointmentDetail({
         <div className="detail-header">
           <p>Booking reference · {d.reference}</p>
           <h2>{d.service}</h2>
+          <SeriesLabels tenant={tenant.id} items={[{id,revision:d.revision}]}>
+            <SeriesLabel id={id} workspace={tenant} subject={subject} refresh={refresh}/>
+          </SeriesLabels>
           <p>
             {states[d.status]} · Confirmation · {confirmations[d.confirmation]}
           </p>

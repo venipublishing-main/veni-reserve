@@ -29,12 +29,13 @@ const human = process.argv.includes("--human-walkthrough");
 assert.ok(!human || releaseCandidate);
 assert.equal(
   sql("select count(*) from supabase_migrations.schema_migrations"),
-  releaseCandidate ? "70" : "69",
+  releaseCandidate ? "71" : "69",
 );
 if (releaseCandidate) {
   const inventory = JSON.parse(
     readFileSync("docs/engineering/m6-30/rpc-inventory.json", "utf8"),
   );
+  Object.values(inventory)[0].push("series_plan");
   const reviewed = new Set(Object.values(inventory).flat());
   const exposed = JSON.parse(
     sql(
@@ -194,6 +195,10 @@ for (const [duty, group] of Object.entries(roles)) {
       duty +
       "')",
   );
+  if (releaseCandidate && duty === "review")
+    sql(
+      "grant execute on function reserve_internal.workspace_management_queue(),reserve_internal.manage_workspace(uuid,uuid,integer,text,uuid,text) to m629_review",
+    );
   const duties =
     duty === "review"
       ? ["review", "manage"]
@@ -296,6 +301,22 @@ const setup = (u, t, action, fields2 = {}) =>
         operation: action === "status" ? null : randomUUID(),
         ...fields2,
       });
+const management=[];
+async function consoleDecision(target, grant, action) {
+  const { manageConsole }=await import("./officer-tls.mjs");
+  const evidence=await manageConsole(connections.review,target,grant,action);
+  management.push(evidence);
+  return evidence;
+}
+async function boundDecision(action,application,beforeCommit) {
+  const grants=(await sessions.review.query("select * from reserve_internal.workspace_management_queue() where application=$1",[application])).rows;
+  assert.equal(grants.length,1);
+  const evidence={application,action,grant:grants[0].grant_id,revision:grants[0].revision,reference:randomUUID(),reason:beforeCommit?"Controlled contention":"Resume after contention"};
+  const digest=proof(JSON.stringify(evidence));
+  const result=await review(connections.review,action,application,evidence.reference,digest,beforeCommit,evidence);
+  assert.equal(result,evidence.grant);
+  management.push(evidence);
+}
 async function officer(duty, action, target) {
   const key = randomUUID();
   const queued = (
@@ -415,6 +436,29 @@ async function qualify() {
       name,
       owner: ui?.owner,
       createOwnerDraft: ui?.createOwnerDraft,
+      saveUtc: compareZones
+        ? async (target, name) => {
+            const page = ui.page;
+            const overview = new URL(
+              "/app/tenants/" + target + "/overview",
+              page.url(),
+            );
+            await page.goto(new URL("settings", overview).href);
+            await page.getByLabel("display name", { exact: true }).fill(name);
+            await page.getByLabel("timezone", { exact: true }).fill("UTC");
+            await page
+              .getByRole("button", {
+                name: "Save business settings",
+                exact: true,
+              })
+              .click();
+            await page
+              .getByText("Saved revision 1.", { exact: true })
+              .waitFor();
+            await page.screenshot({ path: ".tmp/m629-reception-settings.png" });
+            await page.goto(overview.href);
+          }
+        : undefined,
       inspectUtc: compareZones
         ? async (owner, target) => {
             const status = await ok(await setup(owner, target, "status"));
@@ -428,6 +472,7 @@ async function qualify() {
             );
           }
         : undefined,
+      longService: releaseCandidate,
       services: i
         ? ["Piano lesson", "Theory tutorial"]
         : ["Sight assessment", "Lens fitting"],
@@ -615,10 +660,12 @@ async function qualify() {
           } else await ok(await setup(owner, target, "withdraw"));
           assert.equal((await status()).phase, "paused_setup");
           if (i) {
-            await lifecycleChange(grant, "suspend", 0);
+            const saved=await consoleDecision(target,grant,"suspend");
+            const stale={...saved,action:"resume",reference:randomUUID(),digest:proof("stale")};
+            await assert.rejects(officerOperation(sessions.review,stale),{code:"PT409"});
             assert.equal((await status()).phase, "suspended");
             assert.equal((await setup(owner, target, "return")).ok, false);
-            await lifecycleChange(grant, "resume", 1);
+            await consoleDecision(target,grant,"resume");
             assert.equal((await status()).phase, "paused_setup");
           }
           assert.equal((await setup(owner, target, "resubmit")).ok, false);
@@ -1005,6 +1052,39 @@ async function qualify() {
       });
     }),
   );
+  if (a.worker) {
+    const { seriesBrowser } = await import("./series-browser.mjs");
+    await seriesBrowser(a);
+  }
+  let pendingSeries, interrupted;
+  if (releaseCandidate) {
+    const { qualifySeries } = await import("./series.mjs");
+    interrupted = await qualifySeries({
+      client,post,gateway,
+      settle:async (p,key)=>ok(await post(p,"desk_dispatch",{target:p.target,command_name:"commit_creation",operation_key:key,deadline_ms:Date.now()+4500,recovery:true},{"X-Reserve-Installation":gateway})),
+      a,
+      b,
+      permit,
+      commit,
+      lifecycle,
+      retryConfirmedRollback,
+    });
+    pendingSeries = interrupted.pending;
+    await ok(
+      await post(
+        a,
+        "desk_dispatch",
+        {
+          target: a.target,
+          command_name: "commit_creation",
+          operation_key: pendingSeries.request_key,
+          deadline_ms: Date.now() + 4500,
+          recovery: true,
+        },
+        { "X-Reserve-Installation": gateway },
+      ),
+    );
+  }
   let applicants = [];
   if (releaseCandidate) {
     if (!measureExpiry)
@@ -1161,13 +1241,7 @@ async function qualify() {
   });
   let competing;
   try {
-    await review(
-      connections.review,
-      "suspend",
-      a.target,
-      randomUUID(),
-      proof("contended suspension"),
-      async () => {
+    const duringSuspension = async () => {
         competing = commit(a, delayed, token);
         let waiting = false;
         for (let n = 0; n < 100; n++) {
@@ -1184,9 +1258,11 @@ async function qualify() {
           waiting,
           "booking reached the commercial fence while suspension was uncommitted",
         );
-      },
-    );
+    };
+    if(releaseCandidate)await boundDecision("suspend",a.target,duringSuspension);
+    else await review(connections.review,"suspend",a.target,randomUUID(),proof("contended suspension"),duringSuspension);
     assert.equal((await competing).ok, false);
+    await interrupted?.suspended("suspension");
     if (releaseCandidate) {
       assert.equal(
         sql(
@@ -1267,7 +1343,8 @@ async function qualify() {
   );
   const other = await offer(b, 6);
   await ok(await commit(b, other, await permit(b, other)));
-  await officer("review", "resume", a.target);
+  if(releaseCandidate)await boundDecision("resume",a.target);
+  else await officer("review", "resume", a.target);
   assert.equal(
     (await ok(await setup(a.owner, a.target, "status"))).phase,
     "open",
@@ -1302,6 +1379,7 @@ async function qualify() {
       await probe.end();
     }
   } else await officer("review", "revoke", a.target);
+  await interrupted?.suspended("revocation");
   if (releaseCandidate)
     assert.equal(
       sql(
@@ -1364,7 +1442,7 @@ async function qualify() {
           "'",
       ),
     );
-    await lifecycleChange(priorGrant, "revoke", 0);
+    const terminal=await consoleDecision(winner.target,priorGrant,"revoke");
     assert.equal(
       (await ok(await setup(winner.owner, winner.target, "status"))).phase,
       "revoked",
@@ -1380,6 +1458,24 @@ async function qualify() {
     await officer("review", "approve", winner.target);
     const nextGrant = await officer("consume", "consume", winner.target);
     assert.notEqual(nextGrant, priorGrant);
+    const legacy={application:winner.target,action:"revoke",reference:terminal.reference,digest:proof(JSON.stringify(terminal))};
+    const recorded={...terminal,digest:legacy.digest};
+    const attempt=e=>officerOperation(sessions.review,e);
+    assert.equal(await attempt(legacy),priorGrant);
+    assert.equal(await attempt(recorded),priorGrant);
+    await assert.rejects(attempt({...legacy,digest:proof("changed")}));
+    await assert.rejects(attempt({...legacy,action:"suspend",reference:randomUUID()}),{code:"PT409"});
+    await assert.rejects(attempt({...recorded,action:"suspend",reference:randomUUID()}),{code:"PT409"});
+    await assert.rejects(attempt({...recorded,grant:nextGrant}));
+    platform("delete from veni_entitlement.authority where principal='m629_review' and duty='manage'");
+    try {
+      await assert.rejects(attempt(legacy),{code:"42501"});
+      await assert.rejects(attempt({...recorded,grant:nextGrant,action:"suspend",revision:0,reference:randomUUID()}),{code:"42501"});
+    } finally {
+      platform("insert into veni_entitlement.authority values('"+uuid(book)+"','m629_review','manage')");
+    }
+    assert.equal(platform("select count(*) from veni_entitlement.lifecycle where grant_id='"+uuid(nextGrant)+"'"),"0");
+    console.log("PASS bound and legacy receipt lookup, stale revision, unrecorded legacy, evidence mismatch and removed duty. Zero replacement events.");
     assert.equal(
       sql(
         "select count(*) from reserve_internal.workspace_places where tenant='" +
@@ -1644,6 +1740,7 @@ async function qualify() {
     }
     const expired = (await ok(await setup(b.owner, b.target, "status"))).phase;
     assert.equal(expired, "offer_unavailable");
+    await interrupted?.expired("expiry");
     await assert.rejects(
       review(
         connections.review,
@@ -1696,11 +1793,30 @@ async function qualify() {
       proof("self mandate"),
     ),
   );
+  if(releaseCandidate){
+    platform("delete from reserve_internal.workspace_reviewers where principal='m629_review'");
+    const prior=management[0];
+    await assert.rejects(officerOperation(sessions.review,{...prior,digest:proof(JSON.stringify(prior))}),{code:"42501"});
+  }
   const events = JSON.parse(
     platform(
-      "select jsonb_agg(jsonb_build_object('business',tenant_id,'action',action,'actor',actor,'key',evidence,'proof',proof) order by sequence) from reserve_internal.workspace_events",
+      "select jsonb_agg(jsonb_build_object('business',tenant_id,'action',action,'actor',actor,'key',evidence,'proof',proof"+(releaseCandidate?",'officer',officer_person,'duty',officer_duty,'result',result":"")+") order by sequence) from reserve_internal.workspace_events",
     ),
   );
+  if(releaseCandidate){
+    const proofs=[...attestations,...management];
+    const ledger=events.filter(e=>e.officer);
+    assert.equal(proofs.length,ledger.length);
+    assert.equal(new Set(proofs.map(x=>x.reference)).size,ledger.length);
+    for(const x of proofs) {
+      const [event]=ledger.filter(e=>e.key===x.reference && e.business===x.application && e.action===x.action && e.proof===proof(JSON.stringify(x)));
+      assert.ok(event,"Every officer proof must match its event");
+      assert.equal(event.officer,x.officer??appointed.review.id);
+      assert.equal(event.duty,x.duty??"review");
+      if(x.grant)assert.equal(event.result,x.grant);
+    }
+    console.log("PASS all officer proofs matched",ledger.length,"including management",management.length);
+  }
   writeFileSync(
     ".tmp/m629-evidence.json",
     JSON.stringify(
@@ -1743,6 +1859,7 @@ async function qualify() {
           Object.entries(appointed).map(([d, o]) => [d, o.id]),
         ),
         attestations,
+        management,
         events,
         measured: practices.map((p) => ({
           tenant: p.target,

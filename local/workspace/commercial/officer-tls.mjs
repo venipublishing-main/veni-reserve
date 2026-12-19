@@ -163,7 +163,10 @@ export async function namedOfficers(origin, connections) {
 
 // Drive the production console through its prompts, on a fresh personal TLS
 // connection. Only the synthetic login is passed to the child process.
-export async function recoverConsole(dsn, attestation) {
+export async function manageConsole(dsn, application, grant, action) {
+  return recoverConsole(dsn, { application,grant,action }, true);
+}
+export async function recoverConsole(dsn, attestation, managing=false) {
   const url = new URL(dsn);
   const dir = mkdtempSync(join(tmpdir(), "m630-recovery-"));
   const profile = join(dir, "profile.json");
@@ -180,40 +183,49 @@ export async function recoverConsole(dsn, attestation) {
       }),
     );
     writeFileSync(file, JSON.stringify(attestation), { mode: 0o600 });
-    const child = spawn(
-      process.execPath,
-      ["operations/commercial/officer.mjs", profile],
-      {
-        env: { ...process.env, PGPASSWORD: url.password },
-        timeout: 15000,
-        windowsHide: true,
-      },
-    );
-    let output = "";
-    const prompts = [
-      ["Enter to exit: ", "R"],
-      ["Saved decision file: ", file],
-      ["[yes/no]: ", "yes"],
-    ];
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (text) => {
-      output += text;
-      if (prompts.length && output.endsWith(prompts[0][0]))
-        child.stdin.write(prompts.shift()[1] + "\n");
-    });
-    const code = await new Promise((resolve, reject) => {
-      child.once("error", reject);
-      child.once("close", resolve);
-    });
-    assert.equal(code, 0, "Officer console could not recover the decision");
-    assert.ok(
-      output.includes(
-        "Decision " +
-          attestation.reference +
-          " confirmed. Receipt " +
-          attestation.reference,
-      ),
-    );
+    async function drive(prompts) {
+      const child = spawn(process.execPath,["operations/commercial/officer.mjs",profile], {
+        env: { ...process.env, PGPASSWORD: url.password }, timeout:15000, windowsHide:true
+      });
+      let output="";
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", text=>{
+        output+=text;
+        if(prompts.length && output.endsWith(prompts[0][0])){
+          const answer=prompts.shift()[1];
+          child.stdin.write((typeof answer==="function"?answer(output):answer)+"\n");
+        }
+      });
+      const code=await new Promise((resolve,reject)=>{
+        child.once("error",reject);
+        child.once("close",resolve);
+      });
+      assert.equal(code,0,"Officer console failed");
+      return output;
+    }
+    let saved=file;
+    if(managing){
+      const output=await drive([
+        ["Enter to exit: ","M"],
+        ["Grant number: ",text=>{
+          const row=text.split("\n").find(line=>line.includes("Business "+attestation.application+"  Grant "+attestation.grant));
+          return row?.match(/(\d+)\. "/)?.[1] ?? "0";
+        }],
+        ["resume, revoke): ",attestation.action],
+        ["case reference: ","Synthetic lifecycle management"],
+        ["supporting evidence: ",file],["[yes/no]: ","yes"]
+      ]);
+      saved=output.match(/Keep this decision file for recovery: ([^\r\n]+)/)?.[1];
+      assert.ok(saved && saved.startsWith(dir));
+      attestation=JSON.parse(readFileSync(saved,"utf8"));
+    }
+    try {
+      const output=await drive([["Enter to exit: ","R"],["Saved decision file: ",saved],["[yes/no]: ","yes"]]);
+      assert.ok(output.includes("Decision "+attestation.reference+" confirmed. Receipt "+(attestation.grant??attestation.reference)));
+    } finally {
+      if(managing) rmSync(saved,{force:true});
+    }
+    return attestation;
   } finally {
     for (const path of [profile, file]) rmSync(path, { force: true });
     rmdirSync(dir);

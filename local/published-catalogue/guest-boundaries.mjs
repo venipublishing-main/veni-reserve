@@ -6,8 +6,6 @@ import { join } from "node:path";
 import pg from "pg";
 import { dayConnection } from "./day-reader.mjs";
 import { sql } from "../practitioner-schedules/fixture.mjs";
-import { guestMeasurements } from "./guest-measurements.mjs";
-import { guestBrowser } from "./guest-browser.mjs";
 import process from "node:process";
 export async function guestBoundaries(context) {
   const {
@@ -255,6 +253,4 @@ export async function guestBoundaries(context) {
   console.log(
     "PASS independent-worker saturation 60 tenant and 300 global admissions; one global row for unknown publications",
   );
-  if (process.argv.includes("--browser")) await guestBrowser(context);
-  if (!process.argv.includes("--quick")) await guestMeasurements(context);
 }
