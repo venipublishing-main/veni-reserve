@@ -338,7 +338,6 @@ export async function qualifySeries({
           };
     delete args.minutes;
     delete args.original_ms;
-    const token = await permit(a, args, command);
     const original =
       clock &&
       sql(
@@ -354,7 +353,7 @@ export async function qualifySeries({
             "() returns timestamptz language sql stable security invoker set search_path='' as $$select statement_timestamp()+interval '11 minutes'$$",
         );
       const rejected = await post(a, command, args, {
-        "X-Reserve-Permit": token,
+        "X-Reserve-Permit": await permit(a, args, command),
       });
       assert.equal(rejected.ok, false);
       const error = await rejected.json();
@@ -485,7 +484,7 @@ export async function qualifySeries({
     join reserve_internal.series_plans p on p.tenant=m.tenant_id and p.actor=m.user_id
     where p.operation_id='${uuid(group.key)}' and r.code='reception'`),
   );
-  sql(`begin;
+  sql(`begin isolation level serializable;
     insert into reserve.roles(id,kind,tenant_id,code,display_name)
     values ('${restricted}','CUSTOM','${uuid(target)}','series_test','Synthetic mutation recovery');
     insert into reserve.role_permissions select '${restricted}',permission_code
@@ -497,7 +496,7 @@ export async function qualifySeries({
     assert.equal((await call(group.key, "recover")).ok, false);
     assert.equal((await recover(futureMove)).kind, "move");
     assert.equal((await call(futureCancel.key, "recover")).ok, false);
-    sql(`begin;
+    sql(`begin isolation level serializable;
       delete from reserve.role_permissions where role_id='${restricted}' and permission_code='appointments.update_all';
       insert into reserve.role_permissions values('${restricted}','appointments.cancel_all'); commit;`);
     assert.equal((await call(futureMove.key, "recover")).ok, false);
@@ -506,7 +505,7 @@ export async function qualifySeries({
       "PASS move and cancellation recovery require their respective live capabilities without creation.",
     );
   } finally {
-    sql(`begin;
+    sql(`begin isolation level serializable;
       update reserve.membership_roles set role_id=(select id from reserve.roles where code='reception')
         where membership_id='${member}' and role_id='${restricted}';
       delete from reserve.role_permissions where role_id='${restricted}';

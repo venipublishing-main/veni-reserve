@@ -143,6 +143,12 @@ export async function seriesBrowser(practice) {
     await region.getByText("Stop remainder", { exact: true }).click();
     await region.getByText(/Remainder stopped/).waitFor();
   };
+  // An unavailable receipt is not evidence that the operation can be retired.
+  await page.route("**/creation/receipt", (route) => route.abort("failed"), { times: 1 });
+  await tara.getByLabel(/Stop all unsaved changes permanently/).check();
+  await tara.getByText("Stop remainder", { exact: true }).click();
+  await tara.getByText(/Stop unconfirmed/).waitFor();
+  assert.equal(await tara.getByText(/Pending · availability/).count(), 2);
   await finish(tara);
   await stale.getByLabel(/Apply only the available visits/).check();
   await stale.getByText("Apply 2 visits", { exact: true }).click();
@@ -163,6 +169,7 @@ export async function seriesBrowser(practice) {
     assert.match(key, /^vr\.series\.[a-f0-9.-]+$/);
     assert.match(value, /^[a-f0-9-]{36}$/);
   }
+  assert.match(lost, /^[a-f0-9-]{36}$/);
   await page.goto(root + "today");
   await page.getByText("Recover a series by reference").click();
   await page.getByLabel("Full operation reference").fill(lost);
