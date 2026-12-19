@@ -36,6 +36,10 @@ describe("Weekly operation transport", () => {
       );
     }
   });
+  it.each(["create","move","cancel"] as const)("refuses settled %s visits",kind=>{
+    for(const status of [{stopped:true},{appointment:"recorded"}])
+      expect(()=>childRequest(kind,{...step,...status})).toThrow("unconfirmed");
+  });
   it("uses the same canonical booking key for commit and recovery without client duration", () => {
     expect(childRequest("create", step)).toEqual({
       path: "creation/commit",

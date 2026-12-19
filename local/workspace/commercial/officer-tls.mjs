@@ -164,7 +164,7 @@ export async function namedOfficers(origin, connections) {
 // Drive the production console through its prompts, on a fresh personal TLS
 // connection. Only the synthetic login is passed to the child process.
 export async function manageConsole(dsn, application, grant, action) {
-  await recoverConsole(dsn, { application,grant,action }, true);
+  return recoverConsole(dsn, { application,grant,action }, true);
 }
 export async function recoverConsole(dsn, attestation, managing=false) {
   const url = new URL(dsn);
@@ -225,6 +225,7 @@ export async function recoverConsole(dsn, attestation, managing=false) {
     } finally {
       if(managing) rmSync(saved,{force:true});
     }
+    return attestation;
   } finally {
     for (const path of [profile, file]) rmSync(path, { force: true });
     rmdirSync(dir);

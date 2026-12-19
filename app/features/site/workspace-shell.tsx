@@ -1,3 +1,4 @@
+import { SeriesRecovery } from "./appointment-series";
 import { WorkspaceActivation } from "./workspace-activation";
 import { PracticeTeam, JoinPractice } from "./practice-team";
 import { PracticeConfiguration } from "./practice-configuration";
@@ -187,6 +188,7 @@ export function WorkspaceShell({
             <h1>{title}</h1>
             {tenant?.status==="ACTIVE" && ["today","calendar"].includes(page) && tenant.capabilities.includes("appointments.create") &&
               <a className="ws-choice" href={workspacePath(tenant.id,"booking")}>New appointment</a>}
+            {tenant && !restricted && page==="today" && <SeriesRecovery tenant={tenant.id} subject={subject}/>}
             {tenant && (page !== "today" || restricted) && (
               <p className="ws-context">
                 {tenant.status} · {tenant.timezone ?? "Timezone unconfigured"}

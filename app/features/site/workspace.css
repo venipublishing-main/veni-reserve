@@ -486,3 +486,5 @@
 .ws-series li { padding-block: .45rem; border-bottom: 1px solid #cee0d7; }
 .ws-series button { margin: .5rem .5rem 0 0; }
 .ws-series a { text-decoration: underline; }
+
+.ws-series code { overflow-wrap: anywhere; user-select: all; }

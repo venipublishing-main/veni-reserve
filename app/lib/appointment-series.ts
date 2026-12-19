@@ -21,6 +21,14 @@ export type SeriesPlan = {
   timezone: string;
   items: {
     day: string;
+    position?: number;
+    stopped?: boolean;
+    original?: number;
+    proposed?: number;
+    customer?: string;
+    service?: string;
+    practitioner?: string;
+    location?: string;
     conflict: string | null;
     key: string | null;
     appointment: string | null;
@@ -29,6 +37,8 @@ export type SeriesPlan = {
 };
 
 export const seriesErrors: Record<string, string> = {
+  unfinished_creation: "Finish or stop the original creation before changing the series.",
+  series_settled: "The remaining visits were stopped. Check the saved results.",
   ...creationErrors,
   ...moveFailures,
   series_limit:
@@ -48,7 +58,7 @@ export function childRequest(
   kind: SeriesPlan["kind"],
   item: SeriesPlan["items"][number],
 ) {
-  if (!item.key || !item.decision || item.conflict) throw Error("unconfirmed");
+  if (!item.key || !item.decision || item.conflict || item.stopped || item.appointment) throw Error("unconfirmed");
   const {
     booking,
     expected,

@@ -72,6 +72,12 @@ export async function officerOperation(client, evidence) {
         "select * from reserve_internal.workspace_review_queue()",
       )
     ).rows;
+  const lifecycle=["suspend","resume","revoke"].includes(evidence.action);
+  if(lifecycle && ("grant" in evidence || "revision" in evidence) &&
+    (!identifier.test(evidence.grant)|| !Number.isInteger(evidence.revision)||evidence.revision<0))
+    throw Error("Incomplete grant selection");
+  // Unbound historical files can only retrieve a matching receipt in SQL.
+  if(!lifecycle && evidence.grant) throw Error("Wrong queue");
   const decision=[evidence.action,evidence.reference,evidence.digest];
   const {rows}=evidence.grant
     ? await client.query("select reserve_internal.manage_workspace($1,$2,$3,$4,$5,$6) receipt",
@@ -175,6 +181,8 @@ async function main(configPath) {
         evidence.action +
         " for " +
         evidence.application +
+        (evidence.grant?" grant "+evidence.grant+" revision "+evidence.revision:
+          ["suspend","resume","revoke"].includes(evidence.action)?" (legacy receipt lookup only)":"") +
         " with evidence " +
         evidence.reference +
         " [yes/no]: ",
@@ -201,6 +209,8 @@ if (
     const code = /^[A-Z0-9]{5}$/.test(error.code)
       ? " (" + error.code + ")"
       : "";
+    if(error.message==="fresh_grant_selection_required")
+      process.stderr.write("No matching historical decision. Choose M and review the current grant before a new decision.\n");
     process.stderr.write(
       "Decision unconfirmed" +
         code +

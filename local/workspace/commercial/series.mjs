@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import console from "node:console";
 import { performance } from "node:perf_hooks";
-import { ok, rpc, sql, uuid } from "../../practitioner-schedules/fixture.mjs";
+import { authorize,signIn,ok, rpc, sql, uuid } from "../../practitioner-schedules/fixture.mjs";
 
 export async function qualifySeries({
+  client,post,gateway,settle,
   a,
   b,
   permit,
@@ -171,7 +172,7 @@ export async function qualifySeries({
     target,
     booking: ids[2],
     expected: 1,
-    on_date: day(4),
+    on_date: day(5),
     destination: a.practitioner,
   });
   await lifecycle(a, "move_scheduled_appointment", {
@@ -191,6 +192,13 @@ export async function qualifySeries({
     time: "09:00",
     timezone: base.timezone,
   };
+  // The individually moved third visit and fourth visit now share one day.
+  const collision=await plan({...change,booking:ids[2],shift:1});
+  assert.deepEqual(collision.items.slice(0,2).map(x=>[x.position,x.conflict]),[[3,null],[4,"series_overlap"]]);
+  assert.notEqual(collision.items[0].original,collision.items[1].original);
+  assert.equal(collision.items[0].proposed,collision.items[1].proposed);
+  assert.deepEqual((await recover(collision)).items,collision.items);
+  console.log("PASS buffered destination collision in original visit order");
   const move = await accept(await plan(change));
   assert.equal(move.items.length, 3);
   for (const step of move.items) await mutate(step, "move");
@@ -285,6 +293,74 @@ export async function qualifySeries({
   }
   const suspended = await interrupt(a),
     expired = await interrupt(b);
+  const triple=async n=>accept(await plan({...base,first:day(n),last:day(n+2)}));
+  const stop=async op=>ok(await call(op.key,"stop",{confirm:true}));
+  const failure=async (step,kind,clock,code)=>{
+    const command=kind==="create"?"commit_creation":kind==="move"?"move_scheduled_appointment":"cancel_scheduled_appointment";
+    const args=kind==="create"?createArgs(step):{...step.decision,request_key:step.key,target,receipt_only:false};
+    delete args.minutes;
+    delete args.original_ms;
+    const token=await permit(a,args,command);
+    const original=clock && sql("select pg_get_functiondef('reserve_internal."+clock+"()'::regprocedure)");
+    try {
+      if(clock)sql("create or replace function reserve_internal."+clock+"() returns timestamptz language sql stable security invoker set search_path='' as $$select statement_timestamp()+interval '11 minutes'$$");
+      const rejected=await post(a,command,args,{"X-Reserve-Permit":token});
+      assert.equal(rejected.ok,false);
+      const error=await rejected.json();
+      if(code)assert.equal(error.message,code);
+      console.log("PASS original request denied",kind,error.message);
+    }finally{if(clock)sql(original)}
+    await ok(await post(a,"desk_dispatch",{target,command_name:command,operation_key:step.key,deadline_ms:Date.now()+4500,recovery:true},{"X-Reserve-Installation":gateway}));
+    assert.equal((await a.call(a.first,command,{...args,receipt_only:true})).recorded,false);
+  };
+  async function verifyStop(op){
+    const before=await recover(op);
+    assert.deepEqual(before.items.map(x=>!!x.appointment),[true,false,false]);
+    assert.equal((await call(op.key,"stop",{confirm:false})).ok,false);
+    const stopped=await stop(op);
+    assert.deepEqual(stopped.items.map(x=>x.stopped),[false,true,true]);
+    assert.equal(stopped.series,op.series);
+    assert.equal(stopped.items[0].appointment,before.items[0].appointment);
+    assert.deepEqual(await stop(op),stopped);
+    assert.equal((await call(op.key,"accept",{acknowledge:true})).status,409);
+    return stopped;
+  }
+  const delayed=await triple(15);
+  const booked=await create(delayed.items[0]);
+  const laterCancel={kind:"cancel",booking:booked.appointment_id,scope:"remaining",timezone:base.timezone};
+  assert.equal((await call(randomUUID(),"preview",laterCancel)).status,409);
+  await failure(delayed.items[1],"create","operator_commit_time","offer_changed");
+  const late=createArgs(delayed.items[2]);
+  const latePermit=await permit(a,late);
+  const stopped=await verifyStop(delayed);
+  const signedIn={access:await authorize(client,await signIn(a.first))};
+  assert.deepEqual(await ok(await call(delayed.key,"recover",{},signedIn)),stopped);
+  assert.equal((await call(delayed.key,"recover",{},a.second)).ok,false);
+  assert.equal((await commit(a,late,latePermit)).ok,false);
+  await settle(a,late.request_key);
+  const remaining=await accept(await plan(laterCancel));
+  assert.equal(remaining.items.length,1);
+  await mutate(remaining.items[0],"cancel");
+  assert.equal((await recover(delayed)).items[0].appointment,booked.appointment_id);
+  const contested=await triple(21);
+  await create(contested.items[0]);
+  await create({...contested.items[1],key:randomUUID()});
+  await failure(contested.items[1],"create");
+  await verifyStop(contested);
+  const group=await triple(28);
+  for(const s of group.items) await create(s);
+  const members=(await recover(group)).items.map(x=>x.appointment);
+  const futureMove=await accept(await plan({...change,booking:members[0]}));
+  await mutate(futureMove.items[0],"move");
+  await failure(futureMove.items[1],"move","booking_evaluation_time","preview_changed");
+  await verifyStop(futureMove);
+  const futureCancel=await accept(await plan({...laterCancel,booking:members[0]}));
+  await mutate(futureCancel.items[0],"cancel");
+  await lifecycle(a,"confirm_pending_appointment",{booking:members[1],expected:1});
+  await failure(futureCancel.items[1],"cancel");
+  await verifyStop(futureCancel);
+  assert.equal(sql("select revision from reserve_internal.appointments where id='"+uuid(members[2])+"'"),"1");
+  console.log("PASS settled remainders, denied stale tabs and delayed permit, reauthentication, same-tenant actor isolation, expired reviews, competing booking and changed revision.");
   const raceInput = { ...base, first: day(19), last: day(20) };
   const race = await accept(await plan(raceInput));
   const competing = await accept(await plan(raceInput));

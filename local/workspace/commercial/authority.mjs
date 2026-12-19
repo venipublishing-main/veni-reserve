@@ -35,6 +35,7 @@ export async function review(
   originalKey,
   proof,
   beforeCommit,
+  binding,
 ) {
   const endpoint = new URL(connection);
   assert.ok(
@@ -52,7 +53,10 @@ export async function review(
         )
       ).rows;
     await client.query("begin");
-    const r = await client.query(
+    const r = binding ? await client.query(
+      "select reserve_internal.manage_workspace($1,$2,$3,$4,$5,$6) receipt",
+      [tenant,binding.grant,binding.revision,action,originalKey,proof],
+    ) : await client.query(
       "select reserve_internal.workspace_review($1,$2,$3,$4) receipt",
       [tenant, action, originalKey, proof],
     );

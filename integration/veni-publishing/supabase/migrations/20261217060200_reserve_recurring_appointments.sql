@@ -27,6 +27,35 @@ begin
   join reserve.roles role on role.id=mr.role_id where m.tenant_id=w.tenant_id and m.user_id=officer.person and role.code='owner')
  order by w.requested_at,w.tenant_id;
 end $$;
+-- Retain the reviewed implementation privately. Keep existing caller ACLs
+-- on workspace_review. Its lifecycle path may only retrieve prior receipts.
+do $bind$
+declare original text; marker text:='FUNCTION reserve_internal.workspace_review(';
+begin
+ original:=pg_get_functiondef('reserve_internal.workspace_review(uuid,text,uuid,text)'::regprocedure);
+ if position(marker in original)=0 then raise exception 'Unexpected officer implementation'; end if;
+ execute replace(original,marker,'FUNCTION reserve_internal.apply_workspace_decision(');
+end $bind$;
+revoke all on function reserve_internal.apply_workspace_decision(uuid,text,uuid,text)
+ from public,anon,authenticated,service_role,veni_mandate_verifier,veni_entitlement_reviewer,veni_entitlement_consumer;
+
+create or replace function reserve_internal.workspace_review(target uuid, step text, reference uuid, digest text)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare officer reserve_internal.workspace_reviewers;
+begin
+ if step is null then raise invalid_parameter_value; end if;
+ if step in ('suspend','resume','revoke') then
+   perform reserve_internal.lock_workspace_book();
+   perform 1 from reserve_internal.workspace_management_queue() limit 1;
+   officer:=reserve_internal.current_officer();
+   if not exists(select from reserve_internal.workspace_events e where e.tenant_id=target
+      and e.evidence=reference and e.actor=session_user and e.action=step and e.proof=digest
+      and (e.officer_person is null or e.officer_person=officer.person) and e.result is not null)
+   then raise exception using errcode='PT409',message='fresh_grant_selection_required'; end if;
+ end if;
+ return reserve_internal.apply_workspace_decision(target,step,reference,digest);
+end $$;
+
 create function reserve_internal.manage_workspace(target uuid, grant_key uuid, expected integer, step text, reference uuid, digest text)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare prior reserve_internal.workspace_events;
@@ -39,11 +68,12 @@ begin
  select * into prior from reserve_internal.workspace_events where tenant_id=target and evidence=reference;
  if found then
    if prior.result is distinct from grant_key then raise exception 'Management conflict'; end if;
+   return reserve_internal.workspace_review(target,step,reference,digest);
  elsif not exists(select from reserve_internal.workspace_management_queue() q
    where q.application=target and q.grant_id=grant_key and q.revision=expected) then
    raise exception using errcode='PT409',message='grant_changed';
  end if;
- return reserve_internal.workspace_review(target,step,reference,digest);
+ return reserve_internal.apply_workspace_decision(target,step,reference,digest);
 end $$;
 revoke all on function reserve_internal.workspace_management_queue(),reserve_internal.manage_workspace(uuid,uuid,integer,text,uuid,text)
  from public,anon,authenticated,service_role;
@@ -58,6 +88,7 @@ create table reserve_internal.series_plans(
 );
 create table reserve_internal.series_steps(
  tenant uuid not null, actor uuid not null, operation_id uuid not null, position_no integer not null check(position_no between 1 and 8),
+ visit_no integer not null, original_ms bigint, proposed_ms bigint, booking_id uuid,
  local_day date not null, command text not null check(command in ('create','cancel','move')),
  child_key uuid not null default gen_random_uuid(), payload jsonb, conflict text,
  primary key(tenant,actor,operation_id,position_no), unique(tenant,actor,child_key),
@@ -70,9 +101,18 @@ create table reserve_internal.series_acceptance(
  primary key(tenant,actor,operation_id),
  foreign key(tenant,actor,operation_id) references reserve_internal.series_plans
 );
+-- A single unique slot arbitrates late canonical inserts versus explicit stop.
+-- Neither transaction can commit from an old snapshot after losing the slot.
+create table reserve_internal.series_results(
+ tenant uuid not null, actor uuid not null, child_key uuid not null,
+ outcome text not null check (outcome in ('saved','stopped')),
+ decided_at timestamptz not null default clock_timestamp(),
+ primary key(tenant,actor,child_key),
+ foreign key(tenant,actor,child_key) references reserve_internal.series_steps(tenant,actor,child_key)
+);
 do $$ declare rel text;
 begin
- foreach rel in array array['series_plans','series_steps','series_acceptance'] loop
+ foreach rel in array array['series_plans','series_steps','series_acceptance','series_results'] loop
    execute format('alter table reserve_internal.%I enable row level security',rel);
    execute format('revoke all on reserve_internal.%I from public,anon,authenticated,service_role',rel);
    execute format('create trigger immutable_series before update or delete or truncate on reserve_internal.%I for each statement execute function veni_billing.immutable_history()',rel);
@@ -111,12 +151,15 @@ begin
    if (b->>'original_ms')::bigint <= extract(epoch from clock_timestamp())*1000 then raise insufficient_privilege; end if;
  end if;
  if new.fingerprint is distinct from wanted then raise exception using errcode='PT409',message='series_conflict'; end if;
+ insert into reserve_internal.series_results(tenant,actor,child_key,outcome) values(s.tenant,s.actor,s.child_key,'saved')
+   on conflict do nothing;
+ if not found then raise exception using errcode='PT409',message='series_settled'; end if;
  return new;
 end $$;
 revoke all on function reserve_internal.series_guard() from public,anon,authenticated,service_role;
-create trigger series_creation before insert on reserve_internal.operator_booking_requests
+create trigger series_creation after insert on reserve_internal.operator_booking_requests
  for each row execute function reserve_internal.series_guard();
-create trigger series_change before insert on reserve_internal.appointment_mutation_receipts
+create trigger series_change after insert on reserve_internal.appointment_mutation_receipts
  for each row execute function reserve_internal.series_guard();
 
 -- Reject nonexistent and repeated wall minutes. Offsets are sampled on both
@@ -139,7 +182,7 @@ declare
  kind text; zone_name text; first_day date; last_day date; every_n int; days int[]; wall_time time;
  series uuid; idx integer:=0; local_date date; instant bigint; details jsonb; payload jsonb;
  problem text; source record; anchor_no integer; scope_name text; accepted boolean; result jsonb;
- occupied_until bigint; new_start bigint; new_end bigint; partial_ok boolean;
+ occupied_until bigint; destinations jsonb:='[]'; span int8range; metadata jsonb; new_start bigint; new_end bigint; partial_ok boolean;
 begin
  if subject is null or not reserve_internal.has_capability(target,'tenant.read') or
    reserve_internal.current_membership_id(target) is null or not reserve_internal.operational_workspace(target)
@@ -157,7 +200,7 @@ begin
         where l.tenant_id=target and l.user_id=subject and l.revoked_at is null and st.status='ACTIVE' and l.staff_id=a.staff_id)));
    return result;
  end if;
- if operation_key is null or action is null or action not in ('preview','accept','recover') or
+ if operation_key is null or action is null or action not in ('preview','accept','recover','stop') or
     input is null or jsonb_typeof(input)<>'object' or octet_length(input::text)>2048 then raise invalid_parameter_value; end if;
  perform pg_advisory_xact_lock(hashtextextended(target::text||subject::text||operation_key::text,631));
  select * into plan from reserve_internal.series_plans p
@@ -198,22 +241,26 @@ begin
      if scope_name is null or scope_name not in ('future','remaining') or (kind='move' and scope_name<>'future') then raise invalid_parameter_value; end if;
      select m.series_id,m.position_no into strict series,anchor_no from reserve_internal.series_members m
       where m.tenant=target and m.appointment_id=(input->>'booking')::uuid;
+     if exists(select from reserve_internal.series_plans p join reserve_internal.series_steps x using(tenant,actor,operation_id)
+       where p.tenant=target and p.series_id=series and x.command='create' and x.conflict is null
+       and not exists(select from reserve_internal.series_results z where (z.tenant,z.actor,z.child_key)=(x.tenant,x.actor,x.child_key)))
+     then raise exception using errcode='PT409',message='unfinished_creation'; end if;
    end if;
    insert into reserve_internal.series_plans(tenant,actor,operation_id,series_id,proposal,zone)
     values(target,subject,operation_key,series,input,zone_name) returning * into plan;
    for source in
-    select first_day+n as day, null::reserve_internal.appointments as visit from generate_series(0,last_day-first_day) n
+    select first_day+n as day, null::reserve_internal.appointments as visit,0 as visit_no from generate_series(0,last_day-first_day) n
       where extract(isodow from first_day+n)::int=any(days)
       and ((n+extract(isodow from first_day)::int-1)/7)%every_n=0
     union all
-    select (to_timestamp(a.start_ms/1000.0) at time zone zone_name)::date,a
+    select (to_timestamp(a.start_ms/1000.0) at time zone zone_name)::date,a,m.position_no
       from reserve_internal.series_members m join reserve_internal.appointments a on a.tenant_id=m.tenant and a.id=m.appointment_id
       where kind<>'create' and m.tenant=target and m.series_id=series and (scope_name='remaining' or m.position_no>=anchor_no)
-      order by 1
+      order by 1,3
    loop
     idx:=idx+1;
     if idx>8 then raise exception using errcode='PT409',message='series_limit'; end if;
-    problem:=null; payload:=null; local_date:=source.day;
+    problem:=null; payload:=null; instant:=null; local_date:=source.day;
     begin
      if kind<>'create' and ((source.visit).status<>'SCHEDULED' or (source.visit).start_ms<=extract(epoch from clock_timestamp())*1000)
        then raise exception using errcode='PT409',message='preserved'; end if;
@@ -244,6 +291,12 @@ begin
           (to_timestamp(instant/1000.0) at time zone (source.visit).practitioner_timezone)::date,(source.visit).staff_id);
          if not coalesce((details->'starts') @> jsonb_build_array(instant),false) then
            raise exception using errcode='PT409',message='unavailable_start'; end if;
+         span:=int8range(instant-(source.visit).buffer_before_minutes::bigint*60000,
+           instant+((source.visit).duration_minutes::bigint+(source.visit).buffer_after_minutes::bigint)*60000,'[)');
+         if exists(select from jsonb_array_elements(destinations) x
+            where x->>'staff'=(source.visit).staff_id::text and (x->>'span')::int8range && span)
+         then raise exception using errcode='PT409',message='series_overlap'; end if;
+         destinations:=destinations||jsonb_build_object('staff',(source.visit).staff_id,'span',span::text);
          payload:=payload||jsonb_build_object('service',(source.visit).service_id,'location',(source.visit).location_id,
            'practitioner',(source.visit).staff_id,'start_ms',instant,'review',details->'review');
        end if;
@@ -251,12 +304,16 @@ begin
     exception when sqlstate 'PT409' then
       problem:=sqlerrm; payload:=null;
     end;
-    insert into reserve_internal.series_steps(tenant,actor,operation_id,position_no,local_day,command,payload,conflict)
-      values(target,subject,operation_key,idx,local_date,kind,payload,problem);
+    insert into reserve_internal.series_steps(tenant,actor,operation_id,position_no,local_day,command,payload,conflict,visit_no,original_ms,proposed_ms,booking_id)
+      values(target,subject,operation_key,idx,local_date,kind,payload,problem,coalesce(nullif(source.visit_no,0),idx),
+        (source.visit).start_ms,instant,(source.visit).id);
    end loop;
    if idx=0 then raise exception using errcode='PT409',message='empty_series'; end if;
  end if;
  if action='accept' then
+   if exists(select from reserve_internal.series_steps x join reserve_internal.series_results z using(tenant,actor,child_key)
+     where (x.tenant,x.actor,x.operation_id)=(target,subject,operation_key) and z.outcome='stopped')
+   then raise exception using errcode='PT409',message='series_settled'; end if;
    partial_ok:=input->'acknowledge'='true'::jsonb;
    if partial_ok is not true then raise exception using errcode='PT409',message='acknowledgement_required'; end if;
    if not exists(select from reserve_internal.series_steps s where (s.tenant,s.actor,s.operation_id)=(target,subject,operation_key) and s.conflict is null)
@@ -264,14 +321,36 @@ begin
    insert into reserve_internal.series_acceptance values(target,subject,operation_key,true,clock_timestamp()) on conflict do nothing;
  end if;
  select exists(select from reserve_internal.series_acceptance x where (x.tenant,x.actor,x.operation_id)=(target,subject,operation_key)) into accepted;
- select jsonb_agg(jsonb_build_object('day',s.local_day,'conflict',s.conflict,'decision',s.payload,
+ if action='stop' then
+   if not accepted or input is distinct from '{"confirm":true}'::jsonb then raise invalid_parameter_value; end if;
+   -- A concurrent winner forces a fresh receipt snapshot. A committed
+   -- occurrence is never replaced or cancelled by stopping an operation.
+   insert into reserve_internal.series_results(tenant,actor,child_key,outcome)
+   select x.tenant,x.actor,x.child_key,'stopped' from reserve_internal.series_steps x
+    where (x.tenant,x.actor,x.operation_id)=(target,subject,operation_key) and x.conflict is null
+      and not exists(select from reserve_internal.series_results z where (z.tenant,z.actor,z.child_key)=(x.tenant,x.actor,x.child_key))
+    order by x.position_no;
+ end if;
+ select jsonb_agg(jsonb_build_object('position',s.visit_no,'original',s.original_ms,'proposed',s.proposed_ms,
+    'stopped',coalesce(z.outcome='stopped',false),
+    'customer',case when reserve_internal.has_capability(target,'customers.read_all') then
+       case when kind='create' then cp.given_name||' '||cp.surname else cp.given_name end end,
+    'service',sv.name,'location',loc.name,'practitioner',coalesce(st.public_display_name,st.name),
+    'day',s.local_day,'conflict',s.conflict,'decision',s.payload,
     'key',case when accepted then s.child_key end,'appointment',coalesce(r.appointment_id,h.appointment_id)) order by s.position_no)
  into result from reserve_internal.series_steps s
+ left join reserve_internal.series_results z using(tenant,actor,child_key)
+ left join reserve_internal.appointments a on a.tenant_id=s.tenant and a.id=s.booking_id
+ left join reserve_internal.booking_people_context people on people.tenant_id=s.tenant and people.appointment_id=a.id
+ left join reserve_internal.customer_profiles cp on cp.tenant_id=s.tenant and cp.customer_id=coalesce(people.primary_customer_id,(plan.proposal->>'customer')::uuid)
+ left join reserve_internal.services sv on sv.tenant_id=s.tenant and sv.id=coalesce(a.service_id,(plan.proposal->>'service')::uuid)
+ left join reserve_internal.locations loc on loc.tenant_id=s.tenant and loc.id=coalesce(a.location_id,(plan.proposal->>'location')::uuid)
+ left join reserve_internal.staff_members st on st.tenant_id=s.tenant and st.id=coalesce(a.staff_id,(plan.proposal->>'practitioner')::uuid)
  left join reserve_internal.operator_booking_requests r on (r.tenant_id,r.actor_user_id,r.request_key)=(s.tenant,s.actor,s.child_key) and s.command='create'
  left join reserve_internal.appointment_mutation_receipts h on (h.tenant_id,h.actor_user_id,h.request_key)=(s.tenant,s.actor,s.child_key)
      and h.operation=case s.command when 'move' then 'rescheduled' when 'cancel' then 'cancelled' end
  where (s.tenant,s.actor,s.operation_id)=(target,subject,operation_key);
- return jsonb_build_object('key',operation_key,'kind',kind,'timezone',plan.zone,'accepted',accepted,'items',result);
+ return jsonb_build_object('key',operation_key,'series',plan.series_id,'kind',kind,'timezone',plan.zone,'accepted',accepted,'items',result);
 end $$;
 revoke all on function reserve_internal.series_plan(uuid,uuid,text,jsonb) from public,anon,authenticated,service_role;
 grant execute on function reserve_internal.series_plan(uuid,uuid,text,jsonb) to authenticated;

@@ -412,23 +412,23 @@ try {
         )
       : null;
     grantChecks?.();
-    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql", ...(process.argv.includes("--release-candidate") ? ["20261214034222_reserve_release_boundary.sql"] : [])] : preflight
+    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql", ...(process.argv.includes("--release-candidate") ? ["20261214034222_reserve_release_boundary.sql","20261217060200_reserve_recurring_appointments.sql"] : [])] : preflight
       ? ["20261211102752_reserve_staff_dispatch.sql"]
       : [
           "20261206031848_reserve_scoped_projection.sql",
           "20261206032629_reserve_named_desk_coordination.sql",
           "20261206041730_reserve_operator_choice_scope.sql",
         ]) {
-      db(
-        readFileSync(
-          "integration/veni-publishing/supabase/migrations/" + file,
-          "utf8",
-        ),
-        file,
-      );
+      const migration=readFileSync("integration/veni-publishing/supabase/migrations/"+file,"utf8").replaceAll("\r\n","\n");
+      console.log("Finance clone applying",file,createHash("sha256").update(migration).digest("hex"));
+      db(migration,file);
       assert.equal(facts(), baseline);
       if(releaseCandidate) assert.equal(preservedAuthority(),authorityBefore,"Preserve existing immutable decisions and Performance organisations");
       if(activation)assert.equal(roleMemberships(),originalMemberships,"Preserve cluster role membership and grantors");
+    }
+    if(releaseCandidate){
+      assert.equal(db("select to_regprocedure('public.reserve_series_plan(uuid,uuid,text,jsonb)') is not null and to_regclass('reserve_internal.series_results') is not null and to_regprocedure('reserve_internal.manage_workspace(uuid,uuid,integer,text,uuid,text)') is not null"),"t","Final recurring revision must be present");
+      console.log("PASS finance clone v71, purchases and lines, documents and lines, decisions, Performance organisations, role memberships and grantors unchanged.");
     }
     verify();
     grantChecks?.(true);

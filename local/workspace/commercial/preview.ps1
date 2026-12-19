@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([ValidateSet('Start','Preflight','Stop','Expiry','Verify','Review','Consume')]
+param([ValidateSet('Browser','Start','Preflight','Stop','Expiry','Verify','Review','Consume')]
       [string]$Mode='Start')
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
@@ -19,7 +19,7 @@ function Get-PreviewStack {
     $name=(Get-Content -LiteralPath $state -Raw).Trim()
     if ($name -cnotmatch '^preview-[a-zA-Z0-9]{6}$') {throw 'Unexpected preview marker'}
     $dir=Join-Path $root ".tmp/$name/reserve-m32"
-    if ((Get-Content "$dir/supabase/config.toml")[0] -cne 'project_id = "reserve_m32_local"') {throw 'Unexpected project'}
+    if ((Get-Content "$dir/supabase/config.toml")[0] -cne 'project_id = "reserve_m629_local"') {throw 'Unexpected project'}
     $dir
 }
 if ($Mode -in 'Verify','Review','Consume') {
@@ -28,7 +28,7 @@ if ($Mode -in 'Verify','Review','Consume') {
     $receipts=Join-Path $dir $login
     [void][IO.Directory]::CreateDirectory($receipts)
     $profile=Join-Path $receipts 'connection.json'
-    @{host='localhost';port=59422;user=$login;caFile='.tmp/m630-officer-ca.pem';receiptsDir=$receipts} |
+    @{host='localhost';port=62922;user=$login;caFile='.tmp/m630-officer-ca.pem';receiptsDir=$receipts} |
         ConvertTo-Json | Set-Content -LiteralPath $profile
     $env:PGPASSWORD=Read-PreviewSecret $Mode
     try {node operations/commercial/officer.mjs $profile} finally {Remove-Item Env:PGPASSWORD}
@@ -47,7 +47,7 @@ function Stop-ReservePreview {
 }
 if ($Mode -eq 'Stop') {Stop-ReservePreview; exit}
 if ((Test-Path $state) -or (Test-Path '.dev.vars') -or
-    (docker ps -aq --filter name=reserve_m32_local) -or (docker volume ls -q --filter name=reserve_m32_local)) {
+    (docker ps -aq --filter name=reserve_m629_local) -or (docker volume ls -q --filter name=reserve_m629_local)) {
     throw 'An existing preview, project volume or .dev.vars is present. Follow the recovery guide first.'
 }
 if (-not (Get-Command openssl -ErrorAction SilentlyContinue)) {
@@ -57,7 +57,7 @@ openssl version
 if (-not ((@($env:ProgramFiles,${env:ProgramFiles(x86)},$env:LOCALAPPDATA) | Where-Object {
     Test-Path (Join-Path $_ 'Microsoft/Edge/Application/msedge.exe')
 }))) {throw 'Microsoft Edge is required'}
-foreach ($port in 59420,59421,59422,59431,59432) {
+foreach ($port in 62920,62921,62922,62931,62932) {
     $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$port)
     try {$listener.Start()} finally {$listener.Stop()}
 }
@@ -84,12 +84,16 @@ node local/workspace/installation/preview.mjs $env:RESERVE_ACCOUNT_CHECKOUT $arc
 $new=@(Get-ChildItem .tmp/preview-* -Directory -Name | Where-Object {$_ -notin $before})
 if ($new.Count -ne 1) {throw 'Cannot identify a unique new preview'}
 $stack=Join-Path $root ".tmp/$($new[0])/reserve-m32"
+$config=Join-Path $stack 'supabase/config.toml'
+$local=Get-Content -Raw -LiteralPath $config
+if (!$local.StartsWith('project_id = "reserve_m32_local"')) {throw 'Unexpected source project'}
+$local.Replace('reserve_m32_local','reserve_m629_local').Replace('5942','6292').Replace('5943','6293') | Set-Content -LiteralPath $config -NoNewline
 node local/workspace/commercial/stage.mjs $stack $env:RESERVE_COMMERCIAL_CHECKOUT --release-candidate
 [IO.File]::Open($state,'CreateNew').Close()
 Set-Content -LiteralPath $state -Value $new[0]
 try {
     node $cli start --workdir $stack -x realtime,storage-api,imgproxy,studio,postgres-meta,mailpit,edge-runtime,logflare,vector,supavisor > $null
-    $option='--expiry'
+    $option=if ($Mode -eq 'Browser') {'--browser'} else {'--expiry'}
     if ($Mode -eq 'Start') {
         $option='--human-walkthrough'
         foreach ($duty in 'VERIFY','REVIEW','CONSUME') {
