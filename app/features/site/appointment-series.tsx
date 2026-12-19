@@ -119,7 +119,7 @@ export function SeriesRecovery({
   tenant: string;
   subject: string;
 }) {
-  const [reference,setReference]=useState("");
+  const [reference, setReference] = useState("");
   const [saved, setSaved] = useState<string[]>([]);
   useEffect(() => {
     const key = prefix(tenant, subject);
@@ -134,9 +134,27 @@ export function SeriesRecovery({
     <>
       <details className="ws-series">
         <summary>Recover a series by reference</summary>
-        <label>Full operation reference<input value={reference} autoComplete="off" onChange={e=>setReference(e.target.value.trim())}/></label>
-        <button type="button" disabled={!tenantIdPattern.test(reference)}
-          onClick={()=>{setSaved(keys=>[reference,...keys.filter(k=>k!==reference)]);setReference("")}}>Find operation</button>
+        <label>
+          Full operation reference
+          <input
+            value={reference}
+            autoComplete="off"
+            onChange={(e) => setReference(e.target.value.trim())}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={!tenantIdPattern.test(reference)}
+          onClick={() => {
+            setSaved((keys) => [
+              reference,
+              ...keys.filter((k) => k !== reference),
+            ]);
+            setReference("");
+          }}
+        >
+          Find operation
+        </button>
       </details>
       {saved.map((key) => (
         <SeriesOperation
@@ -165,7 +183,7 @@ function SeriesOperation({
 }) {
   const post = useSeriesTransport(tenant);
   const [plan, setPlan] = useState(initial);
-  const [end,setEnd]=useState(false);
+  const [end, setEnd] = useState(false);
   const [ack, setAck] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -189,19 +207,31 @@ function SeriesOperation({
         await recover();
         return;
       }
-      if(mode==="stop"){
-        const latest=await recover();
-        if(!latest.accepted || !end)throw Error("unconfirmed");
-        for(const item of latest.items){
-          if(item.appointment || item.stopped || item.conflict)continue;
-          const next=childRequest(latest.kind,item);
-          const result=await post<{recorded?:boolean}>(next.receipt,next.body);
-          if(result.recorded!==false){
-            const verified=await recover();
-            if(!verified.items.some(v=>v.key===item.key && v.appointment))throw Error("unknown");
+      if (mode === "stop") {
+        const latest = await recover();
+        if (!latest.accepted || !end) throw Error("unconfirmed");
+        for (const item of latest.items) {
+          if (item.appointment || item.stopped || item.conflict) continue;
+          const next = childRequest(latest.kind, item);
+          const result = await post<{ recorded?: boolean }>(
+            next.receipt,
+            next.body,
+          );
+          if (result.recorded !== false) {
+            const verified = await recover();
+            if (
+              !verified.items.some((v) => v.key === item.key && v.appointment)
+            )
+              throw Error("unknown");
           }
         }
-        setPlan(await post<SeriesPlan>("series",{action:"stop",key:original,input:{confirm:true}}));
+        setPlan(
+          await post<SeriesPlan>("series", {
+            action: "stop",
+            key: original,
+            input: { confirm: true },
+          }),
+        );
         return;
       }
       const uncertain = localStorage.getItem(storageKey);
@@ -222,8 +252,11 @@ function SeriesOperation({
             next.body,
           );
           if (prior.recorded !== false) {
-            const verified=await recover();
-            if(!verified.items.some(v=>v.key===item.key && v.appointment))throw Error("unknown");
+            const verified = await recover();
+            if (
+              !verified.items.some((v) => v.key === item.key && v.appointment)
+            )
+              throw Error("unknown");
             continue;
           }
           // The original negative receipt retires outstanding dispatches for five seconds.
@@ -237,9 +270,11 @@ function SeriesOperation({
     } catch (error) {
       setAck(false);
       setEnd(false);
-      setMessage(mode==="stop"?"Stop unconfirmed. Check saved results before trying again.":
-        seriesErrors[(error as Error).message] ??
-          "Series paused. Check saved results before retrying. Completed visits remain booked.",
+      setMessage(
+        mode === "stop"
+          ? "Stop unconfirmed. Check saved results before trying again."
+          : (seriesErrors[(error as Error).message] ??
+              "Series paused. Check saved results before retrying. Completed visits remain booked."),
       );
       await recover().catch(() => undefined);
     } finally {
@@ -248,7 +283,8 @@ function SeriesOperation({
     }
   }
   const remaining =
-    plan?.items.filter((i) => !i.conflict && !i.appointment && !i.stopped).length ?? 0;
+    plan?.items.filter((i) => !i.conflict && !i.appointment && !i.stopped)
+      .length ?? 0;
   const done = plan?.accepted && !remaining;
   return (
     <section className="ws-series" aria-label="Series review">
@@ -267,14 +303,30 @@ function SeriesOperation({
       {plan && (
         <ol>
           {plan.items.map((item, i) => {
-            const stamp=(ms:number)=>new Intl.DateTimeFormat("en-GB",{timeZone:plan.timezone,dateStyle:"medium",timeStyle:"short"}).format(ms);
+            const stamp = (ms: number) =>
+              new Intl.DateTimeFormat("en-GB", {
+                timeZone: plan.timezone,
+                dateStyle: "medium",
+                timeStyle: "short",
+              }).format(ms);
             return (
               <li key={i}>
-                <strong>Visit {item.position} · {item.customer??"Customer restricted"}</strong>
-                <div>{[item.service,item.practitioner,item.location].filter(Boolean).join(" · ")}</div>
+                <strong>
+                  Visit {item.position} ·{" "}
+                  {item.customer ?? "Customer restricted"}
+                </strong>
+                <div>
+                  {[item.service, item.practitioner, item.location]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
                 {item.original && <div>Original · {stamp(item.original)}</div>}
-                {plan.kind!=="cancel" && <div>Proposed · {item.proposed?stamp(item.proposed):item.day}</div>}
-                {item.decision&& <>{item.decision.minutes} min · </>}
+                {plan.kind !== "cancel" && (
+                  <div>
+                    Proposed · {item.proposed ? stamp(item.proposed) : item.day}
+                  </div>
+                )}
+                {item.decision && <>{item.decision.minutes} min · </>}
                 {item.conflict ? (
                   (seriesErrors[item.conflict] ??
                   "Unavailable · " + item.conflict)
@@ -287,8 +339,12 @@ function SeriesOperation({
                   >
                     Saved · Open appointment
                   </a>
+                ) : item.stopped ? (
+                  "Stopped"
+                ) : plan.accepted ? (
+                  "Pending · availability must be rechecked"
                 ) : (
-                  item.stopped?"Stopped":plan.accepted?"Pending · availability must be rechecked":"Available"
+                  "Available"
                 )}
               </li>
             );
@@ -296,7 +352,13 @@ function SeriesOperation({
         </ol>
       )}
       {message && <p role="alert">{message}</p>}
-      {done && <p role="status">{plan?.items.some(i=>i.stopped)?"Remainder stopped. Saved appointments are unchanged.":"All selected changes saved."}</p>}
+      {done && (
+        <p role="status">
+          {plan?.items.some((i) => i.stopped)
+            ? "Remainder stopped. Saved appointments are unchanged."
+            : "All selected changes saved."}
+        </p>
+      )}
       {remaining > 0 && (
         <>
           <label>
@@ -304,7 +366,10 @@ function SeriesOperation({
               type="checkbox"
               checked={ack}
               disabled={busy}
-              onChange={(e) => {setAck(e.target.checked);setEnd(false)}}
+              onChange={(e) => {
+                setAck(e.target.checked);
+                setEnd(false);
+              }}
             />{" "}
             Apply only the available visits. Each saves separately. A conflict
             or interruption may leave a partial series.
@@ -317,12 +382,35 @@ function SeriesOperation({
           </button>
         </>
       )}
-      {plan?.accepted && remaining>0 && <fieldset>
-        <legend>End the unfinished operation</legend>
-        <p>If a review expired, availability changed or a revision is stale, stop the remainder before starting another review. This does not cancel saved appointments.</p>
-        <label><input type="checkbox" checked={end} disabled={busy} onChange={e=>{setEnd(e.target.checked);setAck(false)}}/> Stop all unsaved changes permanently</label>
-        <button type="button" disabled={busy||!end} onClick={()=>void perform("stop")}>Stop remainder</button>
-      </fieldset>}
+      {plan?.accepted && remaining > 0 && (
+        <fieldset>
+          <legend>End the unfinished operation</legend>
+          <p>
+            If a review expired, availability changed or a revision is stale,
+            stop the remainder before starting another review. This does not
+            cancel saved appointments.
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={end}
+              disabled={busy}
+              onChange={(e) => {
+                setEnd(e.target.checked);
+                setAck(false);
+              }}
+            />{" "}
+            Stop all unsaved changes permanently
+          </label>
+          <button
+            type="button"
+            disabled={busy || !end}
+            onClick={() => void perform("stop")}
+          >
+            Stop remainder
+          </button>
+        </fieldset>
+      )}
       {(!plan || plan.accepted) && (
         <button disabled={busy} onClick={() => void perform("check")}>
           Check saved results

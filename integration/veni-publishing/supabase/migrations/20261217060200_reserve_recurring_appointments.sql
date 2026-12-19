@@ -334,7 +334,7 @@ begin
  select jsonb_agg(jsonb_build_object('position',s.visit_no,'original',s.original_ms,'proposed',s.proposed_ms,
     'stopped',coalesce(z.outcome='stopped',false),
     'customer',case when reserve_internal.has_capability(target,'customers.read_all') then
-       case when kind='create' then cp.given_name||' '||cp.surname else cp.given_name end end,
+       case when s.command='create' then cp.given_name||' '||cp.surname else cp.given_name end end,
     'service',sv.name,'location',loc.name,'practitioner',coalesce(st.public_display_name,st.name),
     'day',s.local_day,'conflict',s.conflict,'decision',s.payload,
     'key',case when accepted then s.child_key end,'appointment',coalesce(r.appointment_id,h.appointment_id)) order by s.position_no)

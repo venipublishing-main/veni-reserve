@@ -67,76 +67,103 @@ export async function seriesBrowser(practice) {
   assert.equal(await links.count(), 2);
   const first = await links.first().getAttribute("href");
   await button("Close review").click();
-  await page.goto(root+"calendar?view=Day&day="+day(26));
-  await page.getByText("Weekly series · Visit 1", { exact:true }).first().waitFor();
+  await page.goto(root + "calendar?view=Day&day=" + day(26));
+  await page
+    .getByText("Weekly series · Visit 1", { exact: true })
+    .first()
+    .waitFor();
   await shot("calendar");
-  const pending=async(email,name,offset=25,through=32)=>{
-    await page.goto(root+"booking");
+  const pending = async (email, name, offset = 25, through = 32) => {
+    await page.goto(root + "booking");
     await page.getByLabel("Full name, email, phone or customer ID").fill(email);
     await button("Find customer").click();
-    await page.getByRole("button",{name}).click();
-    for(const label of ["Lens fitting","Main practice","Dr Linden"])await button(label).click();
-    await page.getByText("Repeat weekly",{exact:true}).click();
+    await page.getByRole("button", { name }).click();
+    for (const label of ["Lens fitting", "Main practice", "Dr Linden"])
+      await button(label).click();
+    await page.getByText("Repeat weekly", { exact: true }).click();
     await page.getByLabel("First date").fill(day(offset));
     await page.getByLabel("Through date (inclusive)").fill(day(through));
-    const dow=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(day(offset)).getUTCDay()];
-    await page.getByLabel(dow,{exact:true}).check();
+    const dow = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][
+      new Date(day(offset)).getUTCDay()
+    ];
+    await page.getByLabel(dow, { exact: true }).check();
     await page.getByLabel("Local start time").fill("13:15");
     await button("Preview visits").click();
   };
-  const customer="tara.qualification@example.invalid";
-  await pending(customer,/Tara Forest/,26,40);
+  const customer = "tara.qualification@example.invalid";
+  await pending(customer, /Tara Forest/, 26, 40);
   await button("Apply 1 visit").waitFor();
-  assert.equal(await button("Apply 1 visit").isDisabled(),true);
-  assert.equal(await page.locator(".ws-series li").count(),3);
+  assert.equal(await button("Apply 1 visit").isDisabled(), true);
+  assert.equal(await page.locator(".ws-series li").count(), 3);
   await shot("partial");
-  for(const [email,name] of [[customer,/Tara Forest/],["max@example.invalid",/Max Lake/]]){
-    await pending(email,name);
+  for (const [email, name] of [
+    [customer, /Tara Forest/],
+    ["max@example.invalid", /Max Lake/],
+  ]) {
+    await pending(email, name);
     await button("Apply 2 visits").waitFor();
-    await page.route("**/creation/commit",route=>route.abort("failed"),{times:1});
+    await page.route("**/creation/commit", (route) => route.abort("failed"), {
+      times: 1,
+    });
     await page.getByLabel(/Apply only the available visits/).check();
     await button("Apply 2 visits").click();
     await button("Keep for recovery").waitFor();
     await page.getByText(/Series paused/).waitFor();
   }
   await page.reload();
-  const reviews=page.getByRole("region",{name:"Series review"});
-  for(let i=0;i<2;i++)await reviews.nth(i).getByRole("button",{name:"Check saved results"}).click();
-  for(const name of ["Tara Forest","Max Lake"])await reviews.filter({hasText:name}).first().waitFor();
-  assert.equal(await reviews.getByRole("link").count(),0);
+  const reviews = page.getByRole("region", { name: "Series review" });
+  for (let i = 0; i < 2; i++)
+    await reviews
+      .nth(i)
+      .getByRole("button", { name: "Check saved results" })
+      .click();
+  for (const name of ["Tara Forest", "Max Lake"])
+    await reviews.filter({ hasText: name }).first().waitFor();
+  assert.equal(await reviews.getByRole("link").count(), 0);
   await shot("pending");
-  const tara=reviews.filter({hasText:"Tara Forest"});
-  const ref=await tara.locator("code").textContent();
-  const tab=await page.context().newPage();
-  await tab.goto(root+"today");
-  const stale=tab.getByRole("region",{name:"Series review"}).filter({hasText:ref});
+  const tara = reviews.filter({ hasText: "Tara Forest" });
+  const ref = await tara.locator("code").textContent();
+  const tab = await page.context().newPage();
+  await tab.goto(root + "today");
+  const stale = tab
+    .getByRole("region", { name: "Series review" })
+    .filter({ hasText: ref });
   // Only the reference is available before the authenticated lookup.
-  await tab.getByRole("region",{name:"Series review"}).filter({hasText:ref}).getByText("Check saved results").click();
-  await stale.getByText(/Tara Forest/).first().waitFor();
-  const finish=async region=>{
+  await tab
+    .getByRole("region", { name: "Series review" })
+    .filter({ hasText: ref })
+    .getByText("Check saved results")
+    .click();
+  await stale
+    .getByText(/Tara Forest/)
+    .first()
+    .waitFor();
+  const finish = async (region) => {
     await region.getByLabel(/Stop all unsaved changes permanently/).check();
-    await region.getByText("Stop remainder",{exact:true}).click();
+    await region.getByText("Stop remainder", { exact: true }).click();
     await region.getByText(/Remainder stopped/).waitFor();
   };
   await finish(tara);
   await stale.getByLabel(/Apply only the available visits/).check();
-  await stale.getByText("Apply 2 visits",{exact:true}).click();
+  await stale.getByText("Apply 2 visits", { exact: true }).click();
   await stale.getByText(/Remainder stopped/).waitFor();
-  assert.equal(await stale.getByRole("link").count(),0);
+  assert.equal(await stale.getByRole("link").count(), 0);
   await tab.close();
-  const max=reviews.filter({hasText:"Max Lake"});
-  const lost=await max.locator("code").textContent();
-  const stored=await page.evaluate(()=>{
-    const entries=Object.entries(globalThis.localStorage).filter(([k])=>k.startsWith("vr.series."));
-    for(const [k] of entries)globalThis.localStorage.removeItem(k);
+  const max = reviews.filter({ hasText: "Max Lake" });
+  const lost = await max.locator("code").textContent();
+  const stored = await page.evaluate(() => {
+    const entries = Object.entries(globalThis.localStorage).filter(([k]) =>
+      k.startsWith("vr.series."),
+    );
+    for (const [k] of entries) globalThis.localStorage.removeItem(k);
     return entries;
   });
-  assert.equal(stored.length,2);
-  for(const [key,value] of stored){
-    assert.match(key,/^vr\.series\.[a-f0-9.-]+$/);
-    assert.match(value,/^[a-f0-9-]{36}$/);
+  assert.equal(stored.length, 2);
+  for (const [key, value] of stored) {
+    assert.match(key, /^vr\.series\.[a-f0-9.-]+$/);
+    assert.match(value, /^[a-f0-9-]{36}$/);
   }
-  await page.goto(root+"today");
+  await page.goto(root + "today");
   await page.getByText("Recover a series by reference").click();
   await page.getByLabel("Full operation reference").fill(lost);
   await button("Find operation").click();
@@ -144,7 +171,9 @@ export async function seriesBrowser(practice) {
   await max.waitFor();
   await shot("reference");
   await finish(max);
-  console.log("PASS rendered partial preview, two precommit interruptions, stop from another tab, keys only and recovery from Today without a local index.");
+  console.log(
+    "PASS rendered partial preview, two precommit interruptions, stop from another tab, keys only and recovery from Today without a local index.",
+  );
   await page.goto(workerOrigin + first);
   await page
     .getByText(/Booking reference ·/)
@@ -156,15 +185,15 @@ export async function seriesBrowser(practice) {
   await page.getByLabel("Local start time").fill("09:00");
   await button("Preview visits").click();
   await button("Apply 2 visits").waitFor();
-  assert.equal(await page.getByText(/Original ·/).count(),2);
-  assert.equal(await page.getByText(/Proposed ·/).count(),2);
+  assert.equal(await page.getByText(/Original ·/).count(), 2);
+  assert.equal(await page.getByText(/Proposed ·/).count(), 2);
   await shot("future");
   await page.getByLabel(/Apply only the available visits/).check();
   await button("Apply 2 visits").click();
   await page.getByText("All selected changes saved.").waitFor();
   await button("Close review").click();
   await page.getByText(/Weekly series · Visit 1 · Exception/).waitFor();
-  await page.getByText("Change recurring visits",{exact:true}).click();
+  await page.getByText("Change recurring visits", { exact: true }).click();
   await page.getByLabel("Series action").selectOption("remaining");
   await button("Preview visits").click();
   await button("Apply 2 visits").waitFor();
@@ -174,7 +203,10 @@ export async function seriesBrowser(practice) {
   await page.getByText("All selected changes saved.").waitFor();
   await button("Close review").click();
   await page.getByText(/Weekly series · Visit 1 · Exception/).waitFor();
-  assert.equal(await page.getByText("Unsaved changes",{exact:true}).count(),0);
+  assert.equal(
+    await page.getByText("Unsaved changes", { exact: true }).count(),
+    0,
+  );
   await shot("detail");
   await button("Return to Today").click();
   await page.waitForURL("**/today");
