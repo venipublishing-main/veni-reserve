@@ -490,8 +490,10 @@ export async function qualifySeries({
     insert into reserve.role_permissions select '${restricted}',permission_code
       from reserve.role_permissions where role_id=(select id from reserve.roles where code='reception')
       and permission_code not in ('appointments.create','appointments.cancel_all');
-    update reserve.membership_roles set role_id='${restricted}' where membership_id='${member}' and
-      role_id=(select id from reserve.roles where code='reception'); commit;`);
+    with previous as (delete from reserve.membership_roles where membership_id='${member}' and
+      role_id=(select id from reserve.roles where code='reception') returning membership_id,assigned_at)
+    insert into reserve.membership_roles(membership_id,role_id,assigned_at)
+      select membership_id,'${restricted}',assigned_at from previous; commit;`);
   try {
     assert.equal((await call(group.key, "recover")).ok, false);
     assert.equal((await recover(futureMove)).kind, "move");
@@ -506,8 +508,10 @@ export async function qualifySeries({
     );
   } finally {
     sql(`begin isolation level serializable;
-      update reserve.membership_roles set role_id=(select id from reserve.roles where code='reception')
-        where membership_id='${member}' and role_id='${restricted}';
+      with previous as (delete from reserve.membership_roles where membership_id='${member}'
+        and role_id='${restricted}' returning membership_id,assigned_at)
+      insert into reserve.membership_roles(membership_id,role_id,assigned_at)
+        select membership_id,(select id from reserve.roles where code='reception'),assigned_at from previous;
       delete from reserve.role_permissions where role_id='${restricted}';
       delete from reserve.roles where id='${restricted}'; commit;`);
   }
