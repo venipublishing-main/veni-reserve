@@ -3,7 +3,7 @@ import { addDays, formatDemoDate, minutesLabel } from "../demo/booking";
 import { weekDates, weekOverview } from "./week-overview";
 import type { SessionState } from "./session";
 import { SpanPreviewInteraction } from "./span-preview";
-import { personColour } from "./personnel";
+import { staffTheme } from "./personnel";
 import { previewPosition } from "./timetable-camera";
 
 export function monthAnchor(date: string, delta = 0) {
@@ -48,7 +48,7 @@ export function MonthBoard({ state, today, mode, suspended, selectDate, pinDay }
       {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => <strong key={d}>{d}</strong>)}
       {days.map(day => <button key={day.date} type="button" className={`min-h-24 rounded border p-2 text-left text-sm ${day.date.startsWith(month) ? "bg-white" : "bg-slate-100 text-slate-600"}`} aria-label={`${day.date}: ${day.appointments.length} bookings${day.closed ? ", Closed" : ""}`} {...controller.handlers([day.date], pin)}>
         <time dateTime={day.date}>{day.date.slice(8)}{!day.date.startsWith(month) && <span className="block text-xs">{day.date.slice(0, 7)}</span>}</time><span className="block">{day.appointments.length} bookings</span>
-        <span className="flex flex-wrap gap-1">{[...new Map(day.appointments.map(({ appointment: a }) => [a.staffId, a])).values()].map(a => <i key={a.staffId} aria-label={`${a.staffName}: has bookings`} className="inline-block h-3 w-3 rounded-full border" style={{ background: a.staffColour ?? personColour(state.config.people.find(p => p.id === a.staffId) ?? { id: a.staffId, name: "", roles: [] }) }} />)}</span>
+        <span className="flex flex-wrap gap-1">{[...new Map(day.appointments.map(({ appointment: a }) => [a.staffId, a])).values()].map(a => <i key={a.staffId} aria-label={`${a.staffName ?? a.staffId}: has bookings`} className="practitioner-dot" style={staffTheme(state.config, a.staffId, a.staffColour)} />)}</span>
         {day.closed && <span className="block text-xs">Closed</span>}{day.appointments.some(a => a.conflict) || day.busy.some(b => b.conflict) ? <strong className="block text-xs text-red-800">CONFLICT</strong> : null}{day.appointments.some(a => a.retained) && <span className="block text-xs">Retained</span>}
       </button>)}
     </div>
@@ -65,8 +65,8 @@ export function DaySummary({ state, date, openDay, openWeek, openDetails, newBoo
     const day = weekOverview(state, date).find(d => d.date === date)!;
     return <><p>{formatDemoDate(date)} · {date} / {day.appointments.length} bookings{day.closed ? " / Closed" : ""}</p>
       {!day.appointments.length && <p>No appointments. This does not promise availability.</p>}
-      <ul className="space-y-2">{day.appointments.map(({ appointment: a, conflict, retained, detailIds }) => <li key={a.id} className="rounded border p-2 text-sm" style={{ overflowWrap: "anywhere" }}>
-        <p>{minutesLabel(a.startMinute)}–{minutesLabel(a.startMinute + a.durationMinutes)} / {a.staffName} / {a.serviceName} / {a.customerLabel}</p>
+      <ul className="space-y-2">{day.appointments.map(({ appointment: a, conflict, retained, detailIds }) => <li key={a.id} className="practitioner-record rounded border p-2 text-sm" style={staffTheme(state.config, a.staffId, a.staffColour)}>
+        <p>{minutesLabel(a.startMinute)}–{minutesLabel(a.startMinute + a.durationMinutes)} / <i aria-hidden="true" className="practitioner-dot" /> {a.staffName ?? a.staffId} / {a.serviceName ?? a.serviceId} / {a.customerLabel}</p>
         {!!a.bufferAfterMinutes && <p>Buffer: {a.bufferAfterMinutes} minutes</p>}{conflict && <strong>CONFLICT </strong>}{retained && <span>Retained exception </span>}{a.bufferOverride && <span>Confirmed buffer override</span>}
         {openDetails && <button className="rounded border p-2" onClick={e => openDetails(date, detailIds, e.currentTarget)}>Details / Move appointment</button>}
       </li>)}</ul>

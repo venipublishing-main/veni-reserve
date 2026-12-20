@@ -24,6 +24,30 @@ function html(s: PlaygroundSession, scope: "day" | "range" = "day", people = ["a
 }
 afterEach(() => vi.useRealTimers());
 describe("continuous service and buffer geometry", () => {
+  it("uses the live colour without changing historical text or snapshots, including clipped conflict lanes", () => {
+    const s = fixture(120, 10);
+    expect(s.book(date, "service-1", 540, "a")).toBeNull();
+    const before = structuredClone(s.getSnapshot().appointments);
+    const c = structuredClone(s.getSnapshot().config);
+    s.update(editPerson(c, { ...c.people[0], name: "Updated", colour: "#0369a1" }, true));
+    const state = s.getSnapshot();
+    expect(state.appointments).toEqual(before);
+    const first = state.appointments[0];
+    const long = "An exceptionally long service ".repeat(5);
+    const render = (split: boolean) => renderToStaticMarkup(createElement(BookingSpanSurface, {
+      state: { ...state, appointments: split ? [first, { ...first, id: "other", serviceName: long }] : [first] },
+      range, pitch: 30, people: ["a"], rows: [], scope: "day", mode: "hover",
+      shared: { date, camera: { zoom: 1, x: 0, y: 30 }, width: 380, height: 300, moving: false, offset: 0 },
+      pin: vi.fn(), book: vi.fn(),
+    }));
+    expect(render(false)).toContain("Synthetic visitor 1</span><span>Synthetic A</span><span>120 min");
+    const split = render(true);
+    expect(split).toContain("--staff-colour:#0369a1");
+    expect(split).toContain("width:60px");
+    expect(split).toContain("CONFLICT</span><span>Booked");
+    expect(split).toContain(long + " / Synthetic A / Synthetic visitor 1 / CONFLICT / 120 min");
+    expect(split).not.toContain(long + "</span>");
+  });
   it("marks only the exact active appointment in progress when two bookings share a display interval", () => {
     const s = fixture(5, 0), c = structuredClone(s.getSnapshot().config); c.startInterval = 5; s.update(c);
     s.book(date, "service-1", 540, "a"); s.book(date, "service-1", 545, "a"); c.startInterval = 15; s.update(c);

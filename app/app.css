@@ -41,6 +41,14 @@ body {
   .reception-drag-handle { cursor: auto; touch-action: auto; }
 }
 
+/* Let the controls scroll out of the way when wrapped headers would
+   consume the board. Timetable panning stays inside its own viewport. */
+@media (max-width: 960px), (max-height: 740px) {
+  .reception-shell { overflow: auto; }
+  .reception-workspace { flex: 1 0 auto; }
+  .reception-workspace > :is(.reception-board, .reception-agenda) { flex: 1 0 max(34rem, 65dvh); }
+}
+
 /* Lane identity is supplemental to names; conflict stripes override every family. */
 .board-person[data-family="teal"], .time-tile-grid[data-family="teal"] { --lane-ink: #134e4a; --lane-soft: #ccfbf1; --lane-faint: #f0fdfa; --lane-line: #0f766e; }
 .board-person[data-family="blue"], .time-tile-grid[data-family="blue"] { --lane-ink: #1e3a8a; --lane-soft: #dbeafe; --lane-faint: #eff6ff; --lane-line: #1d4ed8; }
@@ -76,7 +84,23 @@ body {
 .reception-time-tile:disabled { background: #f1f5f9; color: #475569; border-style: dotted; cursor: not-allowed; }
 .time-tile-board { align-items: start; overflow: auto; }
 .time-person > header { flex-wrap: wrap; overflow-wrap: anywhere; }
-.week-appointment { overflow-wrap: anywhere; }
+@media (max-width: 960px) {
+  .reception-agenda-table :is(th, td) { padding: 0.5rem 0.75rem; }
+  .reception-agenda-table button { white-space: nowrap; padding: 0.5rem; }
+}
+.practitioner-record {
+  background-color: color-mix(in srgb, var(--staff-colour) 7%, white);
+  box-shadow: inset 4px 0 var(--staff-edge);
+  overflow-wrap: anywhere;
+}
+.practitioner-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--staff-colour);
+  border: 1px solid var(--staff-edge);
+}
 
 /* One shared capacity slab; row height is independent of appointment duration. */
 .capacity-slab { display: flex; flex-direction: column; gap: 4px; width: min(100%, 640px); margin-inline: auto; }
@@ -108,7 +132,10 @@ body {
 .span-time { position: absolute; left: 0; font-size: 13px; }
 .span-people { position: absolute; inset: 0 0 0 86px; display: flex; gap: 6px; }
 .span-person-lane { position: relative; min-width: 0; }
-.booking-span { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; border: 1px solid var(--staff-booking); border-radius: 6px; font-size: 12px; line-height: 16px; background: var(--staff-booking); color: var(--staff-on-colour); text-align: center; }
+.booking-span-label { position: absolute; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
+.booking-span-label > span { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; padding-inline: 2px; }
+.booking-span-label > span:first-child { font-weight: 600; font-variant-numeric: tabular-nums; }
+.booking-span { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; border: 1px solid var(--staff-edge); border-radius: 6px; font-size: 12px; line-height: 16px; background: var(--staff-booking); color: var(--staff-on-colour); text-align: center; }
 .booking-span[data-state="Buffer"] { background: var(--staff-buffer); color: #0f172a; border-style: dashed; }
 .booking-span[data-state="Busy"] { background: #ede9fe; color: #4c1d95; border: 3px double #6d28d9; }
 .booking-span[data-conflict="true"] { background-image: repeating-linear-gradient(135deg, transparent 0 5px, #ffffff80 5px 8px); outline: 2px solid #b91c1c; outline-offset: -2px; }

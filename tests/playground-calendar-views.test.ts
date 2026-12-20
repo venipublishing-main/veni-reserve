@@ -41,7 +41,7 @@ describe("shared clock Week", () => {
     const s = fixture(); s.book("2026-11-10", "service-1", 540, "staff-1"); s.selectDiaryDate(date);
     const state = s.getSnapshot(), range = weekRange(state, weekDates(date)), scale = clockScale(state, "2026-11-10", range, 32), spans = bookingSpans(state, "2026-11-10");
     expect(spanBounds(spans[0], scale, range)!.height / spanBounds(spans[1], scale, range)!.height).toBeCloseTo(6);
-    const html = renderToStaticMarkup(createElement(BookingSpanSurface, { state, range, pitch: 32, people: ["staff-1"], rows: capacityRows(s, state, "2026-11-10"), mode: "hover", scope: "day", shared: { date: "2026-11-10", camera: { zoom: 1, x: 0, y: 0 }, height: 400, moving: false, offset: 300 }, pin: vi.fn(), book: vi.fn() }));
+    const html = renderToStaticMarkup(createElement(BookingSpanSurface, { state, range, pitch: 32, people: ["staff-1"], rows: capacityRows(s, state, "2026-11-10"), mode: "hover", scope: "day", shared: { date: "2026-11-10", camera: { zoom: 1, x: 0, y: 0 }, width: 800, height: 400, moving: false, offset: 300 }, pin: vi.fn(), book: vi.fn() }));
     expect(html).toContain('data-state="Booked"'); expect(html).toContain('data-state="Buffer"'); expect(html).toContain('aria-label="2026-11-10'); expect(html).not.toContain("minimap"); expect(html).not.toMatch(/title="[^"]+/);
   });
   it("keeps seven dated headings horizontal, explicit navigation and bounded mounted day bodies", () => {

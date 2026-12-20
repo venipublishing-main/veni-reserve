@@ -50,6 +50,7 @@ export function TimeTileBoard({ session, state, person, serviceId, openDetails, 
     const target = (button: HTMLElement) => overlay ? trigger.current ?? button : button;
     return <div key={tile.start} className="min-w-0">
       <button type="button" data-time={tile.start} data-conflict={tile.conflict || undefined}
+        style={kind === "appointment" ? staffTheme(state.config, staffId, tile.blocks.find(b => b.kind === "appointment")?.staffColour) : undefined}
         className={`${timeButtonClass()} reception-time-tile w-full ${tile.blocks.length ? blockPresentation(kind, tile.conflict) : "reception-free"}`}
         disabled={action.kind === "none"} {...(tile.blocks.length && !overlay ? previewEvents(tile.detailIds) : {})}
         aria-label={`${minutesLabel(tile.start)}-${minutesLabel(tile.end)}: ${status}. ${hints}${tile.blocks.length ? " Open exact details." : ""}`}
@@ -72,7 +73,9 @@ export function TimeTileBoard({ session, state, person, serviceId, openDetails, 
           const mixedPeriod = first.period !== last.period;
           return <div className="contents" key={first.start}>
             {group.length === 1 && groups.every(g => g.length === 1) && previous && previous.period !== first.period && <p className="col-span-full text-xs text-slate-600">Break {minutesLabel(previous.end)}-{minutesLabel(first.start)}</p>}
-            {group.length === 1 ? renderTile(first, p.id) : <button type="button" className={`${timeButtonClass()} reception-time-tile ${conflict ? "reception-block-conflict" : "bg-slate-50"}`} data-conflict={conflict || undefined}
+            {group.length === 1 ? renderTile(first, p.id) : <button type="button"
+              style={bookingCount(group) ? staffTheme(state.config, p.id, group.flatMap(t => t.blocks).find(b => b.kind === "appointment")?.staffColour) : undefined}
+              className={`${timeButtonClass()} reception-time-tile ${conflict ? "reception-block-conflict" : bookingCount(group) ? "practitioner-record" : "bg-slate-50"}`} data-conflict={conflict || undefined}
               aria-label={`${minutesLabel(first.start)}-${minutesLabel(last.end)}, time-range group: ${group.length} exact starts, ${bookingCount(group)} bookings${conflict ? ", CONFLICT" : ""}${group.some(t => t.blocks.some(b => b.kind === "buffer")) ? ", Buffer" : ""}${group.some(t => t.blocks.some(b => b.kind === "busy")) ? ", Busy" : ""}${mixedPeriod ? ", includes breaks" : ""}. Open all times and items.`}
               {...(ids.length ? previewEvents(ids) : {})}
               onClick={e => { dismissPreview(); trigger.current = e.currentTarget; setRange({ staffId: p.id, start: first.start, end: last.end }); }}>
