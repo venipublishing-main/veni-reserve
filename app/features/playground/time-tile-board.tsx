@@ -6,7 +6,7 @@ import { timeButtonClass } from "../booking/time-button";
 import type { PlaygroundSession, SessionState } from "./session";
 import { ReceptionDialog } from "./reception-dialog";
 import { laneFamily, blockPresentation } from "./day-presentation";
-import { bookingCount, groupTimeTiles, tileAction, tileStatus, timeTiles, tileDisplayLimit } from "./time-tiles";
+import { bookingCount, groupTimeTiles, tileGroupPresentation, tileAction, tileStatus, timeTiles, tileDisplayLimit } from "./time-tiles";
 import type { TimeTile } from "./time-tiles";
 
 type PreviewEvents = Pick<HTMLAttributes<HTMLElement>, "onPointerEnter" | "onPointerLeave" | "onFocus" | "onBlur">;
@@ -69,17 +69,17 @@ export function TimeTileBoard({ session, state, person, serviceId, openDetails, 
       <div className="time-tile-grid grid gap-1.5">
         {groupTimeTiles(tiles, limit).map((group, index, groups) => {
           const first = group[0], last = group.at(-1)!, previous = groups[index - 1]?.at(-1);
-          const conflict = group.some(t => t.conflict), ids = [...new Set(group.flatMap(t => t.detailIds))];
-          const mixedPeriod = first.period !== last.period;
+          const ids = [...new Set(group.flatMap(t => t.detailIds))];
+          const { summary, treatment, conflict, identity } = tileGroupPresentation(group);
           return <div className="contents" key={first.start}>
             {group.length === 1 && groups.every(g => g.length === 1) && previous && previous.period !== first.period && <p className="col-span-full text-xs text-slate-600">Break {minutesLabel(previous.end)}-{minutesLabel(first.start)}</p>}
             {group.length === 1 ? renderTile(first, p.id) : <button type="button"
-              style={bookingCount(group) ? staffTheme(state.config, p.id, group.flatMap(t => t.blocks).find(b => b.kind === "appointment")?.staffColour) : undefined}
-              className={`${timeButtonClass()} reception-time-tile ${conflict ? "reception-block-conflict" : bookingCount(group) ? "practitioner-record" : "bg-slate-50"}`} data-conflict={conflict || undefined}
-              aria-label={`${minutesLabel(first.start)}-${minutesLabel(last.end)}, time-range group: ${group.length} exact starts, ${bookingCount(group)} bookings${conflict ? ", CONFLICT" : ""}${group.some(t => t.blocks.some(b => b.kind === "buffer")) ? ", Buffer" : ""}${group.some(t => t.blocks.some(b => b.kind === "busy")) ? ", Busy" : ""}${mixedPeriod ? ", includes breaks" : ""}. Open all times and items.`}
+              style={identity ? staffTheme(state.config, p.id, identity.staffColour) : undefined}
+              className={`${timeButtonClass()} reception-time-tile ${treatment}`} data-conflict={conflict || undefined}
+              aria-label={`${minutesLabel(first.start)}-${minutesLabel(last.end)}, time-range group: ${summary}. Open all times and items.`}
               {...(ids.length ? previewEvents(ids) : {})}
               onClick={e => { dismissPreview(); trigger.current = e.currentTarget; setRange({ staffId: p.id, start: first.start, end: last.end }); }}>
-              <span className="block text-sm">{minutesLabel(first.start)}-{minutesLabel(last.end)}</span><span className="block text-sm font-normal">{conflict ? "CONFLICT / " : ""}{group.length} starts / {bookingCount(group)} bookings{group.some(t => t.blocks.some(b => b.kind === "buffer")) ? " / Buffer" : ""}{group.some(t => t.blocks.some(b => b.kind === "busy")) ? " / Busy" : ""}{mixedPeriod ? " / breaks" : ""}</span>
+              <span className="block text-sm">{minutesLabel(first.start)}-{minutesLabel(last.end)}</span><span className="block text-xs font-normal">{summary}</span>
             </button>}
           </div>;
         })}

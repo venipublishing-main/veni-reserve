@@ -1,3 +1,4 @@
+import { minutesLabel } from "../demo/booking";
 import { approvedBufferOverlap } from "./personnel";
 import { dayPeriods } from "./scheduling";
 import { diaryBlocks } from "./diary-projection";
@@ -57,6 +58,28 @@ export function groupTimeTiles(tiles: TimeTile[], limit = 32): TimeTile[][] {
   return groups;
 }
 export function bookingCount(tiles: TimeTile[]) { return new Set(tiles.flatMap(t => t.appointmentIds)).size; }
+/** Linked IDs also include buffer parents. Keep those for details and the
+ * whole-day total, but only count service blocks intersecting this group. */
+export function tileGroupPresentation(group: TimeTile[]) {
+  const blocks = [...new Map(group.flatMap(t => t.blocks).map(b => [b.id, b])).values()];
+  const visits = blocks.filter(b => b.kind === "appointment");
+  const buffers = blocks.filter(b => b.kind === "buffer");
+  const busy = blocks.some(b => b.kind === "busy");
+  const conflict = group.some(t => t.conflict);
+  const count = visits.length;
+  const summary = [
+    ...(conflict ? ["CONFLICT"] : []),
+    group.length + " starts",
+    count === 1 ? "1 booking" : count + " bookings",
+    ...buffers.map(b => "Buffer " + minutesLabel(b.start) + "–" + minutesLabel(b.end)),
+    ...(busy ? ["Busy"] : []),
+    ...(group[0].period !== group.at(-1)?.period ? ["includes breaks"] : []),
+  ].join(" / ");
+  const treatment = conflict ? "reception-block-conflict" : count ? "practitioner-record"
+    : busy ? "reception-block reception-block-busy" : buffers.length ? "reception-block reception-block-buffer" : "bg-slate-50";
+  return { summary, treatment, conflict, identity: visits[0] ?? buffers[0] };
+}
+
 /** A grouping budget, not a fixed-height promise: wrapped cards remain scrollable. */
 export function tileDisplayLimit(width: number, height: number, measuredHeight: number, headerHeight: number) {
   const columns = Math.max(1, Math.floor((width + 6) / 146));

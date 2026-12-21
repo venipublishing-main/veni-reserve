@@ -5,7 +5,7 @@ import { ReceptionExperience } from "../app/features/booking/reception-experienc
 import { agendaRows, selectColumn, type AgendaSort, type ReceptionAppointment } from "../app/features/booking/agenda";
 import { emptyConfiguration } from "../app/features/playground/session";
 import { staffTheme } from "../app/features/playground/personnel";
-import { spanLabelFrame } from "../app/features/playground/span-label";
+import { conflictLines, spanLabelFrame } from "../app/features/playground/span-label";
 
 const date = "2026-12-21";
 const people = { a: "Amina", z: "Zola" };
@@ -75,6 +75,18 @@ describe("visible timetable label budget", () => {
     spanLabelFrame({ x, y, width, height, border: 1 }, { width: 300, height: 200 });
   it("reveals service, visitor, practitioner and duration progressively and reversibly", () => {
     expect([12, 16, 32, 60, 90, 130, 180, 32].map(h => frame(h)?.fields)).toEqual([undefined, 1, 2, 3, 4, 5, 6, 2]);
+  });
+  it("keeps both split warnings complete and uses the legend marker in clipped lanes", () => {
+    const conflict = (width: number, height: number, x = 0) =>
+      spanLabelFrame({ x, y: 0, width, height, border: 3 }, { width: 300, height: 200 }, true)!;
+    const lines = (f: ReturnType<typeof conflict>, status = "Busy") => conflictLines(f, "13:15", "13:15–14:15", status);
+    expect(lines(conflict(60, 60))).toEqual(["13:15", "Conflict", "Busy"]);
+    expect(lines(conflict(60, 120), "Booked")).toEqual(["13:15", "Conflict", "Booked"]);
+    expect(lines(conflict(60, 38))).toEqual(["! 13:15", "Busy"]);
+    expect(conflict(60, 60, -30).fields).toBe(1);
+    expect(lines(conflict(60, 60, -30))).toEqual(["!"]);
+    expect(lines(conflict(60, 60, 280))).toEqual(["!"]);
+    expect(lines(conflict(120, 60))).toEqual(["13:15–14:15", "Conflict", "Busy"]);
   });
   it("clips on all edges and limits split lanes independently of appointment duration", () => {
     expect(frame(180, 60)).toMatchObject({ fields: 3, fullTime: false });

@@ -5,7 +5,7 @@ import { rowAvailability } from "./capacity";
 import type { CapacityRow } from "./capacity";
 import type { SessionState } from "./session";
 import { staffTheme } from "./personnel";
-import { spanLabelFrame } from "./span-label";
+import { conflictLines, spanLabelFrame } from "./span-label";
 import { SpanPreviewInteraction } from "./span-preview";
 import { useTimetableNavigation } from "./use-timetable-navigation";
 import { laneLeft, lanesWidth, LANE_WIDTH, TIME_RAIL, previewPosition, outsideViewport, worldToScreen } from "./timetable-camera";
@@ -58,7 +58,7 @@ export function BookingSpanSurface({ state, rows, people, range, pitch, mode, sc
       <button type="button" aria-label="Pan earlier" onClick={() => nav.shift(0, -120)}>Earlier</button><button type="button" aria-label="Pan later" onClick={() => nav.shift(0, 120)}>Later</button>
       {world.width > nav.view.width && <><button type="button" onClick={() => nav.shift(-126, 0)}>Previous person</button><button type="button" onClick={() => nav.shift(126, 0)}>Next person</button></>}
     </div>
-    <p className="text-center text-xs">{minutesLabel(range.start)}-{minutesLabel(range.end)} / {camera.zoom < 1 ? "Overview: zoom for labels" : "Readable detail"}</p>
+    <p className="text-center text-xs">{shown.some(s => s.block.conflict) && <strong className="text-red-800">! = Conflict · </strong>}{minutesLabel(range.start)}-{minutesLabel(range.end)} / {camera.zoom < 1 ? "Overview: zoom for labels" : "Readable detail"}</p>
     <p className="text-xs">Wheel: zoom · Middle-drag: pan · Hand or focused Space-drag · Arrows: pan · Home: fit</p>
     {omitted.length > 0 && <p className="text-xs">Other people pages: {new Set(omitted.map(s => s.block.appointmentId ?? s.block.id)).size} occupied items{omitted.some(s => s.block.conflict) ? " / CONFLICT" : ""}. Shared availability includes them.</p>}
     {offscreen.length > 0 && <p className="text-xs">Partly or fully offscreen: {new Set(offscreen.map(s => s.block.appointmentId ?? s.block.id)).size} occupied items{offscreen.some(s => s.block.conflict) ? " / CONFLICT" : ""}. Use Earlier/Later, person controls or Fit day; availability includes all people.</p>}
@@ -81,16 +81,15 @@ export function BookingSpanSurface({ state, rows, people, range, pitch, mode, sc
             const appointment = state.appointments.find(a => a.id === b.appointmentId);
             const inProgress = now !== undefined && appointment && now >= appointment.start && now < appointment.start + appointment.durationMinutes * 60_000;
             const status = b.kind === "buffer" ? "Buffer" : b.kind === "busy" ? "Busy" : inProgress ? "In progress" : "Booked";
-            const label = `${minutesLabel(b.start)}-${minutesLabel(b.end)} ${status}: ${b.label}${b.conflict ? " / CONFLICT" : ""}`;
+            const label = `${minutesLabel(b.start)}-${minutesLabel(b.end)} ${status}: ${b.label}${b.conflict ? " / CONFLICT with occupied or closed time" : ""}`;
             const height = bounds.height * camera.zoom, top = bounds.top * camera.zoom - camera.y;
             const width = LANE_WIDTH / s.lanes, left = s.lane * width;
             const border = Math.min(b.kind === "busy" ? 3 : 1, height / 2);
             const x = laneLeft(i) + left - camera.x + (shared ? shared.offset + TIME_RAIL - shared.camera.x : 0);
-            const frame = spanLabelFrame({ x, y: top, width, height, border }, shared ?? nav.view);
+            const frame = spanLabelFrame({ x, y: top, width, height, border }, shared ?? nav.view, b.conflict);
             const time = (bounds.continuedBefore ? "↑ " : "") + minutesLabel(b.start)
               + (frame?.fullTime ? "–" + minutesLabel(b.end) : "") + (bounds.continuedAfter ? " ↓" : "");
-            const lines = [b.conflict ? "! " + time : time, b.conflict ? "CONFLICT" : status];
-            if (b.conflict) lines.push(status);
+            const lines = b.conflict && frame ? conflictLines(frame, minutesLabel(b.start), time, status) : [time, status];
             const details = b.kind === "appointment" && appointment;
             if (details) lines.push(details.serviceName ?? details.serviceId, details.customerLabel,
               details.staffName ?? details.staffId, details.durationMinutes + " min");
@@ -114,7 +113,7 @@ export function BookingSpanSurface({ state, rows, people, range, pitch, mode, sc
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) controller.leave(); }}>
       {spans.filter(s => preview.includes(s.block.id)).map(({ block: b }) => <p key={b.id}
         className={b.kind === "appointment" ? "practitioner-record rounded p-2" : undefined}
-        style={b.kind === "appointment" ? staffTheme(state.config, b.staffId, b.staffColour) : undefined}><strong>{minutesLabel(b.start)}-{minutesLabel(b.end)} / {b.kind}</strong><br />{b.label}{b.conflict ? " / CONFLICT" : ""}</p>)}
+        style={b.kind === "appointment" ? staffTheme(state.config, b.staffId, b.staffColour) : undefined}><strong>{minutesLabel(b.start)}-{minutesLabel(b.end)} / {b.kind}</strong><br />{b.label}{b.conflict ? " / CONFLICT with occupied or closed time" : ""}</p>)}
       <button type="button" onClick={() => { const target = controller.trigger; controller.dismiss(); if (target) pin(preview, target); }}>Pin details</button>
       <button type="button" onClick={() => controller.dismiss(true)}>Dismiss preview</button>
     </aside>}

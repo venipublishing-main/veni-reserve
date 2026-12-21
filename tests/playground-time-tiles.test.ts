@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { PlaygroundSession, emptyConfiguration, configurationErrors, SESSION_POLICY } from "../app/features/playground/session";
 import { locationLabel, locationSummary } from "../app/features/playground/location-label";
 import { ConfigurationEditor } from "../app/features/playground/setup";
-import { timeTiles, tileStatus, tileAction, bookingCount, groupTimeTiles } from "../app/features/playground/time-tiles";
+import { timeTiles, tileStatus, tileAction, bookingCount, groupTimeTiles, tileGroupPresentation } from "../app/features/playground/time-tiles";
 import { exceptionBlocks } from "../app/features/playground/diary-projection";
 import { ReceptionDraft } from "../app/features/playground/reception-state";
 import { ReceptionComposer } from "../app/features/playground/reception-composer";
@@ -74,6 +74,37 @@ describe("exact occupancy tiles and shared scheduler agreement", () => {
     const filtered = timeTiles(s.getSnapshot(), date, "staff-1", s.slots(date, "missing-service", "staff-1"));
     expect(filtered.some(t => t.bookable)).toBe(false); expect(bookingCount(filtered)).toBe(1);
     expect(tileAction(filtered[0]).kind).toBe("details");
+  });
+  it("separates linked buffer parents from services in each 30-minute range", () => {
+    const c = fixture(); c.hours[3] = [{ opens: 540, closes: 1020 }]; c.startInterval = 15;
+    const s = active(() => now, c);
+    expect(s.book(date, "service-1", 540, "staff-1")).toBeNull();
+    const result = tiles(s, "service-1"), before = structuredClone(result);
+    const [visit, buffer, empty] = groupTimeTiles(result, 16);
+    expect(tileGroupPresentation(visit)).toMatchObject({ treatment: "practitioner-record", summary: "2 starts / 1 booking" });
+    expect(tileGroupPresentation(buffer)).toMatchObject({
+      treatment: "reception-block reception-block-buffer", summary: "2 starts / 0 bookings / Buffer 09:30–09:40",
+    });
+    const id = s.getSnapshot().appointments[0].id;
+    expect(tileAction(buffer[0])).toEqual({ kind: "details", ids: [id, id + "-buffer"] });
+    expect(tileGroupPresentation(empty).summary).toBe("2 starts / 0 bookings");
+    expect(bookingCount(result)).toBe(1);
+    expect(result).toEqual(before);
+  });
+  it("deduplicates intersecting services and buffers and retains Busy and conflict in mixed groups", () => {
+    const c = fixture(); c.services[0].bufferAfterMinutes = 35;
+    const s = active(() => now, c);
+    expect(s.book(date, "service-1", 547, "staff-1")).toBeNull();
+    expect(s.connectBusy(date, "staff-1", 567, 60)).toBeNull();
+    const mixed = tiles(s).slice(0, 4);
+    expect(tileGroupPresentation(mixed)).toMatchObject({
+      treatment: "reception-block-conflict", conflict: true,
+      summary: "CONFLICT / 4 starts / 1 booking / Buffer 09:37–10:12 / Busy",
+    });
+    s.disconnect();
+    expect(tileGroupPresentation(tiles(s).slice(0, 4))).toMatchObject({
+      treatment: "practitioner-record", summary: "4 starts / 1 booking / Buffer 09:37–10:12",
+    });
   });
   it("projects one long booking and its buffer across tiles without duplicate identity/count", () => {
     const c = fixture(); c.services[0].durationMinutes = 65; c.services[0].bufferAfterMinutes = 15; const s = active(() => now, c);

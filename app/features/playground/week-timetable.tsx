@@ -50,7 +50,7 @@ export function WeekTimetable({ state, session, today, serviceId, actorId, mode,
       <button aria-pressed={nav.hand} onClick={nav.toggleHand}>Hand</button><button onClick={() => nav.shift(0, -120)}>Earlier</button><button onClick={() => nav.shift(0, 120)}>Later</button>
       <button onClick={() => nav.shift(-groupWidth, 0)}>Previous day columns</button><button onClick={() => nav.shift(groupWidth, 0)}>Next day columns</button>
     </div>
-    <p className="text-xs">All seven dates remain on one clock scale. Scroll horizontally or pan for other days. {count} occupied bookings{overview.some(d => d.appointments.some(a => a.conflict) || d.busy.some(b => b.conflict)) ? " / CONFLICT present" : ""}; check dated headings and exceptions, including offscreen days.</p>
+    <p className="text-xs">All seven dates remain on one clock scale. Scroll horizontally or pan for other days. {count} occupied bookings{overview.some(d => d.appointments.some(a => a.conflict) || d.busy.some(b => b.conflict)) ? " / ! = Conflict with occupied or closed time" : ""}; check dated headings and exceptions, including offscreen days.</p>
     <div ref={headings} className="week-headings relative shrink-0 overflow-hidden" style={{ height: headingHeight }}>
       {dates.map((date, i) => {
         const exceptions = exceptionBlocks(state, date);

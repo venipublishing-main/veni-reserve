@@ -44,8 +44,8 @@ describe("continuous service and buffer geometry", () => {
     const split = render(true);
     expect(split).toContain("--staff-colour:#0369a1");
     expect(split).toContain("width:60px");
-    expect(split).toContain("CONFLICT</span><span>Booked");
-    expect(split).toContain(long + " / Synthetic A / Synthetic visitor 1 / CONFLICT / 120 min");
+    expect(split).toContain("Conflict</span><span>Booked");
+    expect(split).toContain(long + " / Synthetic A / Synthetic visitor 1 / CONFLICT with occupied or closed time / 120 min");
     expect(split).not.toContain(long + "</span>");
   });
   it("marks only the exact active appointment in progress when two bookings share a display interval", () => {
