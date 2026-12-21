@@ -46,10 +46,10 @@ export function WeekOverview({ state, today, selectWeek, openDay, openAppointmen
         {day.closed && <p className="text-sm">Closed day{day.appointments.length ? " — retained bookings below" : ""}.</p>}
         {!day.appointments.length && <p className="text-sm text-slate-600">No appointments.</p>}
         <ul className="space-y-2">{day.appointments.map(({ appointment: a, conflict, retained, detailIds }) => <li key={a.id}>
-          <button className="week-appointment w-full rounded-lg border border-slate-300 bg-white p-3 text-left text-sm" style={staffTheme(state.config, a.staffId)}
+          <button className="week-appointment practitioner-record w-full rounded-lg border border-slate-300 p-3 text-left text-sm" style={staffTheme(state.config, a.staffId, a.staffColour)}
             onClick={e => openAppointment(day.date, detailIds, e.currentTarget)}>
             <strong>{minutesLabel(a.startMinute)}–{minutesLabel(a.startMinute + a.durationMinutes)} · Scheduled</strong>
-            <span className="block"><i aria-hidden="true" style={{ background: a.staffColour ?? "var(--staff-colour)" }} className="mr-2 inline-block h-3 w-3 rounded-full border" />{a.staffName ?? a.staffId}</span>
+            <span className="block"><i aria-hidden="true" className="practitioner-dot mr-2" />{a.staffName ?? a.staffId}</span>
             <span className="block">{a.serviceName ?? a.serviceId} / {a.customerLabel}</span>
             {a.bufferAfterMinutes > 0 && <span className="block">Protected buffer: {minutesLabel(a.startMinute + a.durationMinutes)}–{minutesLabel(a.startMinute + a.durationMinutes + a.bufferAfterMinutes)}</span>}
             {a.bufferOverride && <span className="block">Confirmed operational buffer override</span>}

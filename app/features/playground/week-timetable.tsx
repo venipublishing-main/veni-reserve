@@ -50,7 +50,7 @@ export function WeekTimetable({ state, session, today, serviceId, actorId, mode,
       <button aria-pressed={nav.hand} onClick={nav.toggleHand}>Hand</button><button onClick={() => nav.shift(0, -120)}>Earlier</button><button onClick={() => nav.shift(0, 120)}>Later</button>
       <button onClick={() => nav.shift(-groupWidth, 0)}>Previous day columns</button><button onClick={() => nav.shift(groupWidth, 0)}>Next day columns</button>
     </div>
-    <p className="text-xs">All seven dates remain on one clock scale. Scroll horizontally or pan for other days. {count} occupied bookings{overview.some(d => d.appointments.some(a => a.conflict) || d.busy.some(b => b.conflict)) ? " / CONFLICT present" : ""}; check dated headings and exceptions, including offscreen days.</p>
+    <p className="text-xs">All seven dates remain on one clock scale. Scroll horizontally or pan for other days. {count} occupied bookings{overview.some(d => d.appointments.some(a => a.conflict) || d.busy.some(b => b.conflict)) ? " / ! = Conflict with occupied or closed time" : ""}; check dated headings and exceptions, including offscreen days.</p>
     <div ref={headings} className="week-headings relative shrink-0 overflow-hidden" style={{ height: headingHeight }}>
       {dates.map((date, i) => {
         const exceptions = exceptionBlocks(state, date);
@@ -65,7 +65,7 @@ export function WeekTimetable({ state, session, today, serviceId, actorId, mode,
     <div ref={nav.viewport} className="span-viewport" tabIndex={0} role="group" aria-label="Week timetable: wheel zoom, middle-drag pan" data-hand={nav.hand || undefined} data-dragging={nav.dragging || undefined} {...nav.viewportEvents}>
       {dates.map((date, i) => i * groupWidth + groupWidth < nav.camera.x - groupWidth || i * groupWidth > nav.camera.x + nav.view.width + groupWidth ? null : <div key={date} data-date={date} className="absolute inset-y-0 flex border-r border-slate-300 pr-4" style={{ left: i * groupWidth - nav.camera.x, width: groupWidth }}>
         <BookingSpanSurface state={state} rows={rows[i]} people={people} range={range} pitch={32} mode={mode} scope="day" now={now} active={!suspended}
-          shared={{ date, camera: nav.camera, height: nav.view.height, moving, offset: i * groupWidth }}
+          shared={{ date, camera: nav.camera, width: nav.view.width, height: nav.view.height, moving, offset: i * groupWidth }}
           pin={(ids, target) => openDetails(date, ids, target)} book={(row, target) => { const choice = rowAvailability(row).choices[0]; if (choice) openComposer(target, choice.staffId, row.start, { date, serviceId: choice.serviceId, actorId, aggregateAvailability: true }); }} />
       </div>)}
     </div>

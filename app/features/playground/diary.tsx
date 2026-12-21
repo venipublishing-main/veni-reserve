@@ -1,4 +1,4 @@
-import { canMoveAppointment } from "./personnel";
+import { canMoveAppointment, staffTheme } from "./personnel";
 import { weekDates } from "./week-overview";
 import { WeekTimetable } from "./week-timetable";
 import { MonthBoard, DaySummary } from "./month-board";
@@ -94,7 +94,9 @@ export function PlaygroundDiary({ session, today }: { session: PlaygroundSession
     },
     onBlur: (e: React.FocusEvent<HTMLElement>) => { if (!document.getElementById("reception-preview")?.contains(e.relatedTarget)) controller.leave(); },
   });
-  const detailItems = (items: DiaryBlock[], pinned: boolean) => <ul className="space-y-3">{items.map(b => <li key={b.id} className="rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-950">
+  const detailItems = (items: DiaryBlock[], pinned: boolean) => <ul className="space-y-3">{items.map(b => <li key={b.id}
+    style={b.kind === "appointment" ? staffTheme(c, b.staffId, b.staffColour) : undefined}
+    className={`rounded-xl border border-slate-300 p-3 text-sm text-slate-950 ${b.kind === "appointment" ? "practitioner-record" : "bg-slate-50"}`}>
     <strong>{minutesLabel(b.start)}-{minutesLabel(b.end)} / {b.kind}</strong><p>{b.label}</p>{b.kind === "appointment" && <p>Status: Scheduled</p>}
     {b.appointmentId && state.appointments.find(a => a.id === b.appointmentId)?.bufferOverride && <p className="font-semibold text-amber-900">Confirmed operational buffer override (local simulation). Original buffer snapshots remain.</p>}
     {b.conflict && <p className="font-semibold text-amber-900">Conflict with occupied or closed time. Nothing has moved.</p>}
@@ -149,7 +151,8 @@ export function PlaygroundDiary({ session, today }: { session: PlaygroundSession
       openDetails={pinDetails} openComposer={openComposer} />}
     {view === "month" && <MonthBoard key={state.epoch} state={state} today={today} mode={mode} suspended={help || !!composer}
       selectDate={d => session.selectDiaryDate(d)} pinDay={(d, target) => { controller.dismiss(); setMessage(pins.open({ kind: "day", date: d }, target) ?? ""); }} />}
-    {view === "agenda" && <div className="mt-3 min-h-0 flex-1 overflow-auto"><ReceptionExperience embedded today={today} selectedDate={date} onDateChange={d => session.selectDiaryDate(d)} business={{ name: c.business.name, descriptor: locationSummary(c), ...c.theme }} people={c.staff} services={c.services}
+    {view === "agenda" && <div className="reception-agenda mt-3 min-h-0 flex-1 overflow-auto"><ReceptionExperience embedded today={today} selectedDate={date} onDateChange={d => session.selectDiaryDate(d)} business={{ name: c.business.name, descriptor: locationSummary(c), ...c.theme }} people={c.staff} services={c.services}
+      appointmentTheme={a => staffTheme(c, a.staffId, a.staffColour)}
       appointmentsFor={d => state.appointments.filter(a => a.date === d)} onCancel={id => session.cancel(id)} onDetails={(id, target) => { const a = state.appointments.find(a => a.id === id); if (a) pinDetails(a.date, [id, `${id}-buffer`], target); }} onBooking={() => { const target = document.querySelector<HTMLElement>("[data-reception-new-booking]"); if (target) openComposer(target); }} bookingActionLabel="New booking" /></div>}
     {visiblePreview && visiblePreview.length > 0 && <aside id="reception-preview" role="region" aria-label="Read-only appointment preview" tabIndex={0}
       className="reception-preview fixed z-40 max-h-56 w-80 overflow-auto rounded-xl border border-slate-300 bg-white p-3 text-slate-900 shadow-xl" style={{ left: previewPoint.x, top: previewPoint.y }}

@@ -3,15 +3,15 @@ import { dayPeriods } from "./scheduling";
 import type { SessionState } from "./session";
 
 export type DiaryBlock = { id: string; staffId: string; start: number; end: number;
-  kind: "appointment" | "buffer" | "busy" | "closed"; label: string; summary?: string; appointmentId?: string; conflict: boolean };
+  kind: "appointment" | "buffer" | "busy" | "closed"; label: string; summary?: string; appointmentId?: string; staffColour?: string; conflict: boolean };
 const overlaps = (a: DiaryBlock, b: DiaryBlock) => a.staffId === b.staffId && a.start < b.end && b.start < a.end;
 /** A projection only: availability and booking decisions remain in the shared scheduler. */
 export function diaryBlocks(state: SessionState, date: string): DiaryBlock[] {
   const c = state.config, blocks: DiaryBlock[] = [];
   for (const a of state.appointments.filter(a => a.date === date)) {
-    blocks.push({ id: a.id, appointmentId: a.id, staffId: a.staffId, start: a.startMinute, end: a.startMinute + a.durationMinutes,
-      kind: "appointment", label: `${a.serviceName} / ${a.staffName} / ${a.customerLabel}`, summary: `${a.serviceName} / ${a.customerLabel}${a.bufferOverride ? " / Buffer override" : ""}`, conflict: false });
-    if (a.bufferAfterMinutes) blocks.push({ id: `${a.id}-buffer`, appointmentId: a.id, staffId: a.staffId,
+    blocks.push({ id: a.id, appointmentId: a.id, staffColour: a.staffColour, staffId: a.staffId, start: a.startMinute, end: a.startMinute + a.durationMinutes,
+      kind: "appointment", label: `${a.serviceName ?? a.serviceId} / ${a.staffName ?? a.staffId} / ${a.customerLabel}`, summary: `${a.serviceName} / ${a.customerLabel}${a.bufferOverride ? " / Buffer override" : ""}`, conflict: false });
+    if (a.bufferAfterMinutes) blocks.push({ id: `${a.id}-buffer`, appointmentId: a.id, staffColour: a.staffColour, staffId: a.staffId,
       start: a.startMinute + a.durationMinutes, end: a.startMinute + a.durationMinutes + a.bufferAfterMinutes,
       kind: "buffer", label: `Post-service buffer / ${a.staffName}`, conflict: false });
   }

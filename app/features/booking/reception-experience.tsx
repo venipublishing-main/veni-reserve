@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { bookingTheme } from "./theme";
-import type { DemoAppointment, DemoService, DemoPractitioner } from "../demo/booking";
+import type { CSSProperties } from "react";
+import { agendaColumns, agendaRows, selectColumn, type AgendaSort, type ReceptionAppointment } from "./agenda";
+import type { DemoService, DemoPractitioner } from "../demo/booking";
 import {
   addDays,
   DEMO_BUSINESS,
@@ -12,21 +14,23 @@ import {
   syntheticAppointments,
 } from "../demo/booking";
 
-export type ReceptionAppointment = DemoAppointment & { serviceName?: string; staffName?: string };
+export type { ReceptionAppointment } from "./agenda";
 export function ReceptionExperience({ today, business = DEMO_BUSINESS,
   people = DEMO_PRACTITIONERS, services = DEMO_SERVICES, appointmentsFor = syntheticAppointments,
-  onCancel, onBooking, onDetails, initialDate, selectedDate, onDateChange, bookingActionLabel = "Booking preview", embedded = false,
+  onCancel, onBooking, onDetails, appointmentTheme, initialDate, selectedDate, onDateChange, bookingActionLabel = "Booking preview", embedded = false,
 }: {
   today: string; bookingActionLabel?: string; embedded?: boolean;
   initialDate?: string; selectedDate?: string; onDateChange?: (date: string) => void;
   business?: { name: string; descriptor: string; primary?: string; accent?: string };
   people?: readonly DemoPractitioner[]; services?: readonly DemoService[];
+  appointmentTheme?: (appointment: ReceptionAppointment) => CSSProperties;
   appointmentsFor?: (date: string) => ReceptionAppointment[];
   onDetails?: (id: string, target: HTMLElement) => void; onCancel?: (id: string) => void; onBooking?: () => void;
 }) {
   const [localDate, setLocalDate] = useState(initialDate ?? today);
   const date = selectedDate ?? localDate;
   const setDate = onDateChange ?? setLocalDate;
+  const [sort, setSort] = useState<AgendaSort>({ column: "time", direction: "ascending" });
   const [filter, setFilter] = useState("all");
   const dateOptions = useMemo(
     () => Array.from({ length: onCancel ? 15 : 12 }, (_, index) => addDays(today, index)),
@@ -38,6 +42,7 @@ export function ReceptionExperience({ today, business = DEMO_BUSINESS,
   const timeBooked = all.reduce((sum, entry) => sum + entry.durationMinutes, 0);
   const staffNames = Object.fromEntries(people.map((person) => [person.id, person.name]));
   const serviceNames = Object.fromEntries(services.map((service) => [service.id, service.name]));
+  const rows = agendaRows(appointments, staffNames, serviceNames, sort);
 
   return (
     <main style={bookingTheme(business.primary, business.accent)} className={`${embedded ? "" : "min-h-screen"} bg-[#f5f7f4] text-[#23372c]`}>
@@ -111,24 +116,29 @@ export function ReceptionExperience({ today, business = DEMO_BUSINESS,
               </label>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-sm">
-                <thead><tr className="bg-[#f7f9f5] text-xs font-semibold uppercase tracking-wider text-[#91a092]">
-                  <th scope="col" className="px-6 py-4">Time</th>
-                  <th scope="col" className="px-6 py-4">Sample visitor</th>
-                  <th scope="col" className="px-6 py-4">Service</th>
-                  <th scope="col" className="px-6 py-4">Practitioner</th>
-                  <th scope="col" className="px-6 py-4">Status</th>
+              <table className="reception-agenda-table w-full min-w-[620px] text-left text-sm">
+                <thead><tr className="bg-[#f7f9f5] text-xs font-semibold uppercase tracking-wider text-[#42594a]">
+                  {(Object.keys(agendaColumns) as Array<keyof typeof agendaColumns>).map(column => {
+                    const direction = sort.column === column ? sort.direction : undefined;
+                    return <th key={column} scope="col" aria-sort={direction} className="px-3">
+                      <button type="button" className="flex items-center gap-2 rounded-lg px-3 py-4 text-left hover:bg-emerald-100 focus-visible:outline-2"
+                        onClick={() => setSort(current => selectColumn(current, column))}>
+                        {agendaColumns[column]} <span aria-hidden="true">{direction === "ascending" ? "↑" : direction ? "↓" : "↕"}</span>
+                      </button>
+                    </th>;
+                  })}
                   {onCancel && <th scope="col" className="px-6 py-4">Action</th>}
                 </tr></thead>
                 <tbody>
-                  {appointments.map((appointment) => (
-                    <tr key={appointment.id} className="border-t border-[#edf1eb]">
+                  {rows.map(({ appointment, service, practitioner, status }) => (
+                    <tr key={appointment.id} style={appointmentTheme?.(appointment)}
+                      className={appointmentTheme ? "practitioner-record border-t border-slate-200" : "border-t border-[#edf1eb]"}>
                       <td className="whitespace-nowrap px-6 py-5 font-semibold text-[#355e47]">{minutesLabel(appointment.startMinute)}</td>
                       <td className="px-6 py-5">{appointment.customerLabel}</td>
-                      <td className="px-6 py-5 text-[#607362]">{appointment.serviceName ?? serviceNames[appointment.serviceId]}</td>
-                      <td className="px-6 py-5 text-[#607362]">{appointment.staffName ?? staffNames[appointment.staffId]}</td>
-                      <td className="px-6 py-5"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${appointment.status === "checked_in" ? "bg-[#e8f1db] text-[#5b7945]" : "bg-[#e8f0ec] text-[#497462]"}`}>{appointment.status === "checked_in" ? "Checked in" : "Scheduled"}</span></td>
-                      {onCancel && <td className="px-6 py-5">{onDetails && <button type="button" className="rounded-full border px-4 py-2" onClick={e => onDetails(appointment.id, e.currentTarget)}>Details / Move</button>}<button type="button" className="rounded-full border px-4 py-2" onClick={() => onCancel(appointment.id)}>Cancel <span className="sr-only">{appointment.customerLabel}</span></button></td>}
+                      <td className="px-6 py-5 text-[#405344]">{service}</td>
+                      <td className="px-6 py-5 text-[#405344]">{appointmentTheme && <i aria-hidden="true" className="practitioner-dot mr-2" />}{practitioner}</td>
+                      <td className="px-6 py-5"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${appointment.status === "checked_in" ? "bg-[#e8f1db] text-[#39552a]" : "bg-[#e8f0ec] text-[#325844]"}`}>{status}</span></td>
+                      {onCancel && <td className="px-6 py-3"><div className="flex flex-wrap gap-2">{onDetails && <button type="button" className="rounded-full border px-4 py-2" onClick={e => onDetails(appointment.id, e.currentTarget)}>Details / Move</button>}<button type="button" className="rounded-full border px-4 py-2" onClick={() => onCancel(appointment.id)}>Cancel <span className="sr-only">{appointment.customerLabel}</span></button></div></td>}
                     </tr>
                   ))}
                 </tbody>
