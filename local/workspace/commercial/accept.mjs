@@ -25,13 +25,14 @@ import { officerOperation } from "../../../operations/commercial/officer.mjs";
 import { connectLocal, review } from "./authority.mjs";
 
 const releaseCandidate = process.argv.includes("--release-candidate");
-const colours = process.argv.includes("--practitioner-colours");
+const ordering = process.argv.includes("--agenda-order");
+const colours = ordering || process.argv.includes("--practitioner-colours");
 const human = process.argv.includes("--human-walkthrough");
 assert.ok(!human || releaseCandidate);
 if (colours) assert.ok(releaseCandidate && !human && !process.argv.includes("--browser"));
 assert.equal(
   sql("select count(*) from supabase_migrations.schema_migrations"),
-  colours ? "72" : releaseCandidate ? "71" : "69",
+  ordering ? "73" : colours ? "72" : releaseCandidate ? "71" : "69",
 );
 if (releaseCandidate) {
   const inventory = JSON.parse(
@@ -433,7 +434,7 @@ async function qualify() {
     let originalDeadline;
     const compareZones = ui && releaseCandidate && i === 0;
     let worker;
-    const practice = await configurePractice(2, {
+    const practice = await configurePractice(ordering && !i ? 5 : 2, {
       client,
       name,
       owner: ui?.owner,
@@ -475,7 +476,8 @@ async function qualify() {
           }
         : undefined,
       longService: releaseCandidate,
-      practitioners: colours ? ["Zola", "Amina"] : undefined,
+      timezone: ordering ? (await import("./agenda-zone.mjs")).zone : undefined,
+      practitioners: ordering && !i ? ["Zola", "Amina", "Amina", "Éva 2", "eva 10"] : colours ? ["Zola", "Amina"] : undefined,
       services: i
         ? ["Piano lesson", "Theory tutorial"]
         : colours ? ["Consultation", "Studio session"] : ["Sight assessment", "Lens fitting"],
@@ -1008,6 +1010,10 @@ async function qualify() {
       receipt,
     );
     return receipt;
+  }
+  if (ordering) {
+    const { qualifyOrder } = await import("./agenda-order.mjs");
+    return qualifyOrder({a,b,client,gateway,permit,retryConfirmedRollback,lifecycle,originals});
   }
   if (colours) {
     const { qualifyColours } = await import("./practitioner-colours.mjs");

@@ -1,3 +1,5 @@
+import { AgendaOrder } from "./agenda-order";
+import { initialOrder, isOrder, parameters, returnOrder, type Order } from "../../lib/agenda-order";
 import { practitionerTheme } from "../booking/practitioner-colour";
 import { SeriesLabels,SeriesLabel } from "./appointment-series";
 import { AppointmentImpacts } from "./appointment-impacts";
@@ -19,7 +21,7 @@ import { useWorkspaceRequest } from "./workspace-request";
 
 type View = "Day" | "Week" | "Agenda";
 type Choice = { id: string; name: string };
-type Cursor = { after: string; id: string; scope: string; day: string };
+type Cursor = { boundary?: string; after: string; id: string; scope: string; day: string };
 type Display =
   | { kind: "ready"; page: CalendarPage }
   | { kind: "loading" | "restricted" | "unavailable" | "expired" };
@@ -252,6 +254,8 @@ export function OperationalCalendar({
   const initial = calendarReturn(new URLSearchParams(search));
   const [view, setView] = useState<View>(initial.view),
     [day, setDay] = useState(initial.day);
+  const [order,setOrder] = useState<Order>(initial.view==="Agenda"?returnOrder(new URLSearchParams(search)):initialOrder);
+  const [sortable,setSortable] = useState(false);
   const preferenceKey = "reserve.calendar.return." + subject + "." + tenant.id;
   const [restored, setRestored] = useState(false);
   useEffect(() => {
@@ -279,6 +283,7 @@ export function OperationalCalendar({
         }),
       );
       setView(context.view);
+      setOrder(context.view==="Agenda" && isOrder(saved.order) ? saved.order : initialOrder);
       setDay(context.day);
       const place = validFilter(saved.location),
         worker = validFilter(saved.staff);
@@ -321,6 +326,7 @@ export function OperationalCalendar({
     if (location) query.set("location", location.id);
     if (staff) query.set("practitioner", staff.id);
     const cursor = history.at(-1);
+    if (view==="Agenda" && (!cursor || cursor.boundary)) for(const [k,v] of Object.entries(parameters(order))) query.set(k,v);
     if (cursor) for (const [k, v] of Object.entries(cursor)) query.set(k, v);
     async function read() {
       try {
@@ -330,9 +336,12 @@ export function OperationalCalendar({
         );
         const value = await res.json();
         if (controller.signal.aborted) return;
+        const next = res.ok ? projectCalendar(value,span) : null;
+        if (next?.order && next.order!==order) throw Error("Wrong order");
+        if (next && view==="Agenda") setSortable(!!next.order);
         setDisplay(
-          res.ok
-            ? { kind: "ready", page: projectCalendar(value, span) }
+          next
+            ? { kind: "ready", page: next }
             : {
                 kind:
                   res.status === 409
@@ -353,6 +362,8 @@ export function OperationalCalendar({
     restored,
     day,
     span,
+    view,
+    order,
     active,
     details,
     location,
@@ -367,6 +378,7 @@ export function OperationalCalendar({
       subject,
       view,
       day: display.page.day,
+      ...(view==="Agenda"?{order}:{}),
       location: location?.id,
       staff: staff?.id,
     };
@@ -385,6 +397,7 @@ export function OperationalCalendar({
     tenant.id,
     subject,
     view,
+    order,
     location,
     staff,
     preferenceKey,
@@ -470,6 +483,7 @@ export function OperationalCalendar({
               key={v}
               aria-pressed={v === view}
               onClick={() => {
+                if (v!=="Agenda") setOrder(initialOrder);
                 setView(v);
                 restart();
               }}
@@ -521,6 +535,7 @@ export function OperationalCalendar({
           <button onClick={resetFilters}>Clear filters</button>
         )}
       </div>
+      {view==="Agenda" && sortable && <AgendaOrder order={order} change={next=>{setOrder(next);restart();}}/>}
       {display.kind === "loading" && <p role="status">Loading calendar…</p>}
       {display.kind === "unavailable" && (
         <p role="alert">The calendar is unavailable. Refresh to try again.</p>
@@ -548,6 +563,7 @@ export function OperationalCalendar({
                 id,
                 new URLSearchParams({
                   from: "calendar",
+                  ...(view === "Agenda" && order !== initialOrder ? parameters(order) : {}),
                   view,
                   day: page.day,
                 }).toString(),
@@ -578,6 +594,7 @@ export function OperationalCalendar({
                       after: String(last.start),
                       id: last.id,
                       scope: page.scope,
+                      ...(page.boundary?{boundary:page.boundary}:{}),
                       day: page.day,
                     },
                   ]);

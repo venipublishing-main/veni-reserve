@@ -1,4 +1,5 @@
-import { states, confirmations } from "./today-agenda";
+import { initialOrder, parameters, returnOrder } from "./agenda-order";
+import { agendaSections, states, confirmations } from "./today-agenda";
 import { tenantIdPattern, workspacePath } from "./workspace-context";
 
 export const sources = {
@@ -160,6 +161,16 @@ export function historyQuery(q: URLSearchParams) {
 export function detailPath(tenant: string, id: string, from: string) {
   return workspacePath(tenant, "appointments") + "/" + id + "?" + from;
 }
+export function todayReturn(q: URLSearchParams) {
+  const order = returnOrder(q);
+  const section = agendaSections.find(s=>s===q.get("section"));
+  const location = validFilter(q.get("location"));
+  return new URLSearchParams({
+    ...(order!==initialOrder ? parameters(order) : {}),
+    ...(section && section!=="agenda" ? {section} : {}),
+    ...(location ? {location} : {}),
+  }).toString();
+}
 export function calendarReturn(q: URLSearchParams) {
   const v = q.get("view"),
     d = q.get("day");
@@ -171,7 +182,8 @@ export function calendarReturn(q: URLSearchParams) {
     d <= "2100-12-31" &&
     Number.isFinite(Date.parse(d)) &&
     new Date(d).toISOString().slice(0, 10) === d;
-  return { view, day: valid ? d : "" } as const;
+  const order = returnOrder(q);
+  return {view, day: valid ? d : "", ...(view==="Agenda" && order!==initialOrder ? parameters(order) : {})} as const;
 }
 export function validFilter(v: unknown) {
   return typeof v === "string" && tenantIdPattern.test(v) ? v : null;

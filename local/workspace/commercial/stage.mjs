@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join, basename } from "node:path";
 import process from "node:process";
-const colours = process.argv.includes("--practitioner-colours");
+const ordering = process.argv.includes("--agenda-order");
+const colours = ordering || process.argv.includes("--practitioner-colours");
 if (colours) assert.ok(process.argv.includes("--release-candidate"));
 const [stack, repo] = process.argv.slice(2);
 const migrations = join(stack, "supabase/migrations");
@@ -65,5 +66,10 @@ if (process.argv.includes("--release-candidate")) {
     const file = "20261224090000_reserve_practitioner_colours.sql";
     stage(file, readFileSync(join("integration/veni-publishing/supabase/migrations",file),"utf8").replaceAll("\r\n","\n"));
     assert.equal(readdirSync(migrations).filter(f => f.endsWith(".sql")).length,72);
+    if (ordering) {
+      const file = "20261226123000_reserve_agenda_order.sql";
+      stage(file, readFileSync(join("integration/veni-publishing/supabase/migrations",file),"utf8").replaceAll("\r\n","\n"));
+      assert.equal(readdirSync(migrations).filter(f=>f.endsWith(".sql")).length,73);
+    }
   }
 }

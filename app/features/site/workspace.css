@@ -243,6 +243,27 @@
   color: white;
   border-color: #183c49;
 }
+.agenda-order {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-block: 1rem;
+}
+.agenda-order > span:first-child { font-weight: 600; margin-inline-end: .3rem; }
+.agenda-order button[aria-pressed="true"] { background: #183c49; color: white; }
+.agenda-order button:focus-visible { outline-color: #92400e; }
+.agenda-order small { flex-basis: 100%; color: #405765; }
+@media (max-width: 600px) {
+  .agenda-order { gap: .35rem; }
+  .agenda-order button { padding: .4rem .6rem; flex: 1 0 auto; font-size: .92rem; }
+  .agenda-order > span:first-child { flex-basis: 100%; }
+  .reserve-workspace :is(.agenda-list,.cal-agenda) a,
+  .reserve-workspace :is(.agenda-order,.agenda-pages) button {
+    scroll-margin-block: 1rem calc(6rem + env(safe-area-inset-bottom));
+  }
+  .ws-layout { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+}
 .agenda-list {
   list-style: none;
   margin: 0;

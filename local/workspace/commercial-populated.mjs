@@ -23,7 +23,8 @@ const manifest = JSON.parse(
 assert.equal(manifest.sources.commercial.commit, pin);
 const preflight = process.argv.includes("--preflight");
 const activation = process.argv.includes("--activation-upgrade");
-const colours = process.argv.includes("--practitioner-colours");
+const ordering = process.argv.includes("--agenda-order");
+const colours = ordering || process.argv.includes("--practitioner-colours");
 if (colours) assert.ok(activation && process.argv.includes("--release-candidate"));
 const alternate = colours && localProvider.origin === "http://127.0.0.1:62921";
 const integrated = preflight || activation;
@@ -415,7 +416,7 @@ try {
         )
       : null;
     grantChecks?.();
-    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql", ...(process.argv.includes("--release-candidate") ? ["20261214034222_reserve_release_boundary.sql","20261217060200_reserve_recurring_appointments.sql", ...(colours ? ["20261224090000_reserve_practitioner_colours.sql"] : [])] : [])] : preflight
+    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql", ...(process.argv.includes("--release-candidate") ? ["20261214034222_reserve_release_boundary.sql","20261217060200_reserve_recurring_appointments.sql", ...(colours ? ["20261224090000_reserve_practitioner_colours.sql", ...(ordering ? ["20261226123000_reserve_agenda_order.sql"] : [])] : [])] : [])] : preflight
       ? ["20261211102752_reserve_staff_dispatch.sql"]
       : [
           "20261206031848_reserve_scoped_projection.sql",
@@ -431,7 +432,7 @@ try {
     }
     if(releaseCandidate){
       assert.equal(db("select to_regprocedure('public.reserve_series_plan(uuid,uuid,text,jsonb)') is not null and to_regclass('reserve_internal.series_results') is not null and to_regprocedure('reserve_internal.manage_workspace(uuid,uuid,integer,text,uuid,text)') is not null"),"t","Final recurring revision must be present");
-      console.log("PASS finance clone", colours ? "v72" : "v71", "purchases and lines, documents and lines, decisions, Performance organisations, role memberships and grantors unchanged.");
+      console.log("PASS finance clone", ordering ? "v73" : colours ? "v72" : "v71", "purchases and lines, documents and lines, decisions, Performance organisations, role memberships and grantors unchanged.");
     }
     verify();
     grantChecks?.(true);

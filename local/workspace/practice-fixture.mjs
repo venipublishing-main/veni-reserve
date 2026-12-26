@@ -47,7 +47,7 @@ export async function configurePractice(roster = 2, options = {}) {
   const manage = (n, args) => call(owner, n, { target, ...args });
   const settings = {
     display_name: options.name ?? "Daylight Optometry",
-    timezone: "Africa/Johannesburg",
+    timezone: options.timezone ?? "Africa/Johannesburg",
     default_locale: "en-ZA",
     default_currency: "ZAR",
     staff_member_singular: "Practitioner",

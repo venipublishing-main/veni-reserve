@@ -30,6 +30,7 @@ import {
 } from "../lib/workspace-context.server";
 import { calendarQuery, projectCalendar } from "../lib/operational-calendar";
 import { historyQuery, projectDetail } from "../lib/appointment-detail";
+import { agendaRequest, initialOrder } from "../lib/agenda-order";
 import { agendaQuery, projectAgenda } from "../lib/today-agenda";
 import { tenantIdPattern } from "../lib/workspace-context";
 import { tenantWorkspace } from "../lib/tenant-workspace.server";
@@ -44,7 +45,7 @@ export async function loader(args: LoaderFunctionArgs) {
   return response;
 }
 async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: WorkspaceTiming, dispatch: typeof providerRpc, deadline: number) {
-  const workspaceRpc: typeof providerRpc = (bindings, token, name, body, timeout) => timing.measure("rpc", () => dispatch(bindings, token, name, body, timeout, timing.correlation));
+  const workspaceRpc: typeof providerRpc = (bindings, token, name, body, timeout, _correlation, headers) => timing.measure("rpc", () => dispatch(bindings, token, name, body, timeout, timing.correlation, headers));
   const account = reserveAccount(request, env);
   if (!account) return unavailable();
   const url = new URL(request.url);
@@ -203,9 +204,9 @@ async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: 
     ) {
       const calendar = parts[3] === "calendar";
       if (request.method !== "GET") return error("method_unavailable", 405);
-      const query = calendar
-        ? calendarQuery(url.searchParams)
-        : agendaQuery(url.searchParams);
+      const options = agendaRequest(url.searchParams,calendar);
+      if (!options) return error("invalid_query",400);
+      const query = calendar ? calendarQuery(options.q) : agendaQuery(options.q);
       if (!query) return error("invalid_query", 400);
       const response = await workspaceRpc(
         env,
@@ -214,7 +215,7 @@ async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: 
         {
           target: parts[2],
           ...query,
-        },
+        }, undefined, undefined, options.headers,
       );
       if (!response.ok) return error("dependency_unavailable", 503);
       const value = await response.json();
@@ -232,12 +233,12 @@ async function handleWorkspace({ request, params }: LoaderFunctionArgs, timing: 
         return error(code, 422);
       if (code === "invalid_query") return error("invalid_query", 400);
       if (code) return error("dependency_unavailable", 503);
-      return Response.json(
-        "span" in query
-          ? projectCalendar(value, query.span)
-          : projectAgenda(value),
-        { headers: privateHeaders },
-      );
+      const page = "span" in query ? projectCalendar(value,query.span) : projectAgenda(value);
+      // A pre-v73 deployment can serve a first chronological page only.
+      if (options.order && page.order!==options.order &&
+          (page.order || options.order!==initialOrder || query.after_id))
+        return error("dependency_unavailable",503);
+      return Response.json(page, {headers:privateHeaders});
     }
     if (request.body) {
       if (

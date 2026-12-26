@@ -1,6 +1,9 @@
 import { practitionerTheme } from "../booking/practitioner-colour";
 import {SeriesLabel,SeriesLabels} from "./appointment-series";
-import { detailPath } from "../../lib/appointment-detail";
+import { AgendaOrder } from "./agenda-order";
+import { initialOrder, isOrder, parameters, returnOrder, type Order } from "../../lib/agenda-order";
+import { useLocation } from "react-router";
+import { detailPath, validFilter } from "../../lib/appointment-detail";
 import { useEffect, useRef, useState } from "react";
 import {
   agendaSections,
@@ -18,20 +21,31 @@ const labels = {
   upcoming: "Upcoming",
   attention: "Needs attention",
 };
-type Cursor = { after: string; id: string; day: string };
+type Cursor = { boundary?: string; after: string; id: string; day: string };
 type Display =
   | { kind: "ready"; page: Agenda }
-  | { kind: "loading" | "restricted" | "unavailable" };
+  | { kind: "loading" | "restricted" | "unavailable" | "expired" };
 type LocationChoice = { id: string; name: string };
 
-export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
+export function TodayAgenda({ tenant, subject }: { tenant: WorkspaceTenant; subject: string }) {
   const request = useWorkspaceRequest();
   const transport = useRef(request);
   useEffect(() => {
     transport.current = request;
   }, [request]);
-  const [section, setSection] = useState<AgendaSection>("agenda");
-  const [location, setLocation] = useState<LocationChoice | null>(null);
+  const query = new URLSearchParams(useLocation().search);
+  const stored = typeof window==="undefined" ? null : window.history.state?.reserveToday;
+  const restored = stored?.tenant === tenant.id && stored.subject === subject;
+  const [section, setSection] = useState<AgendaSection>(
+    agendaSections.find(s=>s===(restored ? stored.section : query.get("section"))) ?? "agenda");
+  const [order,setOrder] = useState<Order>(restored && isOrder(stored.order) ? stored.order : returnOrder(query));
+  const [sortable,setSortable] = useState(false);
+  const selected = validFilter(restored ? stored.location : query.get("location"));
+  const [location, setLocation] = useState<LocationChoice | null>(selected ? {id:selected,name:"Selected location"} : null);
+  useEffect(()=>{
+    window.history.replaceState({...window.history.state,
+      reserveToday:{tenant:tenant.id,subject,section,order,location:location?.id}},"");
+  },[tenant.id,subject,section,order,location]);
   const [history, setHistory] = useState<Cursor[]>([]);
   const [version, setVersion] = useState(0);
   const [display, setDisplay] = useState<Display>({ kind: "loading" });
@@ -58,6 +72,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
     const query = new URLSearchParams({ section });
     if (location) query.set("location", location.id);
     const cursor = history.at(-1);
+    if (!cursor || cursor.boundary) for (const [k,v] of Object.entries(parameters(order))) query.set(k,v);
     if (cursor)
       for (const [key, value] of Object.entries(cursor)) query.set(key, value);
     async function load() {
@@ -67,7 +82,12 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
         );
         const value = await res.json();
         if (!current) return;
-        if (res.ok) setDisplay({ kind: "ready", page: projectAgenda(value) });
+        if (res.ok) {
+          const page = projectAgenda(value);
+          if (page.order && page.order!==order) throw Error("Wrong order");
+          setSortable(!!page.order);
+          setDisplay({kind:"ready",page});
+        } else if (res.status===409) setDisplay({kind:"expired"});
         else if (res.status === 422 || res.status === 403)
           setDisplay({ kind: "restricted" });
         else setDisplay({ kind: "unavailable" });
@@ -79,7 +99,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
     return () => {
       current = false;
     };
-  }, [tenant.id, active, tenant.timezone, section, location, history, version]);
+  }, [tenant.id, active, tenant.timezone, section, order, location, history, version]);
 
   if (!active)
     return <p>Daily operations are available when this business is active.</p>;
@@ -156,6 +176,8 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
           </select>
         </label>
       </div>
+      {sortable && <AgendaOrder order={order} change={next=>{setOrder(next);restart();}}/>}
+      {display.kind === "expired" && <p role="status">The agenda changed. Refresh to return to the first page.</p>}
       {display.kind === "loading" && <p role="status">Loading agenda…</p>}
       {display.kind === "restricted" && (
         <div role="status">
@@ -205,7 +227,12 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
                 </div>
                 <div>
                   <strong>
-                    <a href={detailPath(tenant.id, a.id, "from=today")}>
+                    <a href={detailPath(tenant.id,a.id,new URLSearchParams({
+                      from: "today",
+                      ...(section !== "agenda" ? { section } : {}),
+                      ...(order !== initialOrder ? parameters(order) : {}),
+                      ...(location ? { location: location.id } : {}),
+                    }).toString())}>
                       {a.service}
                     </a>
                   </strong>
@@ -241,7 +268,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
                   setDisplay({ kind: "loading" });
                   setHistory((h) => [
                     ...h,
-                    { after: String(last.start), id: last.id, day: page.day },
+                    { after: String(last.start), id: last.id, day: page.day, ...(page.boundary?{boundary:page.boundary}:{}) },
                   ]);
                 }}
               >
