@@ -79,6 +79,9 @@ export async function qualifyBrowser({ a, client, gateway }, day, views, expecte
         const base = views[view],
           rows = expected(base, "service.desc");
         await match(base);
+        const originalURL = new URL(await links.first().getAttribute("href"), root);
+        if (view === "today") assert.equal(originalURL.search, "?from=today");
+        assert.ok(!originalURL.searchParams.has("sort") && !originalURL.searchParams.has("direction"));
         assert.equal(await sort("Time").getAttribute("aria-pressed"), "true");
         const path =
           "**/api/workspace/tenants/" +

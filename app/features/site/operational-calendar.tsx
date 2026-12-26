@@ -563,7 +563,7 @@ export function OperationalCalendar({
                 id,
                 new URLSearchParams({
                   from: "calendar",
-                  ...(view==="Agenda"?parameters(order):{}),
+                  ...(view === "Agenda" && order !== initialOrder ? parameters(order) : {}),
                   view,
                   day: page.day,
                 }).toString(),

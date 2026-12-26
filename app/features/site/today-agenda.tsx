@@ -1,7 +1,7 @@
 import { practitionerTheme } from "../booking/practitioner-colour";
 import {SeriesLabel,SeriesLabels} from "./appointment-series";
 import { AgendaOrder } from "./agenda-order";
-import { isOrder, parameters, returnOrder, type Order } from "../../lib/agenda-order";
+import { initialOrder, isOrder, parameters, returnOrder, type Order } from "../../lib/agenda-order";
 import { useLocation } from "react-router";
 import { detailPath, validFilter } from "../../lib/appointment-detail";
 import { useEffect, useRef, useState } from "react";
@@ -228,7 +228,10 @@ export function TodayAgenda({ tenant, subject }: { tenant: WorkspaceTenant; subj
                 <div>
                   <strong>
                     <a href={detailPath(tenant.id,a.id,new URLSearchParams({
-                      from:"today",section,...parameters(order),...(location?{location:location.id}:{})
+                      from: "today",
+                      ...(section !== "agenda" ? { section } : {}),
+                      ...(order !== initialOrder ? parameters(order) : {}),
+                      ...(location ? { location: location.id } : {}),
                     }).toString())}>
                       {a.service}
                     </a>
