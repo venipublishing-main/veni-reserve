@@ -1,5 +1,6 @@
 /** M2 tenant-owned Staff and explicit scheduling eligibility. No Auth linkage,
  * availability engine, customer records, booking, or public projection. */
+import { validColour } from "../features/booking/colour-token";
 import type { SavedService } from "./services";
 import type { SavedLocation } from "./locations";
 
@@ -13,6 +14,7 @@ export type StaffAttributes = {
   online_bookable: boolean;
   no_preference_eligible: boolean;
   sort_order: number;
+  practitioner_colour?: string | null;
 };
 export type SavedStaff = StaffAttributes & { staff_id: string; revision: number };
 export type StaffList = { staff: SavedStaff[] };
@@ -57,18 +59,24 @@ const eligibilityKeys=["kind","staff_id","service_id","location_id","enabled",
   "buffer_after_override_minutes","online_bookable_override"] as const;
 
 export function staffAttributes(v:unknown):StaffAttributes|null{
-  if(!object(v)||Object.keys(v).length!==staffKeys.length||
+  if(!object(v))return null;
+  const hasColour=Object.hasOwn(v,"practitioner_colour");
+  if(Object.keys(v).length!==staffKeys.length+Number(hasColour)||
+    (hasColour&&v.practitioner_colour!==null&&!validColour(v.practitioner_colour))||
     staffKeys.some(k=>!Object.hasOwn(v,k))||!text(v.name,120)||
     !(v.public_display_name===null||text(v.public_display_name,120))||
     !(v.biography===null||text(v.biography,1000))||
     !["ACTIVE","INACTIVE","ARCHIVED"].includes(String(v.status))||
     typeof v.public_visible!=="boolean"||typeof v.online_bookable!=="boolean"||
     typeof v.no_preference_eligible!=="boolean"||!integer(v.sort_order,0,9999))return null;
-  return Object.fromEntries(staffKeys.map(k=>[k,v[k]])) as StaffAttributes;
+  const result=Object.fromEntries(staffKeys.map(k=>[k,v[k]])) as StaffAttributes;
+  if(hasColour)result.practitioner_colour=validColour(v.practitioner_colour)?.toUpperCase()??null;
+  return result;
 }
 export function savedStaff(v:unknown):v is SavedStaff{
-  return object(v)&&Object.keys(v).length===staffKeys.length+2&&uuid(v.staff_id)&&
-    revision(v.revision)&&staffAttributes(Object.fromEntries(staffKeys.map(k=>[k,v[k]])))!==null;
+  if(!object(v))return false;
+  const {staff_id,revision:version,...attributes}=v;
+  return uuid(staff_id)&&revision(version)&&staffAttributes(attributes)!==null;
 }
 export function staffList(v:unknown):v is StaffList{
   return object(v)&&Object.keys(v).length===1&&Array.isArray(v.staff)&&v.staff.every(savedStaff);
@@ -79,7 +87,9 @@ export function staffSaveResult(v:unknown):v is StaffSaveResult{
     v.staff.some((s:SavedStaff)=>s.staff_id===v.staff_id&&s.revision===v.revision);
 }
 export function editableStaff(s:SavedStaff):StaffAttributes{
-  return Object.fromEntries(staffKeys.map(k=>[k,s[k]])) as StaffAttributes;
+  const fields=Object.fromEntries(staffKeys.map(k=>[k,s[k]])) as StaffAttributes;
+  if(Object.hasOwn(s,"practitioner_colour"))fields.practitioner_colour=s.practitioner_colour;
+  return fields;
 }
 export const blankStaff:StaffAttributes={
   name:"",public_display_name:null,biography:null,status:"ACTIVE",public_visible:false,

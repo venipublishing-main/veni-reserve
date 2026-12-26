@@ -1,3 +1,4 @@
+import { validColour } from "../features/booking/colour-token";
 import { tenantIdPattern } from "./workspace-context";
 
 export const agendaSections = ["agenda", "upcoming", "attention"] as const;
@@ -25,6 +26,7 @@ export type Appointment = {
   location: string;
   locationId: string;
   staff: string;
+  staffColour?: string;
   status: keyof typeof states;
   confirmation: keyof typeof confirmations;
   potentialNoShow?: true;
@@ -145,6 +147,7 @@ export function projectAgenda(value: unknown): Agenda {
         staff,
         status,
         confirmation,
+        ...(validColour(row.staffColour) ? { staffColour: row.staffColour } : {}),
         ...(row.potentialNoShow === true && status === "SCHEDULED"
           ? { potentialNoShow: true as const }
           : {}),

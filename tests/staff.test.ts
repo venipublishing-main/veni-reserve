@@ -2,6 +2,9 @@ import { describe,it,expect } from "vitest";
 import { blankStaff,blankEligibility,staffAttributes,staffList,staffSaveResult,
   eligibilityAttributes,eligibilityList,eligibilitySaveResult,structuralCandidates }
   from "../app/lib/staff";
+import { editableStaff } from "../app/lib/staff";
+import { automaticColour } from "../app/features/booking/colour-token";
+import { practitionerTheme } from "../app/features/booking/practitioner-colour";
 import type { SavedStaff,SavedEligibility } from "../app/lib/staff";
 import type { SavedService } from "../app/lib/services";
 import type { SavedLocation } from "../app/lib/locations";
@@ -27,6 +30,30 @@ const sl:SavedEligibility={...blankEligibility("STAFF_LOCATION"),staff_id:a,loca
   eligibility_id:e,revision:1};
 const vl:SavedEligibility={...blankEligibility("SERVICE_LOCATION"),service_id:b,location_id:c,
   eligibility_id:f,revision:1};
+
+describe("signed-in practitioner colours",()=>{
+  it("distinguishes omission from reset and carries a saved preference through Staff edits",()=>{
+    const original=editableStaff(member);
+    expect(staffAttributes(original)).not.toHaveProperty("practitioner_colour");
+    expect(staffAttributes({...original,practitioner_colour:null})).toHaveProperty("practitioner_colour",null);
+    const saved={...member,practitioner_colour:"#be123c"};
+    expect(staffList({staff:[saved]})).toBe(true);
+    expect(staffAttributes(editableStaff(saved))?.practitioner_colour).toBe("#BE123C");
+    expect(staffAttributes({...original,colour:"#be123c"})).toBeNull();
+  });
+  it.each(["#abc","#12345678"," #FFFFFF","#ffffff\n","red","var(--private)",123456,["#000000"],{},undefined])(
+    "rejects malformed tokens at write, read and CSS boundaries (%j)",(value)=>{
+      expect(staffAttributes({...editableStaff(member),practitioner_colour:value})).toBeNull();
+      expect(staffList({staff:[{...member,practitioner_colour:value}]})).toBe(false);
+      expect(practitionerTheme(value)).toEqual(practitionerTheme(null));
+    });
+  it("keeps stable automatic choices and a distinct edge on white",()=>{
+    expect(automaticColour(a)).toBe("#0369a1");
+    expect(automaticColour(null)).toBe("#0f766e");
+    expect(practitionerTheme("#FFFFFF")).toMatchObject({"--staff-colour":"#FFFFFF","--staff-edge":expect.stringContaining("#0f172a")});
+    expect(practitionerTheme("#000000")).toMatchObject({"--staff-edge":"#000000","--staff-on-colour":"#ffffff"});
+  });
+});
 
 describe("tenant-private Staff profile",()=>{
   it("keeps operational, public and no-preference states separate",()=>{

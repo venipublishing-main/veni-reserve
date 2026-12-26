@@ -351,6 +351,15 @@
   overflow-wrap: anywhere;
   font-size: 0.89rem;
 }
+.agenda-list li.practitioner-record,
+.cal-visit.practitioner-record {
+  background: color-mix(in srgb, var(--staff-colour) 7%, white);
+  color: #0f172a;
+  border-inline-start: 0;
+  padding-inline: 1rem;
+}
+.practitioner-record .practitioner-dot { vertical-align: baseline; }
+.practitioner-record a:focus-visible { outline: 3px solid #0f172a; outline-offset: 2px; }
 .cal-visit + .cal-visit,
 .cal-week .cal-visit {
   margin-top: 0.35rem;
@@ -388,8 +397,9 @@
 .cal-continuation {
   display: block;
   padding: 0.35rem;
-  border-inline-start: 3px solid #527c82;
-  background: #f1f6f5;
+  border-inline-start: 4px solid var(--staff-edge);
+  background: color-mix(in srgb, var(--staff-colour) 7%, white);
+  color: #0f172a;
 }
 .cal-context {
   color: #405765;

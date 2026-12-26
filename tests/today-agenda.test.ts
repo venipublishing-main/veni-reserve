@@ -31,6 +31,13 @@ const page: Agenda = {
   more: false,
 };
 describe("Today HTTP contract", () => {
+  it("projects a display token without a Staff identifier or unsafe CSS", () => {
+    const project = (staffColour: unknown) =>
+      projectAgenda({...page,items:[{...item,staffId:id,staffColour}]}).items[0];
+    expect(project("#BE123C")).toEqual({...item,staffColour:"#BE123C"});
+    expect(project("url(example.invalid)")).toEqual(item);
+    expect(project(null)).toEqual(item);
+  });
   it.each([
     "day=2026-02-30",
     "day=bad",

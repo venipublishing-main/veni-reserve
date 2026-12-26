@@ -15,6 +15,7 @@
     "app/lib/locations.ts",
     "app/lib/services.ts",
     "app/lib/staff.ts",
+    "app/features/booking/colour-token.ts",
     "app/lib/settings-catalogue.json"
   ],
   "compilerOptions": {

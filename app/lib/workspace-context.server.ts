@@ -23,6 +23,8 @@ export function workspaceRpc(
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       ...internalHeaders,
+      ...(["list_tenant_staff", "save_tenant_staff"].includes(name)
+        ? { "X-Reserve-Staff-Colour": "1" } : {}),
       ...(correlation ? {"X-Reserve-Request":correlation} : {}),
       apikey: env.SUPABASE_PUBLISHABLE_KEY!,
       Authorization: "Bearer " + token,

@@ -1,5 +1,7 @@
 import { useWorkspaceRequest } from "./workspace-request";
 import { useEffect,useState } from "react";
+import { practitionerTheme } from "../booking/practitioner-colour";
+import { automaticColour, validColour } from "../booking/colour-token";
 import { blankStaff,editableStaff,staffAttributes,blankEligibility,editableEligibility,
   eligibilityAttributes,structuralCandidates } from "../../lib/staff";
 import type { StaffAttributes,SavedStaff,StaffList,StaffSaveResult,EligibilityAttributes,
@@ -20,8 +22,8 @@ const errors:Record<string,string>={
   invalid_input:"Check Staff details or the selected relationship and override values.",
   dependency_unavailable:"Database unavailable; your unsaved inputs are retained.",
 };
-type Props={tenantId:string;defaultCurrency:string;apiBase:string; eligibility?:boolean};
-export function LocalStaff({tenantId,defaultCurrency,apiBase,eligibility=true}:Props){
+type Props={tenantId:string;defaultCurrency:string;apiBase:string; eligibility?:boolean; colours?:boolean};
+export function LocalStaff({tenantId,defaultCurrency,apiBase,eligibility=true,colours=false}:Props){
   const request = useWorkspaceRequest();
   const [staff,setStaff]=useState<SavedStaff[]>([]),[services,setServices]=useState<SavedService[]>([]);
   const [locations,setLocations]=useState<SavedLocation[]>([]),[links,setLinks]=useState<SavedEligibility[]>([]);
@@ -159,12 +161,27 @@ export function LocalStaff({tenantId,defaultCurrency,apiBase,eligibility=true}:P
     <div className="flex flex-wrap gap-2" aria-label="Saved Staff">
       {staff.map(s=><button key={s.staff_id} type="button" className={button}
         aria-pressed={chosenStaff===s.staff_id} disabled={busy} onClick={()=>selectStaff(s)}>
+        {colours&&<span aria-hidden="true" className="practitioner-dot mr-2"
+          style={practitionerTheme(s.practitioner_colour??automaticColour(s.staff_id))}/>}
         {s.name} · {s.status.toLowerCase()}
       </button>)}
       {ready&&!staff.length&&<p>No Staff Members yet.</p>}
     </div>
     {ready&&<form className="max-w-2xl space-y-3" onSubmit={e=>{e.preventDefault();void saveStaff(draft);}}>
       <h3 className="font-semibold">{chosenStaff?`Edit Staff · revision ${staffRevision}`:"New Staff Member"}</h3>
+      {colours&&<fieldset disabled={staffLocked} className="flex flex-wrap items-center gap-3">
+        <legend className="font-medium">Practitioner colour</legend>
+        <input type="color" aria-label="Practitioner colour" className="h-10 w-14 cursor-pointer"
+          value={validColour(draft.practitioner_colour)??automaticColour(chosenStaff)}
+          onChange={e=>setDraft({...draft,practitioner_colour:e.target.value.toUpperCase()})}/>
+        <span>{draft.practitioner_colour??"Automatic"}</span>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={!draft.practitioner_colour}
+            onChange={e=>setDraft({...draft,practitioner_colour:e.target.checked?null:automaticColour(chosenStaff).toUpperCase()})}/>
+          Use automatic colour
+        </label>
+        <p className="w-full text-sm">Shown in Today and Calendar after you save Staff.</p>
+      </fieldset>}
       <label className="block">Internal Staff name
         <input className={control} required maxLength={120} disabled={staffLocked} value={draft.name}
           onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="Dr Example"/>

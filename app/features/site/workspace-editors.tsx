@@ -118,6 +118,7 @@ export function WorkspaceEditor({
       return (
         <LocalStaff
           {...props}
+          colours={tenant.capabilities.includes("staff.manage")}
           eligibility={["services.read", "services.manage"].every((c) =>
             tenant.capabilities.includes(c),
           )}

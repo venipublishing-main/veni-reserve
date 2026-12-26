@@ -179,7 +179,7 @@ export async function configurePractice(roster = 2, options = {}) {
     services.push(service_id);
     await link("SERVICE_LOCATION", null, service_id, location);
   }
-  for (const name of ["Dr Linden", "Dr Reed", "Dr Rose", "Dr West", "Dr Grey"].slice(0, roster)) {
+  for (const name of options.practitioners ?? ["Dr Linden", "Dr Reed", "Dr Rose", "Dr West", "Dr Grey"].slice(0, roster)) {
     const { staff_id } = await manage("save_tenant_staff", {
       staff: null,
       expected: 0,

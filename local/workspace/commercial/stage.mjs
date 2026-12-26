@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join, basename } from "node:path";
 import process from "node:process";
+const colours = process.argv.includes("--practitioner-colours");
+if (colours) assert.ok(process.argv.includes("--release-candidate"));
 const [stack, repo] = process.argv.slice(2);
 const migrations = join(stack, "supabase/migrations");
 assert.match(
@@ -59,4 +61,9 @@ if (process.argv.includes("--release-candidate")) {
   const recurring = "20261217060200_reserve_recurring_appointments.sql";
   stage(recurring, readFileSync(join("integration/veni-publishing/supabase/migrations",recurring),"utf8").replaceAll("\r\n","\n"));
   assert.equal(readdirSync(migrations).filter(f => f.endsWith(".sql")).length,71);
+  if (colours) {
+    const file = "20261224090000_reserve_practitioner_colours.sql";
+    stage(file, readFileSync(join("integration/veni-publishing/supabase/migrations",file),"utf8").replaceAll("\r\n","\n"));
+    assert.equal(readdirSync(migrations).filter(f => f.endsWith(".sql")).length,72);
+  }
 }
