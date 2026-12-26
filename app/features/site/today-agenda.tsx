@@ -1,3 +1,4 @@
+import { practitionerTheme } from "../booking/practitioner-colour";
 import {SeriesLabel,SeriesLabels} from "./appointment-series";
 import { detailPath } from "../../lib/appointment-detail";
 import { useEffect, useRef, useState } from "react";
@@ -191,7 +192,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
           )}
           <ol className="agenda-list">
             <SeriesLabels tenant={tenant.id} items={page.items}>{page.items.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} className="practitioner-record" style={practitionerTheme(a.staffColour)}>
                 <div className="agenda-time">
                   <time dateTime={new Date(a.start).toISOString()}>
                     {a.start < page.first && date!.format(a.start) + " · "}
@@ -209,7 +210,7 @@ export function TodayAgenda({ tenant }: { tenant: WorkspaceTenant }) {
                     </a>
                   </strong>
                   <p>
-                    {a.staff} · {a.location}
+                    <span aria-hidden="true" className="practitioner-dot" /> {a.staff} · {a.location}
                   </p>
                   <SeriesLabel id={a.id}/>
                   {a.customer && <p>Customer · {a.customer}</p>}

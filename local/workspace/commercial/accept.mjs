@@ -25,11 +25,13 @@ import { officerOperation } from "../../../operations/commercial/officer.mjs";
 import { connectLocal, review } from "./authority.mjs";
 
 const releaseCandidate = process.argv.includes("--release-candidate");
+const colours = process.argv.includes("--practitioner-colours");
 const human = process.argv.includes("--human-walkthrough");
 assert.ok(!human || releaseCandidate);
+if (colours) assert.ok(releaseCandidate && !human && !process.argv.includes("--browser"));
 assert.equal(
   sql("select count(*) from supabase_migrations.schema_migrations"),
-  releaseCandidate ? "71" : "69",
+  colours ? "72" : releaseCandidate ? "71" : "69",
 );
 if (releaseCandidate) {
   const inventory = JSON.parse(
@@ -421,7 +423,7 @@ async function lifecycleChange(grant, action, revision) {
 async function qualify() {
   const practices = [];
   for (const [i, name] of [
-    "Synthetic Meridian Optics",
+    colours ? "Jacaranda Studio" : "Synthetic Meridian Optics",
     "Synthetic Fern Music School",
   ].entries()) {
     const start = privilegedActions.length;
@@ -473,9 +475,10 @@ async function qualify() {
           }
         : undefined,
       longService: releaseCandidate,
+      practitioners: colours ? ["Zola", "Amina"] : undefined,
       services: i
         ? ["Piano lesson", "Theory tutorial"]
-        : ["Sight assessment", "Lens fitting"],
+        : colours ? ["Consultation", "Studio session"] : ["Sight assessment", "Lens fitting"],
       async activateOwner(owner, target) {
         const initial = await ok(await setup(owner, target, "status"));
         assert.equal(initial.phase, "draft");
@@ -1005,6 +1008,10 @@ async function qualify() {
       receipt,
     );
     return receipt;
+  }
+  if (colours) {
+    const { qualifyColours } = await import("./practitioner-colours.mjs");
+    return qualifyColours({a, b, originals, client, gateway, permit, retryConfirmedRollback, lifecycle});
   }
   await Promise.all(
     practices.map(async (p, index) => {

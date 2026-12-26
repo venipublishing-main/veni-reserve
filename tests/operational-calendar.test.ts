@@ -35,6 +35,17 @@ const page = {
   boundaries: [first, until],
 };
 describe("Calendar HTTP contract", () => {
+  it("retains authorised identity and page order for identical labels", () => {
+    const other = "22222222-2222-4222-8222-222222222222";
+    const result = projectCalendar({...page, more:true, items:[
+      {...row,staffColour:"#BE123C"},
+      {...row,id:other,staffId:other,staffColour:"#0369A1"},
+    ]},1);
+    expect(result.more).toBe(true);
+    expect(result.items.map(x=>[x.id,x.staffId,x.staff,x.staffColour])).toEqual([
+      [id,id,"Alex","#BE123C"],[other,other,"Alex","#0369A1"],
+    ]);
+  });
   it.each([
     "span=30",
     "span=0",

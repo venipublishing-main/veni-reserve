@@ -23,10 +23,13 @@ const manifest = JSON.parse(
 assert.equal(manifest.sources.commercial.commit, pin);
 const preflight = process.argv.includes("--preflight");
 const activation = process.argv.includes("--activation-upgrade");
+const colours = process.argv.includes("--practitioner-colours");
+if (colours) assert.ok(activation && process.argv.includes("--release-candidate"));
+const alternate = colours && localProvider.origin === "http://127.0.0.1:62921";
 const integrated = preflight || activation;
 assert.equal(
   localProvider.origin,
-  integrated ? "http://127.0.0.1:59421" : "http://127.0.0.1:57121",
+  alternate ? "http://127.0.0.1:62921" : integrated ? "http://127.0.0.1:59421" : "http://127.0.0.1:57121",
 );
 assert.ok(
   (activation ? ["60"] : ["58", "59"]).includes(
@@ -35,7 +38,7 @@ assert.ok(
 );
 const repo = process.argv[3];
 assert.ok(repo);
-const container = integrated
+const container = alternate ? "supabase_db_reserve_m629_local" : integrated
   ? "supabase_db_reserve_m32_local"
   : "supabase_db_reserve_m625_upgrade";
 const roles = [
@@ -412,7 +415,7 @@ try {
         )
       : null;
     grantChecks?.();
-    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql", ...(process.argv.includes("--release-candidate") ? ["20261214034222_reserve_release_boundary.sql","20261217060200_reserve_recurring_appointments.sql"] : [])] : preflight
+    for (const file of activation ? ["20261212105105_reserve_commercial_pilot.sql", ...(process.argv.includes("--release-candidate") ? ["20261214034222_reserve_release_boundary.sql","20261217060200_reserve_recurring_appointments.sql", ...(colours ? ["20261224090000_reserve_practitioner_colours.sql"] : [])] : [])] : preflight
       ? ["20261211102752_reserve_staff_dispatch.sql"]
       : [
           "20261206031848_reserve_scoped_projection.sql",
@@ -428,7 +431,7 @@ try {
     }
     if(releaseCandidate){
       assert.equal(db("select to_regprocedure('public.reserve_series_plan(uuid,uuid,text,jsonb)') is not null and to_regclass('reserve_internal.series_results') is not null and to_regprocedure('reserve_internal.manage_workspace(uuid,uuid,integer,text,uuid,text)') is not null"),"t","Final recurring revision must be present");
-      console.log("PASS finance clone v71, purchases and lines, documents and lines, decisions, Performance organisations, role memberships and grantors unchanged.");
+      console.log("PASS finance clone", colours ? "v72" : "v71", "purchases and lines, documents and lines, decisions, Performance organisations, role memberships and grantors unchanged.");
     }
     verify();
     grantChecks?.(true);

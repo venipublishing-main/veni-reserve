@@ -1,3 +1,4 @@
+import { practitionerTheme } from "../booking/practitioner-colour";
 import { SeriesLabels,SeriesLabel } from "./appointment-series";
 import { AppointmentImpacts } from "./appointment-impacts";
 import {
@@ -34,7 +35,7 @@ function Visit({
 }) {
   const href = useContext(VisitPath)(item.id);
   return (
-    <article className="cal-visit" aria-label={item.service}>
+    <article className="cal-visit practitioner-record" style={practitionerTheme(item.staffColour)} aria-label={item.service}>
       <small>
         {format(item.start)} – {format(item.end)}
       </small>
@@ -42,7 +43,7 @@ function Visit({
         <a href={href}>{item.service}</a>
       </strong>
       <span>
-        {item.staff} · {item.location}
+        <span aria-hidden="true" className="practitioner-dot" /> {item.staff} · {item.location}
       </span>
       {item.customer && <span>Customer · {item.customer}</span>}
       <SeriesLabel id={item.id}/>
@@ -198,7 +199,7 @@ function CalendarDays({
                                   at !== start,
                               )
                               .map((a) => (
-                                <small className="cal-continuation" key={a.id}>
+                                <small className="cal-continuation" style={practitionerTheme(a.staffColour)} key={a.id}>
                                   {a.service} continues until{" "}
                                   {stamp.format(a.end)}
                                 </small>
