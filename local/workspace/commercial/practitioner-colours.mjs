@@ -11,6 +11,7 @@ import {
   workerOrigin,
 } from "../../practitioner-schedules/fixture.mjs";
 
+export const automaticColour = id => ["#0F766E","#1D4ED8","#BE123C","#7E22CE","#B45309","#0369A1"][parseInt(id.slice(-2),16)%6];
 const rose = "#BE123C",
   blue = "#0369A1";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
@@ -20,7 +21,8 @@ const css = (card) =>
 const day = sql("select (now() at time zone 'Africa/Johannesburg')::date");
 const instant = (time) => Date.parse(day + "T" + time + ":00+02:00");
 
-async function prepare({ a, permit, retryConfirmedRollback }) {
+export async function prepareSeries({ a, permit, retryConfirmedRollback }, calendar = {day,instant,zone:"Africa/Johannesburg"}) {
+  const { day,instant,zone } = calendar;
   const { target, first, ids, staff, customers, services } = a;
   async function create(args) {
     const input = { ...args, target, receipt_only: false };
@@ -37,15 +39,16 @@ async function prepare({ a, permit, retryConfirmedRollback }) {
     kind: "create",
     service: services[1],
     first: day,
-    last: new Date(instant("13:00") + 7 * 86400000).toISOString().slice(0, 10),
+    last: new Date(Date.parse(day) + 7 * 86400000).toISOString().slice(0, 10),
     time: "13:15",
     weeks: 1,
-    weekdays: [new Date(instant("13:00")).getUTCDay() || 7],
-    timezone: "Africa/Johannesburg",
+    weekdays: [new Date(day).getUTCDay() || 7],
+    timezone: zone,
   });
   assert.equal(preview.items.length, 2);
   const confirmed = await series(key, "accept", { acknowledge: true });
   for (const step of confirmed.items) {
+    assert.ok(step.decision,step.conflict);
     const decision = { ...step.decision };
     delete decision.minutes;
     await create({ ...decision, request_key: step.key });
@@ -62,9 +65,14 @@ async function prepare({ a, permit, retryConfirmedRollback }) {
     const { review } = await a.call(first, "creation_review", args);
     return create({ ...args, review, request_key: randomUUID() });
   }
+  return {book, recurring, recover:()=>series(key,"recover",{})};
+}
+
+async function prepare(context) {
+  const {book,recurring,recover} = await prepareSeries(context);
   const original = await book(0, "09:00", 1);
   await book(1, "13:00", 2);
-  return { original, book, recurring, recover: () => series(key, "recover", {}) };
+  return { original, book, recurring, recover };
 }
 
 async function denied(response) {
@@ -339,10 +347,14 @@ export async function qualifyColours(context) {
       assert.equal(visits.find((x) => x.id === booking).staff, "Amina");
       await save(1, { practitioner_colour: rose });
       assert.equal((await today()).items.find((x) => x.id === booking).staffColour, rose);
+      const automatic = automaticColour(staff[1]);
+      if (automatic === rose) await save(1, { practitioner_colour: blue });
       await save(1, { status: "ARCHIVED" });
-      const archived = (await today()).items.find((x) => x.id === booking);
-      assert.equal(archived.staff, "Amina");
-      assert.match(archived.staffColour, /^#[A-F0-9]{6}$/);
+      for (const read of [today,calendar]) {
+        const archived = (await read()).items.find((x) => x.id === booking);
+        assert.equal(archived.staff, "Amina");
+        assert.equal(archived.staffColour, automatic);
+      }
     });
   } finally {
     await browser.close();

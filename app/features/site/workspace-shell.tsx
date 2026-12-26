@@ -293,7 +293,8 @@ export function WorkspaceShell({
                 />
               ) : tenant && page === "today" ? (
                 <TodayAgenda
-                  key={subject + tenant.id + tenant.timezone}
+                  subject={subject}
+                  key={JSON.stringify([subject,tenant.id,tenant.timezone,tenant.capabilities])}
                   tenant={tenant}
                 />
               ) : tenant && page !== "overview" ? (

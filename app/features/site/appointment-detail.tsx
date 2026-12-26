@@ -5,6 +5,7 @@ import { useLocation } from "react-router";
 import {
   actions,
   calendarReturn,
+  todayReturn,
   projectDetail,
   sources,
   type Detail,
@@ -39,10 +40,11 @@ export function AppointmentDetail({
     [cursors, setCursors] = useState<Cursor[]>([]);
   const q = new URLSearchParams(useLocation().search),
     calendar = q.get("from") === "calendar",
+    todayContext = todayReturn(q),
     origin = workspacePath(tenant.id, calendar ? "calendar" : "today");
   const back = calendar
     ? origin + "?" + new URLSearchParams({ ...calendarReturn(q), restore: "1" })
-    : origin;
+    : origin + (todayContext ? "?" + todayContext : "");
   function refresh() {
     setPage({ kind: "loading" });
     setCursors([]);

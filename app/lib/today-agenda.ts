@@ -1,3 +1,4 @@
+import { projectOrder, type Order } from "./agenda-order";
 import { validColour } from "../features/booking/colour-token";
 import { tenantIdPattern } from "./workspace-context";
 
@@ -39,6 +40,8 @@ export type Agenda = {
   until: number;
   items: Appointment[];
   more: boolean;
+  order?: Order;
+  boundary?: string;
 };
 
 function dateValid(day: string) {
@@ -103,6 +106,7 @@ export function projectAgenda(value: unknown): Agenda {
     first,
     until,
     more,
+    ...projectOrder(value as Agenda),
     items: items.map((row) => {
       const {
         id,

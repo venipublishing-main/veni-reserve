@@ -43,6 +43,8 @@ export function deskTransport(
     name,
     body = {},
     timeout,
+    _correlation,
+    headers,
   ) => {
     const args = body as Record<string, unknown>;
     const credential = env.RESERVE_DESK_CREDENTIAL;
@@ -56,6 +58,7 @@ export function deskTransport(
         body,
         remaining(deadline, timeout),
         correlation,
+        name==="today_agenda" || name==="calendar_page" ? headers : undefined,
       );
 
     const recovery = args.receipt_only === true;
